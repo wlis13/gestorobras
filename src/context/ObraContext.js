@@ -1,0 +1,106 @@
+// src/context/ObraContext.js
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { storageService } from '../services/storage';
+import { obraService } from '../services/obraService';
+
+// 1. Cria o contexto
+const ObraContext = createContext(null);
+
+// 2. Provider — envolve toda a aplicação
+export function ObraProvider({ children }) {
+  const [obras, setObras] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Carrega obras do AsyncStorage ao iniciar
+  const loadObras = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await storageService.getObras();
+      setObras(data);
+    } catch (error) {
+      console.error('[Context] Erro ao carregar obras:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadObras();
+  }, [loadObras]);
+
+  // Adiciona uma nova obra
+  const addObra = async (obraData) => {
+    const newObra = await obraService.createObra(obraData);
+    setObras((prev) => [...prev, newObra]);
+    return newObra;
+  };
+
+  // Atualiza uma obra existente
+  const updateObra = async (id, updates) => {
+    const updated = await obraService.updateObra(id, updates);
+    setObras((prev) => prev.map((o) => (o.id === id ? updated : o)));
+    return updated;
+  };
+
+  // Remove uma obra
+  const removeObra = async (id) => {
+    await obraService.deleteObra(id);
+    setObras((prev) => prev.filter((o) => o.id !== id));
+  };
+
+  // Busca uma obra pelo id (memória local, sem async)
+  const getObra = (id) => obras.find((o) => o.id === id) || null;
+
+  // Adiciona documento e recarrega
+  const addDocumentToObra = async (obraId, document) => {
+    await obraService.addDocument(obraId, document);
+    await loadObras();
+  };
+
+  // Adiciona atividade e recarrega
+  const addActivityToObra = async (obraId, activity) => {
+    await obraService.addActivity(obraId, activity);
+    await loadObras();
+  };
+
+  // Adiciona foto e recarrega
+  const addPhotoToObra = async (obraId, photo) => {
+    await obraService.addPhoto(obraId, photo);
+    await loadObras();
+  };
+
+  // Adiciona material e recarrega
+  const addMaterialToObra = async (obraId, material) => {
+    await obraService.addMaterial(obraId, material);
+    await loadObras();
+  };
+
+  return (
+    <ObraContext.Provider
+      value={{
+        obras,
+        loading,
+        loadObras,
+        addObra,
+        updateObra,
+        removeObra,
+        getObra,
+        addDocumentToObra,
+        addActivityToObra,
+        addPhotoToObra,
+        addMaterialToObra,
+      }}
+    >
+      {children}
+    </ObraContext.Provider>
+  );
+}
+
+// 3. Hook personalizado — facilita o uso em qualquer componente
+export function useObras() {
+  const context = useContext(ObraContext);
+  if (!context) {
+    throw new Error('useObras deve ser usado dentro de <ObraProvider>');
+  }
+  return context;
+}

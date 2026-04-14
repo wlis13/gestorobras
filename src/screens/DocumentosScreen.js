@@ -1,0 +1,241 @@
+// src/screens/DocumentosScreen.js
+import React, { useState } from 'react';
+import {
+  View, Text, FlatList, StyleSheet, TouchableOpacity,
+  Alert, Modal, ScrollView, Linking,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as DocumentPicker from 'expo-document-picker';
+import { useObras } from '../context/ObraContext';
+import Input from '../components/Input';
+import Button from '../components/Button';
+import { colors } from '../styles/globalStyles';
+import { formatDate, formatFileSize } from '../utils/helpers';
+
+const CATS = ['orçamento', 'proposta', 'contrato', 'outros'];
+const CAT_CFG = {
+  'orçamento': { icon: '💰', color: '#4CAF50' },
+  'proposta': { icon: '📝', color: '#2196F3' },
+  'contrato': { icon: '📜', color: '#9C27B0' },
+  'outros': { icon: '📄', color: '#607D8B' },
+};
+
+export default function DocumentosScreen({ route }) {
+  const { obraId } = route.params;
+  const { getObra, addDocumentToObra } = useObras();
+  const [modal, setModal] = useState(false);
+  const [selCat, setSelCat] = useState('outros');
+  const [filter, setFilter] = useState('Todos');
+  const [docName, setDocName] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const obra = getObra(obraId);
+  const docs = obra?.documents ?? [];
+  const filtered = filter === 'Todos' ? docs : docs.filter((d) => d.category === filter);
+
+  const pickDoc = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/*'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+
+      const asset = result.assets[0];
+      setLoading(true);
+      try {
+        await addDocumentToObra(obraId, {
+          name: docName.trim() || asset.name,
+          uri: asset.uri,
+          mimeType: asset.mimeType,
+          size: asset.size,
+          category: selCat,
+          uploadedAt: new Date().toISOString(),
+        });
+        setDocName('');
+        setModal(false);
+      } catch {
+        Alert.alert('Erro', 'Não foi possível salvar o documento.');
+      } finally {
+        setLoading(false);
+      }
+    } catch {
+      Alert.alert('Erro', 'Não foi possível selecionar o arquivo.');
+    }
+  };
+
+  const openDoc = (doc) => {
+    Linking.canOpenURL(doc.uri)
+      .then((can) => {
+        if (can) Linking.openURL(doc.uri);
+        else Alert.alert('Aviso', 'Não foi possível abrir este arquivo no dispositivo.');
+      })
+      .catch(() => Alert.alert('Erro', 'Falha ao tentar abrir o arquivo.'));
+  };
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
+      {/* Filtros */}
+      <ScrollView
+        horizontal showsHorizontalScrollIndicator={false}
+        style={styles.filterBar} contentContainerStyle={styles.filterContent}
+      >
+        {['Todos', ...CATS].map((c) => {
+          const cfg = CAT_CFG[c];
+          const active = filter === c;
+          return (
+            <TouchableOpacity
+              key={c}
+              style={[styles.chip, active && { backgroundColor: cfg?.color ?? colors.primary, borderColor: 'transparent' }]}
+              onPress={() => setFilter(c)}
+            >
+              <Text style={[styles.chipTxt, active && { color: '#fff', fontWeight: '700' }]}>
+                {cfg?.icon ?? '📋'} {c.charAt(0).toUpperCase() + c.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      {/* Lista */}
+      <FlatList
+        data={filtered}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={[styles.list, filtered.length === 0 && { flex: 1 }]}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={styles.emptyIcon}>📁</Text>
+            <Text style={styles.emptyTxt}>Nenhum documento encontrado</Text>
+          </View>
+        }
+        renderItem={({ item }) => {
+          const cfg = CAT_CFG[item.category] ?? CAT_CFG['outros'];
+          return (
+            <TouchableOpacity style={styles.docCard} onPress={() => openDoc(item)} activeOpacity={0.75}>
+              <View style={[styles.docIcon, { backgroundColor: cfg.color + '20' }]}>
+                <Text style={{ fontSize: 26 }}>{cfg.icon}</Text>
+              </View>
+              <View style={styles.docInfo}>
+                <Text style={styles.docName} numberOfLines={2}>{item.name}</Text>
+                <View style={styles.docMeta}>
+                  <View style={[styles.catPill, { backgroundColor: cfg.color + '20' }]}>
+                    <Text style={[styles.catPillTxt, { color: cfg.color }]}>
+                      {item.category}
+                    </Text>
+                  </View>
+                  {item.size ? <Text style={styles.docSize}>{formatFileSize(item.size)}</Text> : null}
+                </View>
+                <Text style={styles.docDate}>📅 {formatDate(item.uploadedAt)}</Text>
+              </View>
+              <Text style={styles.arrow}>›</Text>
+            </TouchableOpacity>
+          );
+        }}
+      />
+
+      {/* FAB */}
+      <TouchableOpacity style={styles.fab} onPress={() => setModal(true)}>
+        <Text style={styles.fabTxt}>+</Text>
+      </TouchableOpacity>
+
+      {/* Modal */}
+      <Modal visible={modal} animationType="slide" presentationStyle="pageSheet">
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+          <View style={styles.modalHead}>
+            <Text style={styles.modalTitle}>Adicionar Documento</Text>
+            <TouchableOpacity onPress={() => setModal(false)}>
+              <Text style={styles.modalClose}>✕</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+            <Input
+              label="Nome do documento (opcional)"
+              value={docName}
+              onChangeText={setDocName}
+              placeholder="Deixe vazio para usar o nome do arquivo"
+            />
+            <Text style={styles.catLabel}>Categoria:</Text>
+            <View style={styles.catGrid}>
+              {CATS.map((c) => {
+                const cfg = CAT_CFG[c];
+                const active = selCat === c;
+                return (
+                  <TouchableOpacity
+                    key={c}
+                    style={[
+                      styles.catBtn,
+                      active && { borderColor: cfg.color, backgroundColor: cfg.color + '15' },
+                    ]}
+                    onPress={() => setSelCat(c)}
+                  >
+                    <Text style={{ fontSize: 28 }}>{cfg.icon}</Text>
+                    <Text style={[styles.catBtnTxt, active && { color: cfg.color, fontWeight: '700' }]}>
+                      {c.charAt(0).toUpperCase() + c.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Button title="📎 Selecionar Arquivo (PDF / Imagem)" onPress={pickDoc} loading={loading} />
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  filterBar: {
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1, borderBottomColor: colors.border, maxHeight: 56,
+  },
+  filterContent: { paddingHorizontal: 12, paddingVertical: 10, gap: 8, alignItems: 'center' },
+  chip: {
+    paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20,
+    backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border,
+  },
+  chipTxt: { fontSize: 13, color: colors.textSecondary, fontWeight: '500' },
+  list: { padding: 16, paddingBottom: 100 },
+  docCard: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: colors.surface, borderRadius: 12,
+    padding: 14, marginBottom: 10,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
+  },
+  docIcon: { width: 50, height: 50, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  docInfo: { flex: 1 },
+  docName: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: 6 },
+  docMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  catPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  catPillTxt: { fontSize: 11, fontWeight: '600' },
+  docSize: { fontSize: 11, color: colors.textSecondary },
+  docDate: { fontSize: 11, color: colors.textSecondary },
+  arrow: { fontSize: 26, color: colors.border, marginLeft: 6 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  emptyIcon: { fontSize: 52 },
+  emptyTxt: { fontSize: 16, fontWeight: '600', color: colors.text },
+  fab: {
+    position: 'absolute', bottom: 24, right: 24,
+    width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accent,
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
+  },
+  fabTxt: { fontSize: 34, color: colors.text, lineHeight: 38 },
+  modalHead: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    padding: 20, backgroundColor: colors.surface,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
+  modalClose: { fontSize: 20, color: colors.textSecondary },
+  catLabel: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: 10 },
+  catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
+  catBtn: {
+    width: '47%', padding: 14, borderRadius: 10,
+    borderWidth: 1.5, borderColor: colors.border,
+    alignItems: 'center', gap: 6, backgroundColor: colors.background,
+  },
+  catBtnTxt: { fontSize: 13, color: colors.textSecondary },
+});

@@ -1,29 +1,43 @@
 {
   "expo": {
     "name": "GestorObras",
-    "slug": "GestorObras",
+    "slug": "gestor-obras",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#1E3A5F"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Precisamos de acesso à galeria para adicionar fotos às obras.",
+        "NSCameraUsageDescription": "Precisamos de acesso à câmera para tirar fotos das obras.",
+        "NSPhotoLibraryAddUsageDescription": "Precisamos salvar fotos das obras."
+      }
     },
     "android": {
+      "permissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.CAMERA"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
-      },
-      "edgeToEdgeEnabled": true
+        "backgroundColor": "#1E3A5F"
+      }
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    }
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permitir acesso à galeria para fotos das obras.",
+          "cameraPermission": "Permitir acesso à câmera para fotografar obras."
+        }
+      ]
+    ]
   }
 }
