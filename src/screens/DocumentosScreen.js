@@ -5,6 +5,7 @@ import {
   Alert, Modal, ScrollView, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
@@ -14,10 +15,10 @@ import { formatDate, formatFileSize } from '../utils/helpers';
 
 const CATS = ['orçamento', 'proposta', 'contrato', 'outros'];
 const CAT_CFG = {
-  'orçamento': { icon: '💰', color: '#4CAF50' },
-  'proposta': { icon: '📝', color: '#2196F3' },
-  'contrato': { icon: '📜', color: '#9C27B0' },
-  'outros': { icon: '📄', color: '#607D8B' },
+  'orçamento': { iconName: 'cash-outline',   color: '#4CAF50' },
+  'proposta':  { iconName: 'pencil-outline',  color: '#2196F3' },
+  'contrato':  { iconName: 'ribbon-outline',  color: '#9C27B0' },
+  'outros':    { iconName: 'document-outline', color: '#607D8B' },
 };
 
 export default function DocumentosScreen({ route }) {
@@ -86,12 +87,21 @@ export default function DocumentosScreen({ route }) {
           return (
             <TouchableOpacity
               key={c}
-              style={[styles.chip, active && { backgroundColor: cfg?.color ?? colors.primary, borderColor: 'transparent' }]}
+              style={[
+                styles.chip,
+                active && { backgroundColor: cfg?.color ?? colors.primary, borderColor: 'transparent' },
+              ]}
               onPress={() => setFilter(c)}
             >
-              <Text style={[styles.chipTxt, active && { color: '#fff', fontWeight: '700' }]}>
-                {cfg?.icon ?? '📋'} {c.charAt(0).toUpperCase() + c.slice(1)}
-              </Text>
+              <View style={styles.chipInner}>
+                {cfg
+                  ? <Ionicons name={cfg.iconName} size={13} color={active ? '#fff' : colors.textSecondary} />
+                  : <Ionicons name="apps-outline" size={13} color={active ? '#fff' : colors.textSecondary} />
+                }
+                <Text style={[styles.chipTxt, active && { color: '#fff', fontWeight: '700' }]}>
+                  {c.charAt(0).toUpperCase() + c.slice(1)}
+                </Text>
+              </View>
             </TouchableOpacity>
           );
         })}
@@ -104,7 +114,7 @@ export default function DocumentosScreen({ route }) {
         contentContainerStyle={[styles.list, filtered.length === 0 && { flex: 1 }]}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>📁</Text>
+            <Ionicons name="folder-open-outline" size={52} color={colors.border} />
             <Text style={styles.emptyTxt}>Nenhum documento encontrado</Text>
           </View>
         }
@@ -113,7 +123,7 @@ export default function DocumentosScreen({ route }) {
           return (
             <TouchableOpacity style={styles.docCard} onPress={() => openDoc(item)} activeOpacity={0.75}>
               <View style={[styles.docIcon, { backgroundColor: cfg.color + '20' }]}>
-                <Text style={{ fontSize: 26 }}>{cfg.icon}</Text>
+                <Ionicons name={cfg.iconName} size={26} color={cfg.color} />
               </View>
               <View style={styles.docInfo}>
                 <Text style={styles.docName} numberOfLines={2}>{item.name}</Text>
@@ -125,9 +135,12 @@ export default function DocumentosScreen({ route }) {
                   </View>
                   {item.size ? <Text style={styles.docSize}>{formatFileSize(item.size)}</Text> : null}
                 </View>
-                <Text style={styles.docDate}>📅 {formatDate(item.uploadedAt)}</Text>
+                <View style={styles.docDateRow}>
+                  <Ionicons name="calendar-outline" size={11} color={colors.textSecondary} />
+                  <Text style={styles.docDate}>{formatDate(item.uploadedAt)}</Text>
+                </View>
               </View>
-              <Text style={styles.arrow}>›</Text>
+              <Ionicons name="chevron-forward" size={22} color={colors.border} />
             </TouchableOpacity>
           );
         }}
@@ -135,7 +148,7 @@ export default function DocumentosScreen({ route }) {
 
       {/* FAB */}
       <TouchableOpacity style={styles.fab} onPress={() => setModal(true)}>
-        <Text style={styles.fabTxt}>+</Text>
+        <Ionicons name="add" size={34} color={colors.text} />
       </TouchableOpacity>
 
       {/* Modal */}
@@ -144,7 +157,7 @@ export default function DocumentosScreen({ route }) {
           <View style={styles.modalHead}>
             <Text style={styles.modalTitle}>Adicionar Documento</Text>
             <TouchableOpacity onPress={() => setModal(false)}>
-              <Text style={styles.modalClose}>✕</Text>
+              <Ionicons name="close" size={24} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
           <ScrollView style={{ padding: 20 }} keyboardShouldPersistTaps="handled">
@@ -168,7 +181,7 @@ export default function DocumentosScreen({ route }) {
                     ]}
                     onPress={() => setSelCat(c)}
                   >
-                    <Text style={{ fontSize: 28 }}>{cfg.icon}</Text>
+                    <Ionicons name={cfg.iconName} size={28} color={active ? cfg.color : colors.textSecondary} />
                     <Text style={[styles.catBtnTxt, active && { color: cfg.color, fontWeight: '700' }]}>
                       {c.charAt(0).toUpperCase() + c.slice(1)}
                     </Text>
@@ -176,7 +189,12 @@ export default function DocumentosScreen({ route }) {
                 );
               })}
             </View>
-            <Button title="📎 Selecionar Arquivo (PDF / Imagem)" onPress={pickDoc} loading={loading} />
+            <Button
+              title="Selecionar Arquivo (PDF / Imagem)"
+              onPress={pickDoc}
+              loading={loading}
+              icon={<Ionicons name="attach-outline" size={20} color="#fff" />}
+            />
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -194,6 +212,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20,
     backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border,
   },
+  chipInner: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   chipTxt: { fontSize: 13, color: colors.textSecondary, fontWeight: '500' },
   list: { padding: 16, paddingBottom: 100 },
   docCard: {
@@ -210,10 +229,9 @@ const styles = StyleSheet.create({
   catPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
   catPillTxt: { fontSize: 11, fontWeight: '600' },
   docSize: { fontSize: 11, color: colors.textSecondary },
+  docDateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   docDate: { fontSize: 11, color: colors.textSecondary },
-  arrow: { fontSize: 26, color: colors.border, marginLeft: 6 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  emptyIcon: { fontSize: 52 },
   emptyTxt: { fontSize: 16, fontWeight: '600', color: colors.text },
   fab: {
     position: 'absolute', bottom: 24, right: 24,
@@ -222,14 +240,12 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
   },
-  fabTxt: { fontSize: 34, color: colors.text, lineHeight: 38 },
   modalHead: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     padding: 20, backgroundColor: colors.surface,
     borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
-  modalClose: { fontSize: 20, color: colors.textSecondary },
   catLabel: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: 10 },
   catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
   catBtn: {

@@ -5,6 +5,7 @@ import {
   Modal, Alert, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
@@ -50,7 +51,7 @@ export default function AtividadesScreen({ route }) {
         contentContainerStyle={[styles.list, activities.length === 0 && { flex: 1 }]}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>⚡</Text>
+            <Ionicons name="flash-outline" size={52} color={colors.border} />
             <Text style={styles.emptyTxt}>Nenhuma atividade registrada</Text>
             <Text style={styles.emptyHint}>Toque no + para adicionar</Text>
           </View>
@@ -64,10 +65,16 @@ export default function AtividadesScreen({ route }) {
             </View>
             {/* Card */}
             <View style={styles.actCard}>
-              <Text style={styles.actDate}>📅 {formatDate(item.date)}</Text>
+              <View style={styles.actDateRow}>
+                <Ionicons name="calendar-outline" size={11} color={colors.textSecondary} />
+                <Text style={styles.actDate}>{formatDate(item.date)}</Text>
+              </View>
               <Text style={styles.actDesc}>{item.description}</Text>
               {item.observations ? (
-                <Text style={styles.actObs}>💬 {item.observations}</Text>
+                <View style={styles.actObsRow}>
+                  <Ionicons name="chatbubble-outline" size={12} color={colors.textSecondary} />
+                  <Text style={styles.actObs}>{item.observations}</Text>
+                </View>
               ) : null}
             </View>
           </View>
@@ -76,7 +83,7 @@ export default function AtividadesScreen({ route }) {
 
       {/* FAB */}
       <TouchableOpacity style={styles.fab} onPress={() => setModal(true)}>
-        <Text style={styles.fabTxt}>+</Text>
+        <Ionicons name="add" size={34} color={colors.text} />
       </TouchableOpacity>
 
       {/* Modal */}
@@ -84,8 +91,11 @@ export default function AtividadesScreen({ route }) {
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
           <View style={styles.modalHead}>
             <Text style={styles.modalTitle}>Nova Atividade</Text>
-            <TouchableOpacity onPress={() => setModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={styles.modalClose}>✕</Text>
+            <TouchableOpacity
+              onPress={() => setModal(false)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="close" size={24} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
           <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
@@ -106,7 +116,12 @@ export default function AtividadesScreen({ route }) {
               multiline
               numberOfLines={3}
             />
-            <Button title="✅ Registrar Atividade" onPress={handleAdd} loading={loading} />
+            <Button
+              title="Registrar Atividade"
+              onPress={handleAdd}
+              loading={loading}
+              icon={<Ionicons name="checkmark-circle-outline" size={20} color="#fff" />}
+            />
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -126,11 +141,12 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
   },
+  actDateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   actDate: { fontSize: 11, color: colors.textSecondary },
   actDesc: { fontSize: 15, fontWeight: '600', color: colors.text, lineHeight: 21 },
-  actObs: { fontSize: 13, color: colors.textSecondary, fontStyle: 'italic' },
+  actObsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
+  actObs: { fontSize: 13, color: colors.textSecondary, fontStyle: 'italic', flex: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  emptyIcon: { fontSize: 52 },
   emptyTxt: { fontSize: 16, fontWeight: '600', color: colors.text },
   emptyHint: { fontSize: 13, color: colors.textSecondary },
   fab: {
@@ -140,13 +156,11 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
   },
-  fabTxt: { fontSize: 34, color: colors.text, lineHeight: 38 },
   modalHead: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     padding: 20, backgroundColor: colors.surface,
     borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
-  modalClose: { fontSize: 20, color: colors.textSecondary },
   modalBody: { padding: 20 },
 });

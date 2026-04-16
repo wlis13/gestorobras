@@ -5,6 +5,7 @@ import {
   TouchableOpacity, Alert, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
@@ -54,7 +55,7 @@ export default function NovaObraScreen({ navigation }) {
           ? new Date(form.endDate + 'T00:00:00').toISOString()
           : null,
       });
-      Alert.alert('Obra criada! 🎉', `"${form.name}" foi adicionada com sucesso.`, [
+      Alert.alert('Obra criada!', `"${form.name}" foi adicionada com sucesso.`, [
         {
           text: 'Abrir Obra',
           onPress: () =>
@@ -82,7 +83,10 @@ export default function NovaObraScreen({ navigation }) {
         >
           {/* Seção: Informações básicas */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>📋 Informações Básicas</Text>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="document-text-outline" size={16} color={colors.text} />
+              <Text style={styles.sectionTitle}>Informações Básicas</Text>
+            </View>
             <Input
               label="Nome da Obra"
               value={form.name}
@@ -117,7 +121,10 @@ export default function NovaObraScreen({ navigation }) {
 
           {/* Seção: Status */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>⚡ Status Inicial</Text>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="flash-outline" size={16} color={colors.text} />
+              <Text style={styles.sectionTitle}>Status Inicial</Text>
+            </View>
             <View style={styles.statusRow}>
               {STATUS_OPTIONS.map((s) => (
                 <TouchableOpacity
@@ -135,7 +142,10 @@ export default function NovaObraScreen({ navigation }) {
 
           {/* Seção: Datas */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>📅 Datas</Text>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="calendar-outline" size={16} color={colors.text} />
+              <Text style={styles.sectionTitle}>Datas</Text>
+            </View>
             <Input
               label="Data de Início"
               value={form.startDate}
@@ -150,12 +160,20 @@ export default function NovaObraScreen({ navigation }) {
               placeholder="AAAA-MM-DD"
               keyboardType="numeric"
             />
-            <Text style={styles.hint}>💡 Formato: Ano-Mês-Dia. Ex: 2025-06-30</Text>
+            <View style={styles.hintRow}>
+              <Ionicons name="information-circle-outline" size={14} color={colors.textSecondary} />
+              <Text style={styles.hint}>Formato: Ano-Mês-Dia. Ex: 2025-06-30</Text>
+            </View>
           </View>
 
           {/* Botões */}
           <View style={styles.btnGroup}>
-            <Button title="✅ Criar Obra" onPress={handleSubmit} loading={loading} />
+            <Button
+              title="Criar Obra"
+              onPress={handleSubmit}
+              loading={loading}
+              icon={<Ionicons name="checkmark-circle-outline" size={20} color="#fff" />}
+            />
             <Button
               title="Cancelar"
               onPress={() => navigation.goBack()}
@@ -183,11 +201,16 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 14,
+  },
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: colors.text,
-    marginBottom: 14,
   },
   statusRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   statusBtn: {
@@ -202,6 +225,7 @@ const styles = StyleSheet.create({
   statusBtnOn: { borderColor: colors.primary, backgroundColor: colors.primary },
   statusTxt: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
   statusTxtOn: { color: '#fff', fontWeight: '700' },
-  hint: { fontSize: 12, color: colors.textSecondary, marginTop: -8 },
+  hintRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -8 },
+  hint: { fontSize: 12, color: colors.textSecondary },
   btnGroup: { paddingHorizontal: 16, marginTop: 24, gap: 12 },
 });

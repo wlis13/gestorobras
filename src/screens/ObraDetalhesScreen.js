@@ -4,16 +4,17 @@ import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import { colors } from '../styles/globalStyles';
 import { formatDate, getStatusColor } from '../utils/helpers';
 
 const TABS = [
-  { key: 'info', label: 'Info', icon: '📋' },
-  { key: 'materiais', label: 'Materiais', icon: '🧱' },
-  { key: 'atividades', label: 'Atividades', icon: '⚡' },
-  { key: 'fotos', label: 'Fotos', icon: '📷' },
-  { key: 'documentos', label: 'Docs', icon: '📄' },
+  { key: 'info',       label: 'Info',       iconName: 'information-circle-outline' },
+  { key: 'materiais',  label: 'Materiais',  iconName: 'cube-outline' },
+  { key: 'atividades', label: 'Atividades', iconName: 'flash-outline' },
+  { key: 'fotos',      label: 'Fotos',      iconName: 'camera-outline' },
+  { key: 'documentos', label: 'Docs',       iconName: 'document-outline' },
 ];
 
 export default function ObraDetalhesScreen({ route, navigation }) {
@@ -42,14 +43,26 @@ export default function ObraDetalhesScreen({ route, navigation }) {
             <Text style={styles.statusPillTxt}>{obra.status}</Text>
           </View>
         </View>
-        <Text style={styles.clientTxt}>👤 {obra.client}</Text>
+
+        <View style={styles.headerInfoRow}>
+          <Ionicons name="person-outline" size={14} color={colors.text} />
+          <Text style={styles.clientTxt}>{obra.client}</Text>
+        </View>
+
         {obra.address ? (
-          <Text style={styles.addressTxt} numberOfLines={1}>📍 {obra.address}</Text>
+          <View style={styles.headerInfoRow}>
+            <Ionicons name="location-outline" size={13} color={colors.textSecondary} />
+            <Text style={styles.addressTxt} numberOfLines={1}>{obra.address}</Text>
+          </View>
         ) : null}
-        <Text style={styles.dateTxt}>
-          📅 Início: {formatDate(obra.startDate)}
-          {obra.endDate ? `   🏁 Fim: ${formatDate(obra.endDate)}` : ''}
-        </Text>
+
+        <View style={styles.headerInfoRow}>
+          <Ionicons name="calendar-outline" size={12} color={colors.textSecondary} />
+          <Text style={styles.dateTxt}>
+            Início: {formatDate(obra.startDate)}
+            {obra.endDate ? `   Fim: ${formatDate(obra.endDate)}` : ''}
+          </Text>
+        </View>
       </View>
 
       {/* Tab bar */}
@@ -59,18 +72,25 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         style={styles.tabBar}
         contentContainerStyle={styles.tabBarContent}
       >
-        {TABS.map((tab) => (
-          <TouchableOpacity
-            key={tab.key}
-            style={[styles.tab, activeTab === tab.key && styles.tabActive]}
-            onPress={() => setActiveTab(tab.key)}
-          >
-            <Text style={styles.tabIcon}>{tab.icon}</Text>
-            <Text style={[styles.tabTxt, activeTab === tab.key && styles.tabTxtActive]}>
-              {tab.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+        {TABS.map((tab) => {
+          const isActive = activeTab === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              style={[styles.tab, isActive && styles.tabActive]}
+              onPress={() => setActiveTab(tab.key)}
+            >
+              <Ionicons
+                name={tab.iconName}
+                size={16}
+                color={isActive ? colors.secondary : colors.textSecondary}
+              />
+              <Text style={[styles.tabTxt, isActive && styles.tabTxtActive]}>
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       {/* Conteúdo das abas */}
@@ -83,7 +103,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         {activeTab === 'materiais' && <MateriaisTab obra={obra} />}
         {activeTab === 'atividades' && (
           <NavigateTab
-            icon="⚡"
+            iconName="flash-outline"
             label="Registar e ver atividades da obra"
             btnLabel="Abrir Atividades"
             onPress={() => navigation.navigate('Atividades', { obraId })}
@@ -92,7 +112,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         )}
         {activeTab === 'fotos' && (
           <NavigateTab
-            icon="📷"
+            iconName="camera-outline"
             label="Galeria com fotos organizadas por fase"
             btnLabel="Abrir Galeria"
             onPress={() => navigation.navigate('Fotos', { obraId })}
@@ -101,7 +121,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         )}
         {activeTab === 'documentos' && (
           <NavigateTab
-            icon="📄"
+            iconName="document-outline"
             label="PDFs, orçamentos, contratos e propostas"
             btnLabel="Abrir Documentos"
             onPress={() => navigation.navigate('Documentos', { obraId })}
@@ -116,18 +136,25 @@ export default function ObraDetalhesScreen({ route, navigation }) {
 // ─── Sub-componente: Aba Info ─────────────────────────────────────────────────
 function InfoTab({ obra, navigation }) {
   const obraId = obra.id;
+  const counters = [
+    { n: obra.activities?.length ?? 0, l: 'Atividades', iconName: 'flash-outline' },
+    { n: obra.photos?.length ?? 0,     l: 'Fotos',      iconName: 'camera-outline' },
+    { n: obra.documents?.length ?? 0,  l: 'Documentos', iconName: 'document-outline' },
+    { n: obra.materials?.length ?? 0,  l: 'Materiais',  iconName: 'cube-outline' },
+  ];
+  const quickActions = [
+    { iconName: 'flash-outline',    label: 'Atividades', screen: 'Atividades' },
+    { iconName: 'camera-outline',   label: 'Fotos',      screen: 'Fotos' },
+    { iconName: 'document-outline', label: 'Documentos', screen: 'Documentos' },
+  ];
+
   return (
     <View style={{ gap: 14 }}>
       {/* Contadores rápidos */}
       <View style={styles.countersRow}>
-        {[
-          { n: obra.activities?.length ?? 0, l: 'Atividades', icon: '⚡' },
-          { n: obra.photos?.length ?? 0, l: 'Fotos', icon: '📷' },
-          { n: obra.documents?.length ?? 0, l: 'Documentos', icon: '📄' },
-          { n: obra.materials?.length ?? 0, l: 'Materiais', icon: '🧱' },
-        ].map((item) => (
+        {counters.map((item) => (
           <View key={item.l} style={styles.counterItem}>
-            <Text style={styles.counterIcon}>{item.icon}</Text>
+            <Ionicons name={item.iconName} size={22} color={colors.primary} />
             <Text style={styles.counterNum}>{item.n}</Text>
             <Text style={styles.counterLbl}>{item.l}</Text>
           </View>
@@ -137,26 +164,28 @@ function InfoTab({ obra, navigation }) {
       {/* Descrição */}
       {obra.description ? (
         <View style={styles.infoCard}>
-          <Text style={styles.cardTitle}>📝 Descrição</Text>
+          <View style={styles.cardTitleRow}>
+            <Ionicons name="create-outline" size={15} color={colors.text} />
+            <Text style={styles.cardTitle}>Descrição</Text>
+          </View>
           <Text style={styles.cardBody}>{obra.description}</Text>
         </View>
       ) : null}
 
       {/* Ações rápidas */}
       <View style={styles.infoCard}>
-        <Text style={styles.cardTitle}>⚡ Ações Rápidas</Text>
+        <View style={styles.cardTitleRow}>
+          <Ionicons name="flash-outline" size={15} color={colors.text} />
+          <Text style={styles.cardTitle}>Ações Rápidas</Text>
+        </View>
         <View style={styles.quickActions}>
-          {[
-            { icon: '⚡', label: 'Atividades', screen: 'Atividades' },
-            { icon: '📷', label: 'Fotos', screen: 'Fotos' },
-            { icon: '📄', label: 'Documentos', screen: 'Documentos' },
-          ].map((a) => (
+          {quickActions.map((a) => (
             <TouchableOpacity
               key={a.screen}
               style={styles.quickAction}
               onPress={() => navigation.navigate(a.screen, { obraId })}
             >
-              <Text style={styles.qaIcon}>{a.icon}</Text>
+              <Ionicons name={a.iconName} size={26} color={colors.primary} />
               <Text style={styles.qaLabel}>{a.label}</Text>
             </TouchableOpacity>
           ))}
@@ -172,7 +201,7 @@ function MateriaisTab({ obra }) {
   if (materials.length === 0) {
     return (
       <View style={styles.emptyState}>
-        <Text style={styles.emptyIcon}>🧱</Text>
+        <Ionicons name="cube-outline" size={48} color={colors.border} />
         <Text style={styles.emptyTxt}>Nenhum material cadastrado</Text>
         <Text style={styles.emptyHint}>
           (Funcionalidade de adicionar materiais será adicionada em breve)
@@ -196,10 +225,10 @@ function MateriaisTab({ obra }) {
 }
 
 // ─── Sub-componente: Aba com botão de navegação ───────────────────────────────
-function NavigateTab({ icon, label, btnLabel, onPress, count }) {
+function NavigateTab({ iconName, label, btnLabel, onPress, count }) {
   return (
     <View style={styles.navTabContainer}>
-      <Text style={styles.navTabIcon}>{icon}</Text>
+      <Ionicons name={iconName} size={48} color={colors.secondary} />
       <Text style={styles.navTabLabel}>{label}</Text>
       {count > 0 && (
         <View style={styles.navTabBadge}>
@@ -207,7 +236,8 @@ function NavigateTab({ icon, label, btnLabel, onPress, count }) {
         </View>
       )}
       <TouchableOpacity style={styles.navTabBtn} onPress={onPress} activeOpacity={0.8}>
-        <Text style={styles.navTabBtnTxt}>{btnLabel} →</Text>
+        <Text style={styles.navTabBtnTxt}>{btnLabel}</Text>
+        <Ionicons name="arrow-forward" size={16} color="#fff" />
       </TouchableOpacity>
     </View>
   );
@@ -225,13 +255,14 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center' },
+  headerInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   statusPill: {
     paddingHorizontal: 12, paddingVertical: 4,
     borderRadius: 20, alignSelf: 'flex-start',
   },
   statusPillTxt: { color: '#fff', fontSize: 12, fontWeight: '700' },
   clientTxt: { fontSize: 14, fontWeight: '500', color: colors.text },
-  addressTxt: { fontSize: 13, color: colors.textSecondary },
+  addressTxt: { fontSize: 13, color: colors.textSecondary, flex: 1 },
   dateTxt: { fontSize: 12, color: colors.textSecondary },
   tabBar: {
     backgroundColor: colors.surface,
@@ -246,7 +277,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2.5, borderBottomColor: 'transparent',
   },
   tabActive: { borderBottomColor: colors.secondary },
-  tabIcon: { fontSize: 14 },
   tabTxt: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
   tabTxtActive: { color: colors.secondary, fontWeight: '700' },
   tabContent: { padding: 16, paddingBottom: 48 },
@@ -260,7 +290,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05, shadowRadius: 4, elevation: 2,
   },
   counterItem: { flex: 1, alignItems: 'center', gap: 3 },
-  counterIcon: { fontSize: 20 },
   counterNum: { fontSize: 20, fontWeight: '700', color: colors.primary },
   counterLbl: { fontSize: 10, color: colors.textSecondary },
   infoCard: {
@@ -268,14 +297,14 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05, shadowRadius: 4, elevation: 2,
   },
-  cardTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 10 },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
+  cardTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
   cardBody: { fontSize: 14, color: colors.textSecondary, lineHeight: 21 },
   quickActions: { flexDirection: 'row', gap: 10 },
   quickAction: {
     flex: 1, alignItems: 'center', backgroundColor: colors.background,
     borderRadius: 10, paddingVertical: 14, gap: 6,
   },
-  qaIcon: { fontSize: 26 },
   qaLabel: { fontSize: 12, fontWeight: '600', color: colors.text },
   // Materiais
   materialCard: {
@@ -292,7 +321,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, borderRadius: 12,
     borderWidth: 1.5, borderColor: colors.border, borderStyle: 'dashed',
   },
-  navTabIcon: { fontSize: 48 },
   navTabLabel: { fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
   navTabBadge: {
     backgroundColor: colors.primary + '20',
@@ -300,13 +328,13 @@ const styles = StyleSheet.create({
   },
   navTabBadgeTxt: { fontSize: 13, fontWeight: '600', color: colors.primary },
   navTabBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: colors.primary,
     paddingHorizontal: 24, paddingVertical: 12, borderRadius: 10, marginTop: 6,
   },
   navTabBtnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
   // Empty
   emptyState: { alignItems: 'center', paddingVertical: 48, gap: 8 },
-  emptyIcon: { fontSize: 48 },
   emptyTxt: { fontSize: 15, fontWeight: '600', color: colors.text },
   emptyHint: { fontSize: 12, color: colors.textSecondary, textAlign: 'center' },
 });
