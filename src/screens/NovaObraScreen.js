@@ -24,30 +24,108 @@ const initialForm = {
   endDate: '',
 };
 
+// ─── Componente interno reutilizável para campos de data ──────────────────────
+function DateField({ label, optional, value, onOpen, onClear, iosTitle, showPicker, onPickerChange, onPickerClose }) {
+  const display = value ? value.split('-').reverse().join('/') : null;
+
+  return (
+    <View style={styles.dateField}>
+      <Text style={styles.dateLabel}>
+        {label}
+        {optional && <Text style={styles.dateLabelOpt}> (opcional)</Text>}
+      </Text>
+
+      <TouchableOpacity style={styles.dateTouchable} onPress={onOpen} activeOpacity={0.7}>
+        <Ionicons
+          name="calendar-outline"
+          size={18}
+          color={display ? colors.text : colors.textSecondary}
+        />
+        <Text style={[styles.dateTxt, !display && styles.datePlaceholder]}>
+          {display ?? 'Selecionar data'}
+        </Text>
+        {optional && display ? (
+          <TouchableOpacity
+            onPress={onClear}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+        ) : (
+          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+        )}
+      </TouchableOpacity>
+
+      {/* Android: modal nativo do sistema */}
+      {showPicker && Platform.OS === 'android' && (
+        <DateTimePicker
+          value={value ? new Date(value + 'T12:00:00') : new Date()}
+          mode="date"
+          display="default"
+          onChange={onPickerChange}
+        />
+      )}
+
+      {/* iOS: spinner em modal customizado */}
+      {Platform.OS === 'ios' && (
+        <Modal visible={showPicker} transparent animationType="slide">
+          <View style={styles.iosPickerOverlay}>
+            <View style={styles.iosPickerContainer}>
+              <View style={styles.iosPickerHeader}>
+                <TouchableOpacity onPress={onPickerClose}>
+                  <Text style={styles.iosPickerCancel}>Cancelar</Text>
+                </TouchableOpacity>
+                <Text style={styles.iosPickerTitle}>{iosTitle}</Text>
+                <TouchableOpacity onPress={onPickerClose}>
+                  <Text style={styles.iosPickerConfirm}>Confirmar</Text>
+                </TouchableOpacity>
+              </View>
+              <DateTimePicker
+                value={value ? new Date(value + 'T12:00:00') : new Date()}
+                mode="date"
+                display="spinner"
+                onChange={onPickerChange}
+              />
+            </View>
+          </View>
+        </Modal>
+      )}
+    </View>
+  );
+}
+
+// ─── Tela principal ───────────────────────────────────────────────────────────
 export default function NovaObraScreen({ navigation }) {
   const { addObra } = useObras();
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
-
-  // Formata 'YYYY-MM-DD' → 'DD/MM/AAAA' sem depender de timezone
-  const endDateDisplay = form.endDate
-    ? form.endDate.split('-').reverse().join('/')
-    : null;
 
   const set = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }));
   };
 
+  // Converte Date selecionada → 'YYYY-MM-DD' (sem problemas de timezone)
+  const dateToString = (date) => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  const onStartDateChange = (event, selectedDate) => {
+    if (Platform.OS === 'android') setShowStartDatePicker(false);
+    if (event.type === 'dismissed' || !selectedDate) return;
+    set('startDate', dateToString(selectedDate));
+  };
+
   const onEndDateChange = (event, selectedDate) => {
     if (Platform.OS === 'android') setShowEndDatePicker(false);
     if (event.type === 'dismissed' || !selectedDate) return;
-    const y = selectedDate.getFullYear();
-    const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
-    const d = String(selectedDate.getDate()).padStart(2, '0');
-    set('endDate', `${y}-${m}-${d}`);
+    set('endDate', dateToString(selectedDate));
   };
 
   const validate = () => {
@@ -162,70 +240,28 @@ export default function NovaObraScreen({ navigation }) {
               <Ionicons name="calendar-outline" size={16} color={colors.text} />
               <Text style={styles.sectionTitle}>Datas</Text>
             </View>
-            <Input
+
+            <DateField
               label="Data de Início"
               value={form.startDate}
-              onChangeText={(v) => set('startDate', v)}
-              placeholder="AAAA-MM-DD"
-              keyboardType="numeric"
+              onOpen={() => setShowStartDatePicker(true)}
+              iosTitle="Data de Início"
+              showPicker={showStartDatePicker}
+              onPickerChange={onStartDateChange}
+              onPickerClose={() => setShowStartDatePicker(false)}
             />
-            <View style={styles.dateField}>
-              <Text style={styles.dateLabel}>
-                Data de Término <Text style={styles.dateLabelOpt}>(opcional)</Text>
-              </Text>
-              <TouchableOpacity
-                style={styles.dateTouchable}
-                onPress={() => setShowEndDatePicker(true)}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="calendar-outline" size={18} color={endDateDisplay ? colors.text : colors.textSecondary} />
-                <Text style={[styles.dateTxt, !endDateDisplay && styles.datePlaceholder]}>
-                  {endDateDisplay ?? 'Selecionar data'}
-                </Text>
-                {endDateDisplay ? (
-                  <TouchableOpacity onPress={() => set('endDate', '')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-                  </TouchableOpacity>
-                ) : (
-                  <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-                )}
-              </TouchableOpacity>
-            </View>
 
-            {/* DatePicker — Android: modal nativo direto */}
-            {showEndDatePicker && Platform.OS === 'android' && (
-              <DateTimePicker
-                value={form.endDate ? new Date(form.endDate + 'T12:00:00') : new Date()}
-                mode="date"
-                display="default"
-                onChange={onEndDateChange}
-              />
-            )}
-
-            {/* DatePicker — iOS: modal com spinner */}
-            {Platform.OS === 'ios' && (
-              <Modal visible={showEndDatePicker} transparent animationType="slide">
-                <View style={styles.iosPickerOverlay}>
-                  <View style={styles.iosPickerContainer}>
-                    <View style={styles.iosPickerHeader}>
-                      <TouchableOpacity onPress={() => setShowEndDatePicker(false)}>
-                        <Text style={styles.iosPickerCancel}>Cancelar</Text>
-                      </TouchableOpacity>
-                      <Text style={styles.iosPickerTitle}>Data de Término</Text>
-                      <TouchableOpacity onPress={() => setShowEndDatePicker(false)}>
-                        <Text style={styles.iosPickerConfirm}>Confirmar</Text>
-                      </TouchableOpacity>
-                    </View>
-                    <DateTimePicker
-                      value={form.endDate ? new Date(form.endDate + 'T12:00:00') : new Date()}
-                      mode="date"
-                      display="spinner"
-                      onChange={onEndDateChange}
-                    />
-                  </View>
-                </View>
-              </Modal>
-            )}
+            <DateField
+              label="Data de Término"
+              optional
+              value={form.endDate}
+              onOpen={() => setShowEndDatePicker(true)}
+              onClear={() => set('endDate', '')}
+              iosTitle="Data de Término"
+              showPicker={showEndDatePicker}
+              onPickerChange={onEndDateChange}
+              onPickerClose={() => setShowEndDatePicker(false)}
+            />
           </View>
 
           {/* Botões */}
