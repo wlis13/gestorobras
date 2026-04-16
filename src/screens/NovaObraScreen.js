@@ -36,6 +36,11 @@ export default function NovaObraScreen({ navigation }) {
     ? form.endDate.split('-').reverse().join('/')
     : null;
 
+  const set = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }));
+  };
+
   const onEndDateChange = (event, selectedDate) => {
     if (Platform.OS === 'android') setShowEndDatePicker(false);
     if (event.type === 'dismissed' || !selectedDate) return;
@@ -43,11 +48,6 @@ export default function NovaObraScreen({ navigation }) {
     const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
     const d = String(selectedDate.getDate()).padStart(2, '0');
     set('endDate', `${y}-${m}-${d}`);
-  };
-
-  const set = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }));
   };
 
   const validate = () => {
@@ -221,7 +221,6 @@ export default function NovaObraScreen({ navigation }) {
                       mode="date"
                       display="spinner"
                       onChange={onEndDateChange}
-                      locale="pt-BR"
                     />
                   </View>
                 </View>
