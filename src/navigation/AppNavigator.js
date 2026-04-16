@@ -1,7 +1,9 @@
 // src/navigation/AppNavigator.js
 import React from 'react';
+import { View, Text } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 
 import HomeScreen from '../screens/HomeScreen';
 import NovaObraScreen from '../screens/NovaObraScreen';
@@ -38,7 +40,16 @@ export default function AppNavigator() {
         <Stack.Screen
           name="Home"
           component={HomeScreen}
-          options={{ title: '🏗️ Gestor de Obras' }}
+          options={{
+            headerTitle: () => (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="construct-outline" size={24} color="#FFFFFF" />
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 17 }}>
+                  Gestor de Obras
+                </Text>
+              </View>
+            ),
+          }}
         />
 
         {/* Formulário de criação de obra */}
