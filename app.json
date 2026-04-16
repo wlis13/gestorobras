@@ -37,7 +37,8 @@
           "photosPermission": "Permitir acesso à galeria para fotos das obras.",
           "cameraPermission": "Permitir acesso à câmera para fotografar obras."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ]
   }
 }

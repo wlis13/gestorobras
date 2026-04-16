@@ -2,8 +2,9 @@
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet,
-  TouchableOpacity, Alert, KeyboardAvoidingView, Platform,
+  TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Modal,
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
@@ -28,10 +29,25 @@ export default function NovaObraScreen({ navigation }) {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [showEndDatePicker, setShowEndDatePicker] = useState(false);
+
+  // Formata 'YYYY-MM-DD' → 'DD/MM/AAAA' sem depender de timezone
+  const endDateDisplay = form.endDate
+    ? form.endDate.split('-').reverse().join('/')
+    : null;
 
   const set = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }));
+  };
+
+  const onEndDateChange = (event, selectedDate) => {
+    if (Platform.OS === 'android') setShowEndDatePicker(false);
+    if (event.type === 'dismissed' || !selectedDate) return;
+    const y = selectedDate.getFullYear();
+    const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
+    const d = String(selectedDate.getDate()).padStart(2, '0');
+    set('endDate', `${y}-${m}-${d}`);
   };
 
   const validate = () => {
@@ -153,17 +169,63 @@ export default function NovaObraScreen({ navigation }) {
               placeholder="AAAA-MM-DD"
               keyboardType="numeric"
             />
-            <Input
-              label="Data de Término (opcional)"
-              value={form.endDate}
-              onChangeText={(v) => set('endDate', v)}
-              placeholder="AAAA-MM-DD"
-              keyboardType="numeric"
-            />
-            <View style={styles.hintRow}>
-              <Ionicons name="information-circle-outline" size={14} color={colors.textSecondary} />
-              <Text style={styles.hint}>Formato: Ano-Mês-Dia. Ex: 2025-06-30</Text>
+            <View style={styles.dateField}>
+              <Text style={styles.dateLabel}>
+                Data de Término <Text style={styles.dateLabelOpt}>(opcional)</Text>
+              </Text>
+              <TouchableOpacity
+                style={styles.dateTouchable}
+                onPress={() => setShowEndDatePicker(true)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="calendar-outline" size={18} color={endDateDisplay ? colors.text : colors.textSecondary} />
+                <Text style={[styles.dateTxt, !endDateDisplay && styles.datePlaceholder]}>
+                  {endDateDisplay ?? 'Selecionar data'}
+                </Text>
+                {endDateDisplay ? (
+                  <TouchableOpacity onPress={() => set('endDate', '')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ) : (
+                  <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+                )}
+              </TouchableOpacity>
             </View>
+
+            {/* DatePicker — Android: modal nativo direto */}
+            {showEndDatePicker && Platform.OS === 'android' && (
+              <DateTimePicker
+                value={form.endDate ? new Date(form.endDate + 'T12:00:00') : new Date()}
+                mode="date"
+                display="default"
+                onChange={onEndDateChange}
+              />
+            )}
+
+            {/* DatePicker — iOS: modal com spinner */}
+            {Platform.OS === 'ios' && (
+              <Modal visible={showEndDatePicker} transparent animationType="slide">
+                <View style={styles.iosPickerOverlay}>
+                  <View style={styles.iosPickerContainer}>
+                    <View style={styles.iosPickerHeader}>
+                      <TouchableOpacity onPress={() => setShowEndDatePicker(false)}>
+                        <Text style={styles.iosPickerCancel}>Cancelar</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.iosPickerTitle}>Data de Término</Text>
+                      <TouchableOpacity onPress={() => setShowEndDatePicker(false)}>
+                        <Text style={styles.iosPickerConfirm}>Confirmar</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <DateTimePicker
+                      value={form.endDate ? new Date(form.endDate + 'T12:00:00') : new Date()}
+                      mode="date"
+                      display="spinner"
+                      onChange={onEndDateChange}
+                    />
+                  </View>
+                </View>
+              </Modal>
+            )}
           </View>
 
           {/* Botões */}
@@ -225,7 +287,35 @@ const styles = StyleSheet.create({
   statusBtnOn: { borderColor: colors.primary, backgroundColor: colors.primary },
   statusTxt: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
   statusTxtOn: { color: '#fff', fontWeight: '700' },
-  hintRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -8 },
-  hint: { fontSize: 12, color: colors.textSecondary },
   btnGroup: { paddingHorizontal: 16, marginTop: 24, gap: 12 },
+  // Date picker field
+  dateField: { marginBottom: 16 },
+  dateLabel: { fontSize: 14, fontWeight: '500', color: colors.text, marginBottom: 6 },
+  dateLabelOpt: { fontWeight: '400', color: colors.textSecondary },
+  dateTouchable: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderWidth: 1.5, borderColor: colors.border, borderRadius: 10,
+    paddingHorizontal: 14, paddingVertical: 13,
+    backgroundColor: colors.background,
+  },
+  dateTxt: { flex: 1, fontSize: 15, color: colors.text },
+  datePlaceholder: { color: colors.textSecondary },
+  // iOS Modal picker
+  iosPickerOverlay: {
+    flex: 1, justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  iosPickerContainer: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 16, borderTopRightRadius: 16,
+    paddingBottom: 20,
+  },
+  iosPickerHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, paddingVertical: 14,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
+  },
+  iosPickerTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  iosPickerCancel: { fontSize: 15, color: colors.textSecondary },
+  iosPickerConfirm: { fontSize: 15, fontWeight: '700', color: colors.primary },
 });
