@@ -1,7 +1,7 @@
 // src/screens/ObraDetalhesScreen.js
 import React, { useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity,
+  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,10 +19,28 @@ const TABS = [
 
 export default function ObraDetalhesScreen({ route, navigation }) {
   const { obraId } = route.params;
-  const { getObra } = useObras();
+  const { getObra, removeObra } = useObras();
   const [activeTab, setActiveTab] = useState('info');
 
   const obra = getObra(obraId);
+
+  const handleDelete = () => {
+    Alert.alert(
+      'Excluir Obra',
+      'Tem certeza que deseja excluir esta obra?\nEsta ação não pode ser desfeita.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: () => {
+            removeObra(obraId);
+            navigation.navigate('Home');
+          },
+        },
+      ]
+    );
+  };
 
   if (!obra) {
     return (
@@ -42,6 +60,9 @@ export default function ObraDetalhesScreen({ route, navigation }) {
           <View style={[styles.statusPill, { backgroundColor: statusColor }]}>
             <Text style={styles.statusPillTxt}>{obra.status}</Text>
           </View>
+          <TouchableOpacity onPress={handleDelete} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Ionicons name="trash-outline" size={22} color="#F44336" />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.headerInfoRow}>
@@ -254,7 +275,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  headerRow: { flexDirection: 'row', alignItems: 'center' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   statusPill: {
     paddingHorizontal: 12, paddingVertical: 4,
