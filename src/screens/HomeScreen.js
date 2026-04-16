@@ -5,6 +5,7 @@ import {
   TouchableOpacity, RefreshControl, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import Card from '../components/Card';
 import { colors } from '../styles/globalStyles';
@@ -106,7 +107,7 @@ export default function HomeScreen({ navigation }) {
         ]}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>🏗️</Text>
+            <Ionicons name="construct-outline" size={64} color={colors.border} />
             <Text style={styles.emptyTitle}>Nenhuma obra encontrada</Text>
             <Text style={styles.emptyMsg}>
               {activeFilter !== 'Todas'
@@ -123,7 +124,7 @@ export default function HomeScreen({ navigation }) {
         onPress={() => navigation.navigate('NovaObra')}
         activeOpacity={0.85}
       >
-        <Text style={styles.fabIcon}>+</Text>
+        <Ionicons name="add" size={34} color={colors.text} />
       </TouchableOpacity>
     </SafeAreaView>
   );
@@ -163,9 +164,8 @@ const styles = StyleSheet.create({
   filterTxtOn: { color: '#fff', fontWeight: '700' },
   list: { paddingTop: 8, paddingBottom: 100 },
   listEmpty: { flex: 1 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80, paddingHorizontal: 40 },
-  emptyIcon: { fontSize: 64, marginBottom: 16 },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80, paddingHorizontal: 40, gap: 12 },
+  emptyTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 4 },
   emptyMsg: { fontSize: 14, color: colors.textSecondary, textAlign: 'center', lineHeight: 20 },
   fab: {
     position: 'absolute', bottom: 24, right: 24,
@@ -175,5 +175,4 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
   },
-  fabIcon: { fontSize: 34, color: colors.text, lineHeight: 38 },
 });

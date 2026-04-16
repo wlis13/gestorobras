@@ -5,6 +5,7 @@ import {
   Image, Alert, Modal, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useObras } from '../context/ObraContext';
 import Button from '../components/Button';
@@ -87,7 +88,7 @@ export default function FotosScreen({ route }) {
         contentContainerStyle={[styles.grid, filtered.length === 0 && { flex: 1 }]}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>📷</Text>
+            <Ionicons name="camera-outline" size={52} color={colors.border} />
             <Text style={styles.emptyTxt}>Nenhuma foto ainda</Text>
           </View>
         }
@@ -107,7 +108,7 @@ export default function FotosScreen({ route }) {
 
       {/* FAB */}
       <TouchableOpacity style={styles.fab} onPress={() => setAddModal(true)}>
-        <Text style={styles.fabTxt}>+</Text>
+        <Ionicons name="add" size={34} color={colors.text} />
       </TouchableOpacity>
 
       {/* Modal: adicionar foto */}
@@ -116,7 +117,7 @@ export default function FotosScreen({ route }) {
           <View style={styles.modalHead}>
             <Text style={styles.modalTitle}>Adicionar Foto</Text>
             <TouchableOpacity onPress={() => setAddModal(false)}>
-              <Text style={styles.modalClose}>✕</Text>
+              <Ionicons name="close" size={24} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
           <ScrollView style={{ padding: 20 }}>
@@ -138,16 +139,18 @@ export default function FotosScreen({ route }) {
               ))}
             </View>
             <Button
-              title="📷 Tirar Foto"
+              title="Tirar Foto"
               onPress={() => requestAndPick(true)}
               loading={loading}
               style={{ marginBottom: 12 }}
+              icon={<Ionicons name="camera-outline" size={20} color="#fff" />}
             />
             <Button
-              title="🖼️ Escolher da Galeria"
+              title="Escolher da Galeria"
               onPress={() => requestAndPick(false)}
               loading={loading}
               variant="outline"
+              icon={<Ionicons name="images-outline" size={20} color={colors.primary} />}
             />
           </ScrollView>
         </SafeAreaView>
@@ -157,7 +160,7 @@ export default function FotosScreen({ route }) {
       <Modal visible={!!viewPhoto} animationType="fade" transparent>
         <View style={styles.viewer}>
           <TouchableOpacity style={styles.viewerClose} onPress={() => setViewPhoto(null)}>
-            <Text style={styles.viewerCloseTxt}>✕</Text>
+            <Ionicons name="close" size={28} color="#fff" />
           </TouchableOpacity>
           {viewPhoto && (
             <>
@@ -201,7 +204,6 @@ const styles = StyleSheet.create({
   },
   thumbBadgeTxt: { fontSize: 9, color: '#fff', fontWeight: '700' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  emptyIcon: { fontSize: 52 },
   emptyTxt: { fontSize: 16, fontWeight: '600', color: colors.text },
   fab: {
     position: 'absolute', bottom: 24, right: 24,
@@ -210,14 +212,12 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
   },
-  fabTxt: { fontSize: 34, color: colors.text, lineHeight: 38 },
   modalHead: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     padding: 20, backgroundColor: colors.surface,
     borderBottomWidth: 1, borderBottomColor: colors.border,
   },
   modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
-  modalClose: { fontSize: 20, color: colors.textSecondary },
   catLabel: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: 10 },
   catRow: { flexDirection: 'row', gap: 10, marginBottom: 24 },
   catBtn: {
@@ -231,7 +231,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   viewerClose: { position: 'absolute', top: 52, right: 20, padding: 8, zIndex: 10 },
-  viewerCloseTxt: { fontSize: 26, color: '#fff' },
   viewerImg: { width: '100%', height: '75%' },
   viewerMeta: {
     flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16,
