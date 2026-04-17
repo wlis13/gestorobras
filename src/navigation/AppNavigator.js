@@ -13,6 +13,7 @@ import CreateActivityScreen from '../screens/CreateActivityScreen';
 import FotosScreen from '../screens/FotosScreen';
 import EditPhotoScreen from '../screens/EditPhotoScreen';
 import DocumentosScreen from '../screens/DocumentosScreen';
+import EditDocumentScreen from '../screens/EditDocumentScreen';
 
 import { colors } from '../styles/globalStyles';
 
@@ -97,6 +98,11 @@ export default function AppNavigator() {
           name="Documentos"
           component={DocumentosScreen}
           options={{ title: 'Documentos' }}
+        />
+        <Stack.Screen
+          name="EditDocument"
+          component={EditDocumentScreen}
+          options={{ title: 'Editar Documento' }}
         />
       </Stack.Navigator>
     </NavigationContainer>
