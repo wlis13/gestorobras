@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Modal, Alert, Share, ScrollView,
+  Modal, Alert, Share, ScrollView, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -75,6 +75,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         unit:     pickedItem.unit,
         price:    pickedItem.price,
         quantity: qty,
+        image:    pickedItem.image ?? null,
       });
       setPickModal(false);
     } catch {
@@ -163,9 +164,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
           const total = (item.price ?? 0) * (item.quantity ?? 0);
           return (
             <View style={styles.card}>
-              <View style={styles.iconWrap}>
-                <Ionicons name="cube-outline" size={22} color={colors.secondary} />
-              </View>
+              {/* Informação — lado esquerdo */}
               <View style={styles.info}>
                 <Text style={styles.name}>{item.name}</Text>
                 <View style={styles.metaRow}>
@@ -181,6 +180,21 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   <Text style={styles.total}>Total: {formatEur(total)}</Text>
                 </View>
               </View>
+
+              {/* Imagem ou ícone — lado direito */}
+              {item.image ? (
+                <Image
+                  source={{ uri: item.image }}
+                  style={styles.materialImg}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={styles.iconWrap}>
+                  <Ionicons name="cube-outline" size={28} color="#888" />
+                </View>
+              )}
+
+              {/* Botão ⋮ */}
               <TouchableOpacity
                 style={styles.menuBtn}
                 onPress={() => setMenuMaterial(item)}
@@ -422,17 +436,19 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: colors.surface, borderRadius: 12,
-    padding: 14, marginBottom: 10,
+    padding: 14, marginBottom: 10, gap: 12,
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
   },
-  iconWrap: {
-    width: 44, height: 44, borderRadius: 10,
-    backgroundColor: colors.secondary + '18',
-    alignItems: 'center', justifyContent: 'center',
-    marginRight: 12,
-  },
   info: { flex: 1 },
+  materialImg: {
+    width: 72, height: 72, borderRadius: 12,
+  },
+  iconWrap: {
+    width: 72, height: 72, borderRadius: 12,
+    backgroundColor: colors.secondary + '12',
+    alignItems: 'center', justifyContent: 'center',
+  },
   name: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 5 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   pill: {
