@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
-  TouchableOpacity, RefreshControl, Alert, ScrollView,
+  TouchableOpacity, RefreshControl, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -35,54 +35,42 @@ export default function HomeScreen({ navigation }) {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
       {/* Stats bar */}
       <View style={styles.statsBar}>
-        {/* Linha 1: Total em destaque */}
-        <View style={styles.statTotalRow}>
-          <Text style={styles.statTotalNum}>{obras.length}</Text>
-          <Text style={styles.statTotalLbl}>obras cadastradas</Text>
+        <View style={styles.stat}>
+          <Text style={styles.statNum}>{obras.length}</Text>
+          <Text style={styles.statLbl}>Total</Text>
         </View>
-
-        {/* Separador */}
-        <View style={styles.hDivider} />
-
-        {/* Linha 2: 4 status lado a lado */}
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={[styles.statNum, { color: '#90A4AE' }]}>
-              {obras.filter((o) => o.status === 'A iniciar').length}
-            </Text>
-            <Text style={styles.statLbl}>A iniciar</Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.stat}>
-            <Text style={[styles.statNum, { color: '#7EC8E3' }]}>
-              {obras.filter((o) => o.status === 'Em andamento').length}
-            </Text>
-            <Text style={styles.statLbl}>Andamento</Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.stat}>
-            <Text style={[styles.statNum, { color: '#81C784' }]}>
-              {obras.filter((o) => o.status === 'Concluída').length}
-            </Text>
-            <Text style={styles.statLbl}>Concluídas</Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.stat}>
-            <Text style={[styles.statNum, { color: '#FFB74D' }]}>
-              {obras.filter((o) => o.status === 'Pausada').length}
-            </Text>
-            <Text style={styles.statLbl}>Pausadas</Text>
-          </View>
+        <View style={styles.divider} />
+        <View style={styles.stat}>
+          <Text style={[styles.statNum, { color: '#90A4AE' }]}>
+            {obras.filter((o) => o.status === 'A iniciar').length}
+          </Text>
+          <Text style={styles.statLbl}>A iniciar</Text>
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.stat}>
+          <Text style={[styles.statNum, { color: '#7EC8E3' }]}>
+            {obras.filter((o) => o.status === 'Em andamento').length}
+          </Text>
+          <Text style={styles.statLbl}>Andamento</Text>
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.stat}>
+          <Text style={[styles.statNum, { color: '#81C784' }]}>
+            {obras.filter((o) => o.status === 'Concluída').length}
+          </Text>
+          <Text style={styles.statLbl}>Concluídas</Text>
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.stat}>
+          <Text style={[styles.statNum, { color: '#FFB74D' }]}>
+            {obras.filter((o) => o.status === 'Pausada').length}
+          </Text>
+          <Text style={styles.statLbl}>Pausadas</Text>
         </View>
       </View>
 
       {/* Filtros */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterBar}
-        contentContainerStyle={styles.filterRow}
-      >
+      <View style={styles.filterRow}>
         {FILTERS.map((f) => (
           <TouchableOpacity
             key={f}
@@ -94,7 +82,7 @@ export default function HomeScreen({ navigation }) {
             </Text>
           </TouchableOpacity>
         ))}
-      </ScrollView>
+      </View>
 
       {/* Lista */}
       <FlatList
@@ -151,45 +139,24 @@ export default function HomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   statsBar: {
+    flexDirection: 'row',
     backgroundColor: colors.primary,
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 10,
     paddingBottom: 16,
   },
-  // Linha 1 — Total
-  statTotalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-  statTotalNum: { fontSize: 28, fontWeight: '700', color: '#fff' },
-  statTotalLbl: { fontSize: 13, color: 'rgba(255,255,255,0.65)' },
-  // Separador horizontal
-  hDivider: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    marginBottom: 10,
-  },
-  // Linha 2 — 4 status
-  statsRow: { flexDirection: 'row', alignItems: 'center' },
   stat: { flex: 1, alignItems: 'center' },
-  statNum: { fontSize: 20, fontWeight: '700', color: '#fff' },
-  statLbl: { fontSize: 10, color: 'rgba(255,255,255,0.65)', marginTop: 2, textAlign: 'center' },
-  divider: { width: 1, backgroundColor: 'rgba(255,255,255,0.2)', height: 32 },
-  filterBar: {
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    maxHeight: 48,
-  },
+  statNum: { fontSize: 22, fontWeight: '700', color: '#fff' },
+  statLbl: { fontSize: 10, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
+  divider: { width: 1, backgroundColor: 'rgba(255,255,255,0.2)', marginVertical: 4 },
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: 12,
     paddingVertical: 10,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
     gap: 6,
-    alignItems: 'center',
   },
   filterChip: {
     paddingHorizontal: 12,
