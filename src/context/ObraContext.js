@@ -111,6 +111,18 @@ export function ObraProvider({ children }) {
     await loadObras();
   };
 
+  // Atualiza um material existente na obra
+  const updateMaterialInObra = async (obraId, materialId, updates) => {
+    await obraService.updateMaterial(obraId, materialId, updates);
+    await loadObras();
+  };
+
+  // Remove um material da obra
+  const removeMaterialFromObra = async (obraId, materialId) => {
+    await obraService.removeMaterial(obraId, materialId);
+    await loadObras();
+  };
+
   return (
     <ObraContext.Provider
       value={{
@@ -131,6 +143,8 @@ export function ObraProvider({ children }) {
         updatePhotoInObra,
         removePhotoFromObra,
         addMaterialToObra,
+        updateMaterialInObra,
+        removeMaterialFromObra,
       }}
     >
       {children}
