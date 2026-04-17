@@ -81,6 +81,18 @@ export function ObraProvider({ children }) {
     await loadObras();
   };
 
+  // Atualiza uma foto existente (ex: alterar categoria)
+  const updatePhotoInObra = async (obraId, photoId, updates) => {
+    await obraService.updatePhoto(obraId, photoId, updates);
+    await loadObras();
+  };
+
+  // Remove uma foto
+  const removePhotoFromObra = async (obraId, photoId) => {
+    await obraService.removePhoto(obraId, photoId);
+    await loadObras();
+  };
+
   // Adiciona material e recarrega
   const addMaterialToObra = async (obraId, material) => {
     await obraService.addMaterial(obraId, material);
@@ -102,6 +114,8 @@ export function ObraProvider({ children }) {
         updateActivityInObra,
         removeActivityFromObra,
         addPhotoToObra,
+        updatePhotoInObra,
+        removePhotoFromObra,
         addMaterialToObra,
       }}
     >
