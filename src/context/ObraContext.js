@@ -57,6 +57,18 @@ export function ObraProvider({ children }) {
     await loadObras();
   };
 
+  // Atualiza um documento existente
+  const updateDocumentInObra = async (obraId, documentId, updates) => {
+    await obraService.updateDocument(obraId, documentId, updates);
+    await loadObras();
+  };
+
+  // Remove um documento
+  const removeDocumentFromObra = async (obraId, documentId) => {
+    await obraService.removeDocument(obraId, documentId);
+    await loadObras();
+  };
+
   // Adiciona atividade e recarrega
   const addActivityToObra = async (obraId, activity) => {
     await obraService.addActivity(obraId, activity);
@@ -110,6 +122,8 @@ export function ObraProvider({ children }) {
         removeObra,
         getObra,
         addDocumentToObra,
+        updateDocumentInObra,
+        removeDocumentFromObra,
         addActivityToObra,
         updateActivityInObra,
         removeActivityFromObra,
