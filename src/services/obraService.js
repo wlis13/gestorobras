@@ -131,6 +131,38 @@ export const obraService = {
     await storageService.saveObras(updated);
   },
 
+  /** Atualiza uma foto dentro de uma obra */
+  updatePhoto: async (obraId, photoId, updates) => {
+    const obras = await storageService.getObras();
+    const updated = obras.map((obra) =>
+      obra.id === obraId
+        ? {
+          ...obra,
+          photos: obra.photos.map((p) =>
+            p.id === photoId ? { ...p, ...updates } : p
+          ),
+          updatedAt: new Date().toISOString(),
+        }
+        : obra
+    );
+    await storageService.saveObras(updated);
+  },
+
+  /** Remove uma foto de uma obra */
+  removePhoto: async (obraId, photoId) => {
+    const obras = await storageService.getObras();
+    const updated = obras.map((obra) =>
+      obra.id === obraId
+        ? {
+          ...obra,
+          photos: obra.photos.filter((p) => p.id !== photoId),
+          updatedAt: new Date().toISOString(),
+        }
+        : obra
+    );
+    await storageService.saveObras(updated);
+  },
+
   /** Adiciona um material a uma obra */
   addMaterial: async (obraId, material) => {
     const obras = await storageService.getObras();

@@ -11,6 +11,7 @@ import ObraDetalhesScreen from '../screens/ObraDetalhesScreen';
 import AtividadesScreen from '../screens/AtividadesScreen';
 import CreateActivityScreen from '../screens/CreateActivityScreen';
 import FotosScreen from '../screens/FotosScreen';
+import EditPhotoScreen from '../screens/EditPhotoScreen';
 import DocumentosScreen from '../screens/DocumentosScreen';
 
 import { colors } from '../styles/globalStyles';
@@ -86,6 +87,11 @@ export default function AppNavigator() {
           name="Fotos"
           component={FotosScreen}
           options={{ title: 'Galeria de Fotos' }}
+        />
+        <Stack.Screen
+          name="EditPhoto"
+          component={EditPhotoScreen}
+          options={{ title: 'Editar Foto' }}
         />
         <Stack.Screen
           name="Documentos"
