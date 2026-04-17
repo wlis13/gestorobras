@@ -1,6 +1,6 @@
 // src/navigation/AppNavigator.js
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,6 +14,9 @@ import FotosScreen from '../screens/FotosScreen';
 import EditPhotoScreen from '../screens/EditPhotoScreen';
 import DocumentosScreen from '../screens/DocumentosScreen';
 import EditDocumentScreen from '../screens/EditDocumentScreen';
+import MaterialsListScreen from '../screens/Materials/MaterialsListScreen';
+import CreateMaterialScreen from '../screens/Materials/CreateMaterialScreen';
+import ObraMateriaisScreen from '../screens/ObraMateriaisScreen';
 
 import { colors } from '../styles/globalStyles';
 
@@ -43,7 +46,7 @@ export default function AppNavigator() {
         <Stack.Screen
           name="Home"
           component={HomeScreen}
-          options={{
+          options={({ navigation: nav }) => ({
             headerTitle: () => (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Ionicons name="construct-outline" size={24} color="#FFFFFF" />
@@ -52,7 +55,16 @@ export default function AppNavigator() {
                 </Text>
               </View>
             ),
-          }}
+            headerRight: () => (
+              <TouchableOpacity
+                onPress={() => nav.navigate('MaterialsList')}
+                style={{ marginRight: 4 }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="cube-outline" size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+            ),
+          })}
         />
 
         {/* Formulário de criação de obra */}
@@ -103,6 +115,25 @@ export default function AppNavigator() {
           name="EditDocument"
           component={EditDocumentScreen}
           options={{ title: 'Editar Documento' }}
+        />
+
+        {/* Materiais da obra */}
+        <Stack.Screen
+          name="Materiais"
+          component={ObraMateriaisScreen}
+          options={{ title: 'Materiais' }}
+        />
+
+        {/* Catálogo global de materiais */}
+        <Stack.Screen
+          name="MaterialsList"
+          component={MaterialsListScreen}
+          options={{ title: 'Catálogo de Materiais' }}
+        />
+        <Stack.Screen
+          name="CreateMaterial"
+          component={CreateMaterialScreen}
+          options={{ title: 'Novo Material' }}
         />
       </Stack.Navigator>
     </NavigationContainer>

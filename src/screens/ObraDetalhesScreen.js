@@ -122,7 +122,15 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         showsVerticalScrollIndicator={false}
       >
         {activeTab === 'info' && <InfoTab obra={obra} navigation={navigation} />}
-        {activeTab === 'materiais' && <MateriaisTab obra={obra} />}
+        {activeTab === 'materiais' && (
+          <NavigateTab
+            iconName="cube-outline"
+            label="Materiais utilizados e planeados para a obra"
+            btnLabel="Abrir Materiais"
+            onPress={() => navigation.navigate('Materiais', { obraId })}
+            count={obra.materials?.length}
+          />
+        )}
         {activeTab === 'atividades' && (
           <NavigateTab
             iconName="flash-outline"
@@ -168,6 +176,7 @@ function InfoTab({ obra, navigation }) {
     { iconName: 'flash-outline',    label: 'Atividades', screen: 'Atividades' },
     { iconName: 'camera-outline',   label: 'Fotos',      screen: 'Fotos' },
     { iconName: 'document-outline', label: 'Documentos', screen: 'Documentos' },
+    { iconName: 'cube-outline',     label: 'Materiais',  screen: 'Materiais' },
   ];
 
   return (
@@ -213,35 +222,6 @@ function InfoTab({ obra, navigation }) {
           ))}
         </View>
       </View>
-    </View>
-  );
-}
-
-// ─── Sub-componente: Aba Materiais ────────────────────────────────────────────
-function MateriaisTab({ obra }) {
-  const materials = obra.materials ?? [];
-  if (materials.length === 0) {
-    return (
-      <View style={styles.emptyState}>
-        <Ionicons name="cube-outline" size={48} color={colors.border} />
-        <Text style={styles.emptyTxt}>Nenhum material cadastrado</Text>
-        <Text style={styles.emptyHint}>
-          (Funcionalidade de adicionar materiais será adicionada em breve)
-        </Text>
-      </View>
-    );
-  }
-  return (
-    <View style={{ gap: 10 }}>
-      {materials.map((m) => (
-        <View key={m.id} style={styles.materialCard}>
-          <Text style={styles.materialName}>{m.name}</Text>
-          <View style={styles.materialRow}>
-            <Text style={styles.materialInfo}>Planejado: {m.quantityPlanned} {m.unit}</Text>
-            <Text style={styles.materialInfo}>Usado: {m.quantityUsed ?? 0} {m.unit}</Text>
-          </View>
-        </View>
-      ))}
     </View>
   );
 }

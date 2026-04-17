@@ -212,4 +212,36 @@ export const obraService = {
     );
     await storageService.saveObras(updated);
   },
+
+  /** Atualiza um material dentro de uma obra */
+  updateMaterial: async (obraId, materialId, updates) => {
+    const obras = await storageService.getObras();
+    const updated = obras.map((obra) =>
+      obra.id === obraId
+        ? {
+          ...obra,
+          materials: obra.materials.map((m) =>
+            m.id === materialId ? { ...m, ...updates } : m
+          ),
+          updatedAt: new Date().toISOString(),
+        }
+        : obra
+    );
+    await storageService.saveObras(updated);
+  },
+
+  /** Remove um material de uma obra */
+  removeMaterial: async (obraId, materialId) => {
+    const obras = await storageService.getObras();
+    const updated = obras.map((obra) =>
+      obra.id === obraId
+        ? {
+          ...obra,
+          materials: obra.materials.filter((m) => m.id !== materialId),
+          updatedAt: new Date().toISOString(),
+        }
+        : obra
+    );
+    await storageService.saveObras(updated);
+  },
 };
