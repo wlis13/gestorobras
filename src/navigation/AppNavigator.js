@@ -9,6 +9,7 @@ import HomeScreen from '../screens/HomeScreen';
 import NovaObraScreen from '../screens/NovaObraScreen';
 import ObraDetalhesScreen from '../screens/ObraDetalhesScreen';
 import AtividadesScreen from '../screens/AtividadesScreen';
+import CreateActivityScreen from '../screens/CreateActivityScreen';
 import FotosScreen from '../screens/FotosScreen';
 import DocumentosScreen from '../screens/DocumentosScreen';
 
@@ -73,6 +74,13 @@ export default function AppNavigator() {
           name="Atividades"
           component={AtividadesScreen}
           options={{ title: 'Atividades' }}
+        />
+        <Stack.Screen
+          name="CreateActivity"
+          component={CreateActivityScreen}
+          options={({ route }) =>
+            ({ title: route.params?.activity ? 'Editar Atividade' : 'Nova Atividade' })
+          }
         />
         <Stack.Screen
           name="Fotos"

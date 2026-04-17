@@ -99,6 +99,38 @@ export const obraService = {
     await storageService.saveObras(updated);
   },
 
+  /** Atualiza uma atividade dentro de uma obra */
+  updateActivity: async (obraId, activityId, updates) => {
+    const obras = await storageService.getObras();
+    const updated = obras.map((obra) =>
+      obra.id === obraId
+        ? {
+          ...obra,
+          activities: obra.activities.map((a) =>
+            a.id === activityId ? { ...a, ...updates } : a
+          ),
+          updatedAt: new Date().toISOString(),
+        }
+        : obra
+    );
+    await storageService.saveObras(updated);
+  },
+
+  /** Remove uma atividade de uma obra */
+  removeActivity: async (obraId, activityId) => {
+    const obras = await storageService.getObras();
+    const updated = obras.map((obra) =>
+      obra.id === obraId
+        ? {
+          ...obra,
+          activities: obra.activities.filter((a) => a.id !== activityId),
+          updatedAt: new Date().toISOString(),
+        }
+        : obra
+    );
+    await storageService.saveObras(updated);
+  },
+
   /** Adiciona um material a uma obra */
   addMaterial: async (obraId, material) => {
     const obras = await storageService.getObras();
