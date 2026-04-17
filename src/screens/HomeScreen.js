@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
-  TouchableOpacity, RefreshControl, Alert,
+  TouchableOpacity, RefreshControl, Alert, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -70,7 +70,12 @@ export default function HomeScreen({ navigation }) {
       </View>
 
       {/* Filtros */}
-      <View style={styles.filterRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterBar}
+        contentContainerStyle={styles.filterRow}
+      >
         {FILTERS.map((f) => (
           <TouchableOpacity
             key={f}
@@ -82,7 +87,7 @@ export default function HomeScreen({ navigation }) {
             </Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       {/* Lista */}
       <FlatList
@@ -149,13 +154,17 @@ const styles = StyleSheet.create({
   statNum: { fontSize: 22, fontWeight: '700', color: '#fff' },
   statLbl: { fontSize: 10, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
   divider: { width: 1, backgroundColor: 'rgba(255,255,255,0.2)', marginVertical: 4 },
-  filterRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+  filterBar: {
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+    maxHeight: 48,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     gap: 6,
   },
   filterChip: {
