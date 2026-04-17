@@ -2,11 +2,12 @@
 import React, { useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Image, Alert, Modal, ScrollView, Share, Platform,
+  Image, Alert, Modal, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as Sharing from 'expo-sharing';
 import { useObras } from '../context/ObraContext';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
@@ -19,16 +20,82 @@ export default function FotosScreen({ route, navigation }) {
   const { obraId } = route.params;
   const { getObra, addPhotoToObra, removePhotoFromObra } = useObras();
 
-  const [addModal, setAddModal]     = useState(false);
-  const [viewPhoto, setViewPhoto]   = useState(null);
-  const [menuPhoto, setMenuPhoto]   = useState(null); // foto com menu aberto
-  const [selCat, setSelCat]         = useState('Durante');
-  const [filter, setFilter]         = useState('Todas');
-  const [loading, setLoading]       = useState(false);
+  const [addModal, setAddModal]       = useState(false);
+  const [viewPhoto, setViewPhoto]     = useState(null);
+  const [menuPhoto, setMenuPhoto]     = useState(null);
+  const [selCat, setSelCat]           = useState('Durante');
+  const [filter, setFilter]           = useState('Todas');
+  const [loading, setLoading]         = useState(false);
+
+  // ── Seleção múltipla ──────────────────────────────────────────────────────
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds]     = useState(new Set());
 
   const obra     = getObra(obraId);
   const photos   = obra?.photos ?? [];
   const filtered = filter === 'Todas' ? photos : photos.filter((p) => p.category === filter);
+
+  // ─── Seleção ──────────────────────────────────────────────────────────────
+
+  const enterSelection = (photo) => {
+    setSelectionMode(true);
+    setSelectedIds(new Set([photo.id]));
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const cancelSelection = () => {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  };
+
+  const handleThumbPress = (item) => {
+    if (selectionMode) {
+      toggleSelect(item.id);
+    } else {
+      setViewPhoto(item);
+    }
+  };
+
+  // ─── Partilha ─────────────────────────────────────────────────────────────
+
+  const shareImage = async (uri) => {
+    try {
+      const available = await Sharing.isAvailableAsync();
+      if (!available) {
+        Alert.alert('Indisponível', 'Partilha não disponível neste dispositivo.');
+        return;
+      }
+      await Sharing.shareAsync(uri);
+    } catch {
+      Alert.alert('Erro', 'Não foi possível partilhar a foto.');
+    }
+  };
+
+  const shareMultipleImages = async () => {
+    const toShare = photos.filter((p) => selectedIds.has(p.id));
+    if (toShare.length === 0) return;
+
+    try {
+      const available = await Sharing.isAvailableAsync();
+      if (!available) {
+        Alert.alert('Indisponível', 'Partilha não disponível neste dispositivo.');
+        return;
+      }
+      cancelSelection();
+      for (const photo of toShare) {
+        await Sharing.shareAsync(photo.uri);
+      }
+    } catch {
+      Alert.alert('Erro', 'Não foi possível partilhar as fotos.');
+    }
+  };
 
   // ─── Picker ───────────────────────────────────────────────────────────────
 
@@ -68,16 +135,9 @@ export default function FotosScreen({ route, navigation }) {
     navigation.navigate('EditPhoto', { obraId, photo });
   };
 
-  const handleShare = async (photo) => {
+  const handleShare = (photo) => {
     setMenuPhoto(null);
-    try {
-      await Share.share({
-        message: Platform.OS === 'android' ? photo.uri : `Foto da obra — ${photo.category}`,
-        url: Platform.OS === 'ios' ? photo.uri : undefined,
-      });
-    } catch {
-      Alert.alert('Erro', 'Não foi possível partilhar a foto.');
-    }
+    shareImage(photo.uri);
   };
 
   const handleDelete = (photo) => {
@@ -98,22 +158,45 @@ export default function FotosScreen({ route, navigation }) {
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
+  const selectedCount = selectedIds.size;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
-      {/* Filtros de categoria */}
-      <View style={styles.filterBar}>
-        {['Todas', ...CATS].map((c) => (
-          <TouchableOpacity
-            key={c}
-            style={[styles.chip, filter === c && { backgroundColor: CAT_COLOR[c] ?? colors.primary }]}
-            onPress={() => setFilter(c)}
-          >
-            <Text style={[styles.chipTxt, filter === c && { color: '#fff', fontWeight: '700' }]}>
-              {c}
-            </Text>
+
+      {/* Barra de seleção múltipla */}
+      {selectionMode ? (
+        <View style={styles.selectionBar}>
+          <TouchableOpacity onPress={cancelSelection} style={styles.selCancelBtn}>
+            <Ionicons name="close" size={22} color={colors.text} />
           </TouchableOpacity>
-        ))}
-      </View>
+          <Text style={styles.selCountTxt}>
+            {selectedCount} {selectedCount === 1 ? 'selecionada' : 'selecionadas'}
+          </Text>
+          <TouchableOpacity
+            style={[styles.selShareBtn, selectedCount === 0 && { opacity: 0.4 }]}
+            onPress={shareMultipleImages}
+            disabled={selectedCount === 0}
+          >
+            <Ionicons name="share-outline" size={20} color="#fff" />
+            <Text style={styles.selShareTxt}>Partilhar</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        /* Filtros de categoria */
+        <View style={styles.filterBar}>
+          {['Todas', ...CATS].map((c) => (
+            <TouchableOpacity
+              key={c}
+              style={[styles.chip, filter === c && { backgroundColor: CAT_COLOR[c] ?? colors.primary }]}
+              onPress={() => setFilter(c)}
+            >
+              <Text style={[styles.chipTxt, filter === c && { color: '#fff', fontWeight: '700' }]}>
+                {c}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {/* Grade de fotos */}
       <FlatList
@@ -127,38 +210,59 @@ export default function FotosScreen({ route, navigation }) {
             <Text style={styles.emptyTxt}>Nenhuma foto ainda</Text>
           </View>
         }
-        renderItem={({ item }) => (
-          <View style={styles.thumb}>
-            {/* Imagem clicável → visualizador */}
-            <TouchableOpacity
-              style={StyleSheet.absoluteFill}
-              onPress={() => setViewPhoto(item)}
-              activeOpacity={0.85}
-            >
-              <Image source={{ uri: item.uri }} style={styles.thumbImg} />
-            </TouchableOpacity>
+        renderItem={({ item }) => {
+          const isSelected = selectedIds.has(item.id);
+          return (
+            <View style={styles.thumb}>
+              {/* Imagem — press abre viewer ou alterna seleção */}
+              <TouchableOpacity
+                style={StyleSheet.absoluteFill}
+                onPress={() => handleThumbPress(item)}
+                onLongPress={() => !selectionMode && enterSelection(item)}
+                delayLongPress={350}
+                activeOpacity={0.85}
+              >
+                <Image
+                  source={{ uri: item.uri }}
+                  style={[styles.thumbImg, isSelected && styles.thumbSelected]}
+                />
+              </TouchableOpacity>
 
-            {/* Badge de categoria */}
-            <View style={[styles.thumbBadge, { backgroundColor: CAT_COLOR[item.category] ?? '#666' }]}>
-              <Text style={styles.thumbBadgeTxt}>{item.category}</Text>
+              {/* Badge de categoria (oculto em modo seleção) */}
+              {!selectionMode && (
+                <View style={[styles.thumbBadge, { backgroundColor: CAT_COLOR[item.category] ?? '#666' }]}>
+                  <Text style={styles.thumbBadgeTxt}>{item.category}</Text>
+                </View>
+              )}
+
+              {/* Indicador de seleção */}
+              {selectionMode && (
+                <View style={[styles.checkCircle, isSelected && styles.checkCircleActive]}>
+                  {isSelected && <Ionicons name="checkmark" size={14} color="#fff" />}
+                </View>
+              )}
+
+              {/* Botão ⋮ (oculto em modo seleção) */}
+              {!selectionMode && (
+                <TouchableOpacity
+                  style={styles.menuBtn}
+                  onPress={() => setMenuPhoto(item)}
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                >
+                  <Ionicons name="ellipsis-vertical" size={16} color="#fff" />
+                </TouchableOpacity>
+              )}
             </View>
-
-            {/* Botão ⋮ */}
-            <TouchableOpacity
-              style={styles.menuBtn}
-              onPress={() => setMenuPhoto(item)}
-              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-            >
-              <Ionicons name="ellipsis-vertical" size={16} color="#fff" />
-            </TouchableOpacity>
-          </View>
-        )}
+          );
+        }}
       />
 
-      {/* FAB */}
-      <TouchableOpacity style={styles.fab} onPress={() => setAddModal(true)}>
-        <Ionicons name="add" size={34} color={colors.text} />
-      </TouchableOpacity>
+      {/* FAB (oculto em modo seleção) */}
+      {!selectionMode && (
+        <TouchableOpacity style={styles.fab} onPress={() => setAddModal(true)}>
+          <Ionicons name="add" size={34} color={colors.text} />
+        </TouchableOpacity>
+      )}
 
       {/* ─── Modal: adicionar foto ─────────────────────────────────────────── */}
       <Modal visible={addModal} animationType="slide" presentationStyle="pageSheet">
@@ -293,6 +397,7 @@ export default function FotosScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
+  // ── Filtros ──
   filterBar: {
     flexDirection: 'row', padding: 10, gap: 8,
     backgroundColor: colors.surface,
@@ -304,23 +409,57 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.border,
   },
   chipTxt: { fontSize: 13, color: colors.textSecondary, fontWeight: '500' },
+
+  // ── Barra de seleção ──
+  selectionBar: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 12, paddingVertical: 8, gap: 10,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
+  },
+  selCancelBtn: { padding: 4 },
+  selCountTxt: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
+  selShareBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: colors.primary, borderRadius: 20,
+    paddingHorizontal: 14, paddingVertical: 7,
+  },
+  selShareTxt: { fontSize: 14, fontWeight: '700', color: '#fff' },
+
+  // ── Grade ──
   grid: { padding: 1, paddingBottom: 100 },
   thumb: { width: '33.33%', aspectRatio: 1, padding: 1.5, position: 'relative' },
   thumbImg: { width: '100%', height: '100%', borderRadius: 4 },
+  thumbSelected: { opacity: 0.6, borderWidth: 3, borderColor: colors.primary, borderRadius: 4 },
   thumbBadge: {
     position: 'absolute', bottom: 6, left: 6,
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
   },
   thumbBadgeTxt: { fontSize: 9, color: '#fff', fontWeight: '700' },
-  // Botão ⋮ sobreposto no canto superior direito
   menuBtn: {
     position: 'absolute', top: 6, right: 6,
     width: 26, height: 26, borderRadius: 13,
     backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center', justifyContent: 'center',
   },
+
+  // ── Indicador de seleção ──
+  checkCircle: {
+    position: 'absolute', top: 6, right: 6,
+    width: 22, height: 22, borderRadius: 11,
+    borderWidth: 2, borderColor: '#fff',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  checkCircleActive: {
+    backgroundColor: colors.primary, borderColor: colors.primary,
+  },
+
+  // ── Vazio ──
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   emptyTxt: { fontSize: 16, fontWeight: '600', color: colors.text },
+
+  // ── FAB ──
   fab: {
     position: 'absolute', bottom: 24, right: 24,
     width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accent,
@@ -328,7 +467,8 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
   },
-  // Modal adicionar
+
+  // ── Modal adicionar ──
   modalHead: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     padding: 20, backgroundColor: colors.surface,
@@ -343,7 +483,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', backgroundColor: colors.background,
   },
   catBtnTxt: { fontSize: 14, color: colors.textSecondary },
-  // Visualizador
+
+  // ── Visualizador ──
   viewer: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.94)',
     alignItems: 'center', justifyContent: 'center',
@@ -352,7 +493,8 @@ const styles = StyleSheet.create({
   viewerImg: { width: '100%', height: '75%' },
   viewerMeta: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 },
   viewerDate: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
-  // Menu bottom sheet
+
+  // ── Menu bottom sheet ──
   overlay: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
