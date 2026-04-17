@@ -2,46 +2,62 @@
 import React, { useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Modal, Alert, ScrollView,
+  Modal, Alert, Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
-import Input from '../components/Input';
-import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
 import { formatDate } from '../utils/helpers';
 
-const emptyForm = { description: '', observations: '' };
-
-export default function AtividadesScreen({ route }) {
+export default function AtividadesScreen({ route, navigation }) {
   const { obraId } = route.params;
-  const { getObra, addActivityToObra } = useObras();
-  const [modal, setModal] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [loading, setLoading] = useState(false);
+  const { getObra, removeActivityFromObra } = useObras();
+  const [menuActivity, setMenuActivity] = useState(null); // atividade com menu aberto
 
   const obra = getObra(obraId);
   const activities = [...(obra?.activities ?? [])].reverse();
 
-  const set = (field, value) => setForm((p) => ({ ...p, [field]: value }));
+  // ─── Ações do menu ────────────────────────────────────────────────────────
 
-  const handleAdd = async () => {
-    if (!form.description.trim()) {
-      Alert.alert('Atenção', 'A descrição da atividade é obrigatória.');
-      return;
-    }
-    setLoading(true);
+  const handleEdit = (activity) => {
+    setMenuActivity(null);
+    navigation.navigate('CreateActivity', { obraId, activity });
+  };
+
+  const handleShare = async (activity) => {
+    setMenuActivity(null);
     try {
-      await addActivityToObra(obraId, form);
-      setForm(emptyForm);
-      setModal(false);
+      const lines = [];
+      if (activity.title)       lines.push(`📋 ${activity.title}`);
+      if (activity.description) lines.push(`📝 ${activity.description}`);
+      if (activity.notes || activity.observations)
+        lines.push(`💬 ${activity.notes || activity.observations}`);
+      lines.push(`📅 ${formatDate(activity.date)}`);
+
+      await Share.share({ message: lines.join('\n') });
     } catch {
-      Alert.alert('Erro', 'Não foi possível registrar a atividade.');
-    } finally {
-      setLoading(false);
+      Alert.alert('Erro', 'Não foi possível partilhar a atividade.');
     }
   };
+
+  const handleDelete = (activity) => {
+    setMenuActivity(null);
+    Alert.alert(
+      'Apagar Atividade',
+      'Tem certeza que deseja apagar esta atividade?\nEsta ação não pode ser desfeita.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Apagar',
+          style: 'destructive',
+          onPress: () => removeActivityFromObra(obraId, activity.id),
+        },
+      ]
+    );
+  };
+
+  // ─── Render ───────────────────────────────────────────────────────────────
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
@@ -63,17 +79,38 @@ export default function AtividadesScreen({ route }) {
               <View style={styles.dot} />
               {index < activities.length - 1 && <View style={styles.line} />}
             </View>
+
             {/* Card */}
             <View style={styles.actCard}>
-              <View style={styles.actDateRow}>
-                <Ionicons name="calendar-outline" size={11} color={colors.textSecondary} />
-                <Text style={styles.actDate}>{formatDate(item.date)}</Text>
+              {/* Cabeçalho: data + menu ⋮ */}
+              <View style={styles.cardHeader}>
+                <View style={styles.actDateRow}>
+                  <Ionicons name="calendar-outline" size={11} color={colors.textSecondary} />
+                  <Text style={styles.actDate}>{formatDate(item.date)}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setMenuActivity(item)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="ellipsis-vertical" size={18} color={colors.textSecondary} />
+                </TouchableOpacity>
               </View>
+
+              {/* Título (se existir) */}
+              {item.title ? (
+                <Text style={styles.actTitle}>{item.title}</Text>
+              ) : null}
+
+              {/* Descrição */}
               <Text style={styles.actDesc}>{item.description}</Text>
-              {item.observations ? (
-                <View style={styles.actObsRow}>
+
+              {/* Notas / Observações */}
+              {(item.notes || item.observations) ? (
+                <View style={styles.actNotesRow}>
                   <Ionicons name="chatbubble-outline" size={12} color={colors.textSecondary} />
-                  <Text style={styles.actObs}>{item.observations}</Text>
+                  <Text style={styles.actNotes}>
+                    {item.notes || item.observations}
+                  </Text>
                 </View>
               ) : null}
             </View>
@@ -82,48 +119,77 @@ export default function AtividadesScreen({ route }) {
       />
 
       {/* FAB */}
-      <TouchableOpacity style={styles.fab} onPress={() => setModal(true)}>
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={() => navigation.navigate('CreateActivity', { obraId })}
+      >
         <Ionicons name="add" size={34} color={colors.text} />
       </TouchableOpacity>
 
-      {/* Modal */}
-      <Modal visible={modal} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-          <View style={styles.modalHead}>
-            <Text style={styles.modalTitle}>Nova Atividade</Text>
+      {/* Menu ⋮ — bottom sheet */}
+      <Modal
+        visible={!!menuActivity}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuActivity(null)}
+      >
+        <TouchableOpacity
+          style={styles.overlay}
+          activeOpacity={1}
+          onPress={() => setMenuActivity(null)}
+        >
+          <View style={styles.menuSheet}>
+            {/* Cabeçalho do menu */}
+            <Text style={styles.menuTitle} numberOfLines={1}>
+              {menuActivity?.title || menuActivity?.description || 'Atividade'}
+            </Text>
+            <View style={styles.menuDivider} />
+
+            {/* Editar */}
             <TouchableOpacity
-              onPress={() => setModal(false)}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={styles.menuItem}
+              onPress={() => handleEdit(menuActivity)}
             >
-              <Ionicons name="close" size={24} color={colors.textSecondary} />
+              <View style={[styles.menuIconWrap, { backgroundColor: colors.secondary + '18' }]}>
+                <Ionicons name="pencil-outline" size={20} color={colors.secondary} />
+              </View>
+              <Text style={styles.menuItemTxt}>Editar</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.border} />
+            </TouchableOpacity>
+
+            {/* Partilhar */}
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => handleShare(menuActivity)}
+            >
+              <View style={[styles.menuIconWrap, { backgroundColor: colors.primary + '18' }]}>
+                <Ionicons name="share-outline" size={20} color={colors.primary} />
+              </View>
+              <Text style={styles.menuItemTxt}>Partilhar</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.border} />
+            </TouchableOpacity>
+
+            {/* Apagar */}
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => handleDelete(menuActivity)}
+            >
+              <View style={[styles.menuIconWrap, { backgroundColor: colors.danger + '18' }]}>
+                <Ionicons name="trash-outline" size={20} color={colors.danger} />
+              </View>
+              <Text style={[styles.menuItemTxt, { color: colors.danger }]}>Apagar</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.border} />
+            </TouchableOpacity>
+
+            {/* Cancelar */}
+            <TouchableOpacity
+              style={styles.menuCancel}
+              onPress={() => setMenuActivity(null)}
+            >
+              <Text style={styles.menuCancelTxt}>Cancelar</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
-            <Input
-              label="Descrição"
-              value={form.description}
-              onChangeText={(v) => set('description', v)}
-              placeholder="O que foi executado hoje?"
-              multiline
-              numberOfLines={4}
-              required
-            />
-            <Input
-              label="Observações"
-              value={form.observations}
-              onChangeText={(v) => set('observations', v)}
-              placeholder="Pendências, problemas encontrados, notas..."
-              multiline
-              numberOfLines={3}
-            />
-            <Button
-              title="Registrar Atividade"
-              onPress={handleAdd}
-              loading={loading}
-              icon={<Ionicons name="checkmark-circle-outline" size={20} color="#fff" />}
-            />
-          </ScrollView>
-        </SafeAreaView>
+        </TouchableOpacity>
       </Modal>
     </SafeAreaView>
   );
@@ -141,11 +207,16 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
   },
+  cardHeader: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   actDateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   actDate: { fontSize: 11, color: colors.textSecondary },
+  actTitle: { fontSize: 14, fontWeight: '700', color: colors.primary },
   actDesc: { fontSize: 15, fontWeight: '600', color: colors.text, lineHeight: 21 },
-  actObsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
-  actObs: { fontSize: 13, color: colors.textSecondary, fontStyle: 'italic', flex: 1 },
+  actNotesRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
+  actNotes: { fontSize: 13, color: colors.textSecondary, fontStyle: 'italic', flex: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   emptyTxt: { fontSize: 16, fontWeight: '600', color: colors.text },
   emptyHint: { fontSize: 13, color: colors.textSecondary },
@@ -156,11 +227,35 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
   },
-  modalHead: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    padding: 20, backgroundColor: colors.surface,
-    borderBottomWidth: 1, borderBottomColor: colors.border,
+  // Menu bottom sheet
+  overlay: {
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
   },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
-  modalBody: { padding: 20 },
+  menuSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 20, borderTopRightRadius: 20,
+    paddingBottom: 32, paddingTop: 8,
+    paddingHorizontal: 16,
+  },
+  menuTitle: {
+    fontSize: 13, color: colors.textSecondary,
+    textAlign: 'center', paddingVertical: 10,
+  },
+  menuDivider: { height: 1, backgroundColor: colors.border, marginBottom: 8 },
+  menuItem: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingVertical: 14, gap: 14,
+  },
+  menuIconWrap: {
+    width: 40, height: 40, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  menuItemTxt: { flex: 1, fontSize: 16, fontWeight: '500', color: colors.text },
+  menuCancel: {
+    marginTop: 8, paddingVertical: 14,
+    borderRadius: 12, backgroundColor: colors.background,
+    alignItems: 'center',
+  },
+  menuCancelTxt: { fontSize: 16, fontWeight: '600', color: colors.textSecondary },
 });

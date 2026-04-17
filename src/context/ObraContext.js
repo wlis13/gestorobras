@@ -63,6 +63,18 @@ export function ObraProvider({ children }) {
     await loadObras();
   };
 
+  // Atualiza uma atividade existente
+  const updateActivityInObra = async (obraId, activityId, updates) => {
+    await obraService.updateActivity(obraId, activityId, updates);
+    await loadObras();
+  };
+
+  // Remove uma atividade
+  const removeActivityFromObra = async (obraId, activityId) => {
+    await obraService.removeActivity(obraId, activityId);
+    await loadObras();
+  };
+
   // Adiciona foto e recarrega
   const addPhotoToObra = async (obraId, photo) => {
     await obraService.addPhoto(obraId, photo);
@@ -87,6 +99,8 @@ export function ObraProvider({ children }) {
         getObra,
         addDocumentToObra,
         addActivityToObra,
+        updateActivityInObra,
+        removeActivityFromObra,
         addPhotoToObra,
         addMaterialToObra,
       }}
