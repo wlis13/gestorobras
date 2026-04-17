@@ -10,7 +10,7 @@ import { useObras } from '../context/ObraContext';
 import Card from '../components/Card';
 import { colors } from '../styles/globalStyles';
 
-const FILTERS = ['Todas', 'Em andamento', 'Concluída', 'Pausada'];
+const FILTERS = ['Todas', 'A iniciar', 'Em andamento', 'Concluída', 'Pausada'];
 
 export default function HomeScreen({ navigation }) {
   const { obras, loading, loadObras, removeObra } = useObras();
@@ -38,6 +38,13 @@ export default function HomeScreen({ navigation }) {
         <View style={styles.stat}>
           <Text style={styles.statNum}>{obras.length}</Text>
           <Text style={styles.statLbl}>Total</Text>
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.stat}>
+          <Text style={[styles.statNum, { color: '#90A4AE' }]}>
+            {obras.filter((o) => o.status === 'A iniciar').length}
+          </Text>
+          <Text style={styles.statLbl}>A iniciar</Text>
         </View>
         <View style={styles.divider} />
         <View style={styles.stat}>

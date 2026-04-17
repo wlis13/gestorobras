@@ -11,15 +11,13 @@ import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
-
-const STATUS_OPTIONS = ['Em andamento', 'Pausada', 'Concluída'];
+import { resolveStatus, getStatusColor, getStatusIconName } from '../utils/helpers';
 
 const initialForm = {
   name: '',
   client: '',
   description: '',
   address: '',
-  status: 'Em andamento',
   startDate: new Date().toISOString().split('T')[0],
   endDate: '',
 };
@@ -103,6 +101,9 @@ export default function NovaObraScreen({ navigation }) {
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
 
+  // Status calculado automaticamente pela data de início
+  const computedStatus = resolveStatus(form.startDate);
+
   const set = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }));
@@ -142,6 +143,7 @@ export default function NovaObraScreen({ navigation }) {
     try {
       const obra = await addObra({
         ...form,
+        status: computedStatus,
         startDate: form.startDate
           ? new Date(form.startDate + 'T00:00:00').toISOString()
           : new Date().toISOString(),
@@ -213,25 +215,21 @@ export default function NovaObraScreen({ navigation }) {
             />
           </View>
 
-          {/* Seção: Status */}
+          {/* Seção: Status (automático) */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="flash-outline" size={16} color={colors.text} />
-              <Text style={styles.sectionTitle}>Status Inicial</Text>
+              <Text style={styles.sectionTitle}>Status</Text>
             </View>
-            <View style={styles.statusRow}>
-              {STATUS_OPTIONS.map((s) => (
-                <TouchableOpacity
-                  key={s}
-                  style={[styles.statusBtn, form.status === s && styles.statusBtnOn]}
-                  onPress={() => set('status', s)}
-                >
-                  <Text style={[styles.statusTxt, form.status === s && styles.statusTxtOn]}>
-                    {s}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+            <View style={[styles.statusBadge, { backgroundColor: getStatusColor(computedStatus) + '18', borderColor: getStatusColor(computedStatus) + '40' }]}>
+              <Ionicons name={getStatusIconName(computedStatus)} size={18} color={getStatusColor(computedStatus)} />
+              <Text style={[styles.statusBadgeTxt, { color: getStatusColor(computedStatus) }]}>
+                {computedStatus}
+              </Text>
             </View>
+            <Text style={styles.statusHint}>
+              Definido automaticamente pela data de início
+            </Text>
           </View>
 
           {/* Seção: Datas */}
@@ -310,19 +308,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.text,
   },
-  statusRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  statusBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: 'center',
-    backgroundColor: colors.background,
+  statusBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingHorizontal: 14, paddingVertical: 10,
+    borderRadius: 10, borderWidth: 1.5,
+    alignSelf: 'flex-start',
   },
-  statusBtnOn: { borderColor: colors.primary, backgroundColor: colors.primary },
-  statusTxt: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
-  statusTxtOn: { color: '#fff', fontWeight: '700' },
+  statusBadgeTxt: { fontSize: 15, fontWeight: '700' },
+  statusHint: { fontSize: 12, color: colors.textSecondary, marginTop: 8 },
   btnGroup: { paddingHorizontal: 16, marginTop: 24, gap: 12 },
   // Date picker field
   dateField: { marginBottom: 16 },

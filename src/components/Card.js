@@ -3,7 +3,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../styles/globalStyles';
-import { formatDate, getStatusColor } from '../utils/helpers';
+import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
 
 /**
  * Card de obra para exibição na lista da HomeScreen
@@ -29,6 +29,7 @@ export default function Card({ obra, onPress, onLongPress }) {
             {obra.name}
           </Text>
           <View style={[styles.badge, { backgroundColor: statusColor + '25' }]}>
+            <Ionicons name={getStatusIconName(obra.status)} size={11} color={statusColor} />
             <Text style={[styles.badgeText, { color: statusColor }]}>
               {obra.status}
             </Text>
@@ -98,7 +99,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   name: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.text },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20 },
   badgeText: { fontSize: 11, fontWeight: '600' },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   infoTxt: { fontSize: 13, color: colors.textSecondary, flex: 1 },

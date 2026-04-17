@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import { colors } from '../styles/globalStyles';
-import { formatDate, getStatusColor } from '../utils/helpers';
+import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
 
 const TABS = [
   { key: 'info',       label: 'Info',       iconName: 'information-circle-outline' },
@@ -58,6 +58,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
       <View style={styles.obraHeader}>
         <View style={styles.headerRow}>
           <View style={[styles.statusPill, { backgroundColor: statusColor }]}>
+            <Ionicons name={getStatusIconName(obra.status)} size={13} color="#fff" />
             <Text style={styles.statusPillTxt}>{obra.status}</Text>
           </View>
           <TouchableOpacity onPress={handleDelete} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -278,6 +279,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   statusPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 12, paddingVertical: 4,
     borderRadius: 20, alignSelf: 'flex-start',
   },

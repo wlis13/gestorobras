@@ -30,21 +30,51 @@ export const formatDate = (dateString) => {
  */
 export const getStatusColor = (status) => {
   const map = {
+    'A iniciar':    '#607D8B',
     'Em andamento': '#2E86AB',
-    'Concluída': '#4CAF50',
-    'Pausada': '#FF9800',
+    'Concluída':    '#4CAF50',
+    'Pausada':      '#FF9800',
   };
   return map[status] || '#6B7280';
 };
 
 /**
- * Retorna o emoji associado ao status da obra
+ * Retorna o nome do ícone Ionicons associado ao status da obra
+ */
+export const getStatusIconName = (status) => {
+  const map = {
+    'A iniciar':    'time-outline',
+    'Em andamento': 'construct-outline',
+    'Pausada':      'pause-outline',
+    'Concluída':    'checkmark-circle-outline',
+  };
+  return map[status] || 'ellipse-outline';
+};
+
+/**
+ * Resolve o status automático de uma obra com base na data de início.
+ * Compara apenas a data (ignora horas).
+ *   startDate == hoje  → "Em andamento"
+ *   startDate > hoje   → "A iniciar"
+ */
+export const resolveStatus = (startDateString) => {
+  if (!startDateString) return 'Em andamento';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(startDateString + 'T00:00:00');
+  start.setHours(0, 0, 0, 0);
+  return start > today ? 'A iniciar' : 'Em andamento';
+};
+
+/**
+ * Retorna o emoji associado ao status da obra (legado)
  */
 export const getStatusEmoji = (status) => {
   const map = {
+    'A iniciar':    '🕐',
     'Em andamento': '🔨',
-    'Concluída': '✅',
-    'Pausada': '⏸️',
+    'Concluída':    '✅',
+    'Pausada':      '⏸️',
   };
   return map[status] || '📋';
 };
