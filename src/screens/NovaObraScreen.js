@@ -12,12 +12,14 @@ import Input from '../components/Input';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
 import { resolveStatus, getStatusColor, getStatusIconName } from '../utils/helpers';
+import { parseNumericInput } from '../utils/materials';
 
 const initialForm = {
   name: '',
   client: '',
   description: '',
   address: '',
+  totalAreaM2: '',
   startDate: new Date().toISOString().split('T')[0],
   endDate: '',
 };
@@ -133,6 +135,10 @@ export default function NovaObraScreen({ navigation }) {
     const e = {};
     if (!form.name.trim()) e.name = 'Nome é obrigatório';
     if (!form.client.trim()) e.client = 'Cliente é obrigatório';
+    if (!form.totalAreaM2.trim()) e.totalAreaM2 = 'Total em M² é obrigatório';
+    else if (parseNumericInput(form.totalAreaM2) <= 0) {
+      e.totalAreaM2 = 'Total em M² deve ser maior que zero';
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -143,6 +149,7 @@ export default function NovaObraScreen({ navigation }) {
     try {
       const obra = await addObra({
         ...form,
+        totalAreaM2: parseNumericInput(form.totalAreaM2),
         status: computedStatus,
         startDate: form.startDate
           ? new Date(form.startDate + 'T00:00:00').toISOString()
@@ -212,6 +219,15 @@ export default function NovaObraScreen({ navigation }) {
               value={form.address}
               onChangeText={(v) => set('address', v)}
               placeholder="Rua, número, cidade, estado"
+            />
+            <Input
+              label="Total em M²"
+              value={form.totalAreaM2}
+              onChangeText={(v) => set('totalAreaM2', v)}
+              placeholder="Ex: 250"
+              keyboardType="decimal-pad"
+              required
+              error={errors.totalAreaM2}
             />
           </View>
 

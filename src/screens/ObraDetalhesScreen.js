@@ -17,6 +17,16 @@ const TABS = [
   { key: 'documentos', label: 'Docs',       iconName: 'document-outline' },
 ];
 
+const formatAreaValue = (value) => {
+  const parsed = Number.parseFloat(value);
+
+  if (!Number.isFinite(parsed)) return '0';
+
+  return parsed
+    .toFixed(parsed % 1 === 0 ? 0 : 2)
+    .replace('.', ',');
+};
+
 export default function ObraDetalhesScreen({ route, navigation }) {
   const { obraId } = route.params;
   const { getObra, removeObra } = useObras();
@@ -130,6 +140,13 @@ export default function ObraDetalhesScreen({ route, navigation }) {
             <Text style={styles.addressTxt} numberOfLines={1}>{obra.address}</Text>
           </View>
         ) : null}
+
+        <View style={styles.headerInfoRow}>
+          <Ionicons name="square-outline" size={13} color={colors.textSecondary} />
+          <Text style={styles.addressTxt}>
+            {`Total em M²: ${formatAreaValue(obra.totalAreaM2)}`}
+          </Text>
+        </View>
 
         <View style={styles.headerInfoRow}>
           <Ionicons name="calendar-outline" size={12} color={colors.textSecondary} />

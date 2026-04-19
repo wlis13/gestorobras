@@ -11,6 +11,7 @@ import Input from '../components/Input';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
 import { resolveStatus, getStatusColor, getStatusIconName } from '../utils/helpers';
+import { formatNumberForInput, parseNumericInput } from '../utils/materials';
 
 function isoToInputDate(dateString) {
   if (!dateString) return '';
@@ -31,6 +32,7 @@ function createFormFromObra(obra) {
     client: obra?.client || '',
     description: obra?.description || '',
     address: obra?.address || '',
+    totalAreaM2: obra ? formatNumberForInput(obra.totalAreaM2, 2) : '',
     startDate: isoToInputDate(obra?.startDate) || new Date().toISOString().split('T')[0],
     endDate: isoToInputDate(obra?.endDate),
   };
@@ -168,6 +170,10 @@ export default function EditObraScreen({ route, navigation }) {
 
     if (!form.name.trim()) nextErrors.name = 'Nome é obrigatório';
     if (!form.client.trim()) nextErrors.client = 'Cliente é obrigatório';
+    if (!form.totalAreaM2.trim()) nextErrors.totalAreaM2 = 'Total em M² é obrigatório';
+    else if (parseNumericInput(form.totalAreaM2) <= 0) {
+      nextErrors.totalAreaM2 = 'Total em M² deve ser maior que zero';
+    }
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -183,6 +189,7 @@ export default function EditObraScreen({ route, navigation }) {
         client: form.client.trim(),
         description: form.description.trim(),
         address: form.address.trim(),
+        totalAreaM2: parseNumericInput(form.totalAreaM2),
         status: computedStatus,
         startDate: form.startDate
           ? new Date(form.startDate + 'T00:00:00').toISOString()
@@ -245,6 +252,15 @@ export default function EditObraScreen({ route, navigation }) {
               value={form.address}
               onChangeText={(value) => set('address', value)}
               placeholder="Rua, número, cidade, estado"
+            />
+            <Input
+              label="Total em M²"
+              value={form.totalAreaM2}
+              onChangeText={(value) => set('totalAreaM2', value)}
+              placeholder="Ex: 250"
+              keyboardType="decimal-pad"
+              required
+              error={errors.totalAreaM2}
             />
           </View>
 

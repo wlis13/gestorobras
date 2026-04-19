@@ -1,50 +1,282 @@
-// src/screens/ObraMateriaisScreen.js
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Modal, Alert, Share, ScrollView, Image,
+  View,
+  Text,
+  FlatList,
+  StyleSheet,
+  TouchableOpacity,
+  Modal,
+  Alert,
+  Share,
+  ScrollView,
+  Image,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import { useMaterials } from '../context/MaterialContext';
-import Input from '../components/Input';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
+import {
+  calculateMaterialQuantity,
+  calculatePurchaseMetrics,
+  canConvertMeasurementUnits,
+  canConvertQuantityUnit,
+  CONSUMPTION_UNITS,
+  convertQuantityFromBase,
+  convertQuantityToBase,
+  formatNumber,
+  formatNumberForInput,
+  formatPurchasePackageDetails,
+  formatPurchaseUnitSummary,
+  getQuantityDisplayUnits,
+  getUnitShortLabel,
+  isCountUnit,
+  isDirectPurchaseType,
+  parseNumericInput,
+  resolveQuantityDisplayUnit,
+} from '../utils/materials';
 
-// Formata valor em euros com separador europeu (€ 1.250,00)
 const formatEur = (value) => {
-  const n = parseFloat(value) || 0;
-  const formatted = n.toFixed(2)
+  const number = parseFloat(value) || 0;
+  const formatted = number.toFixed(2)
     .replace('.', ',')
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `€ ${formatted}`;
+  return `EUR ${formatted}`;
+};
+
+const isDirectMaterial = (material) => isDirectPurchaseType(material?.purchaseType);
+
+const getPriceLabel = (material) => (
+  isDirectMaterial(material)
+    ? `${formatEur(material.purchasePrice)}/${getUnitShortLabel(material.purchaseUnit)}`
+    : `${formatEur(material.purchasePrice)}/un`
+);
+
+const getBuySummary = (material) => (
+  isDirectMaterial(material)
+    ? null
+    : formatPurchaseUnitSummary(
+      material.purchaseUnitsNeeded,
+      material.purchaseUnitQuantity,
+      material.purchaseUnit,
+      material.consumptionUnit
+    )
+);
+
+const getPurchaseDetailLine = (material) => {
+  if (isDirectMaterial(material)) {
+    return `Preco direto: ${getPriceLabel(material)}`;
+  }
+
+  const purchaseDetails = isCountUnit(material.purchaseUnit) && !material.consumptionUnit
+    ? 'Conteudo tecnico definido na obra'
+    : formatPurchasePackageDetails(
+      material.purchaseUnitQuantity,
+      material.purchaseUnit,
+      material.consumptionUnit
+    );
+
+  return `Compra: ${purchaseDetails} · ${getPriceLabel(material)}`;
+};
+
+function ChoiceSelector({ label, value, options, onSelect }) {
+  return (
+    <View style={styles.consumptionFieldWrap}>
+      <Text style={styles.quantityFieldLabel}>
+        {label}
+        <Text style={styles.required}> *</Text>
+      </Text>
+      <View style={styles.choiceRow}>
+        {options.map((option) => {
+          const active = value === option;
+
+          return (
+            <TouchableOpacity
+              key={option}
+              style={[styles.choiceBtn, active && styles.choiceBtnActive]}
+              onPress={() => onSelect(option)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.choiceBtnText, active && styles.choiceBtnTextActive]}>
+                {option}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function QuantityField({
+  label,
+  value,
+  onChangeText,
+  unitLabel,
+  canConvert,
+  onPressConvert,
+  placeholder,
+}) {
+  return (
+    <View style={styles.quantityFieldWrap}>
+      <Text style={styles.quantityFieldLabel}>
+        {label}
+        <Text style={styles.required}> *</Text>
+      </Text>
+
+      <View style={styles.quantityField}>
+        <TextInput
+          style={styles.quantityInput}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textSecondary}
+          keyboardType="decimal-pad"
+        />
+
+        <View style={styles.quantityDivider} />
+
+        {canConvert ? (
+          <TouchableOpacity
+            style={styles.quantityUnitButton}
+            onPress={onPressConvert}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.quantityUnitButtonText}>{unitLabel}</Text>
+            <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.quantityUnitStatic}>
+            <Text style={styles.quantityUnitStaticText}>{unitLabel}</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function UnitSelectorModal({
+  visible,
+  options,
+  selectedUnit,
+  onSelect,
+  onClose,
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
+        <View style={styles.unitSheet}>
+          <Text style={styles.unitSheetTitle}>Converter unidade</Text>
+          <Text style={styles.unitSheetSubtitle}>
+            O valor base continua guardado para os calculos internos.
+          </Text>
+
+          {options.map((unit) => {
+            const isSelected = unit === selectedUnit;
+
+            return (
+              <TouchableOpacity
+                key={unit}
+                style={[styles.unitOption, isSelected && styles.unitOptionSelected]}
+                onPress={() => onSelect(unit)}
+              >
+                <Text style={[styles.unitOptionText, isSelected && styles.unitOptionTextSelected]}>
+                  {unit}
+                </Text>
+                {isSelected ? (
+                  <Ionicons name="checkmark-circle" size={18} color={colors.secondary} />
+                ) : (
+                  <Ionicons name="chevron-forward" size={16} color={colors.border} />
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
+}
+
+const getDisplayData = (material) => {
+  const displayUnit = resolveQuantityDisplayUnit(
+    material.consumptionUnit,
+    material.purchaseUnit,
+    material.quantityDisplayUnit
+  );
+  const requiredQuantity = parseNumericInput(material.requiredQuantity);
+
+  return {
+    displayUnit,
+    displayUnitShort: getUnitShortLabel(displayUnit),
+    displayQuantity: convertQuantityFromBase(
+      requiredQuantity,
+      material.consumptionUnit,
+      displayUnit
+    ),
+  };
+};
+
+const buildLiveMetrics = (material, totalAreaM2, requiredQuantityOverride) => {
+  const requiredQuantity = requiredQuantityOverride === null
+    ? calculateMaterialQuantity(totalAreaM2, material.consumptionPerSquareMeter)
+    : parseNumericInput(requiredQuantityOverride);
+
+  const purchaseMetrics = calculatePurchaseMetrics({
+    totalAreaM2,
+    consumptionPerSquareMeter: material.consumptionPerSquareMeter,
+    consumptionUnit: material.consumptionUnit,
+    purchaseType: material.purchaseType,
+    purchaseUnitQuantity: material.purchaseUnitQuantity,
+    purchaseUnit: material.purchaseUnit,
+    purchasePrice: material.purchasePrice,
+    requiredQuantityOverride: requiredQuantity,
+  });
+
+  return {
+    requiredQuantity,
+    ...purchaseMetrics,
+  };
 };
 
 export default function ObraMateriaisScreen({ route, navigation }) {
   const { obraId } = route.params;
   const {
-    getObra, addMaterialToObra, updateMaterialInObra, removeMaterialFromObra,
+    getObra,
+    addMaterialToObra,
+    updateMaterialInObra,
+    removeMaterialFromObra,
   } = useObras();
   const { materials: catalog } = useMaterials();
 
   const [menuMaterial, setMenuMaterial] = useState(null);
-  const [pickModal, setPickModal]       = useState(false);
-  const [pickedItem, setPickedItem]     = useState(null); // item do catálogo selecionado
-  const [pickedQty, setPickedQty]       = useState('1');
-  const [editModal, setEditModal]       = useState(null); // material da obra a editar
-  const [editQty, setEditQty]           = useState('');
-  const [loading, setLoading]           = useState(false);
+  const [pickModal, setPickModal] = useState(false);
+  const [pickedItem, setPickedItem] = useState(null);
+  const [pickedQty, setPickedQty] = useState('');
+  const [pickedRequiredQuantity, setPickedRequiredQuantity] = useState(0);
+  const [pickedConsumption, setPickedConsumption] = useState('');
+  const [pickedConsumptionUnit, setPickedConsumptionUnit] = useState(CONSUMPTION_UNITS[0]);
+  const [pickedDisplayUnit, setPickedDisplayUnit] = useState('');
+  const [editModal, setEditModal] = useState(null);
+  const [editQty, setEditQty] = useState('');
+  const [editRequiredQuantity, setEditRequiredQuantity] = useState(0);
+  const [editConsumption, setEditConsumption] = useState('');
+  const [editConsumptionUnit, setEditConsumptionUnit] = useState(CONSUMPTION_UNITS[0]);
+  const [editDisplayUnit, setEditDisplayUnit] = useState('');
+  const [unitSelectorTarget, setUnitSelectorTarget] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  const obra          = getObra(obraId);
+  const obra = getObra(obraId);
   const obraMaterials = obra?.materials ?? [];
+  const obraArea = parseNumericInput(obra?.totalAreaM2);
 
-  // ─── Total dinâmico no header ─────────────────────────────────────────────
   useEffect(() => {
     const total = obraMaterials.reduce(
-      (sum, m) => sum + (m.price ?? 0) * (m.quantity ?? 0),
+      (sum, material) => sum + parseNumericInput(material.totalCost),
       0
     );
+
     navigation.setOptions({
       headerRight: () => (
         <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15, marginRight: 4 }}>
@@ -52,89 +284,393 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         </Text>
       ),
     });
-  }, [obraMaterials, navigation]);
+  }, [navigation, obraMaterials]);
 
-  // ─── Adicionar material à obra ────────────────────────────────────────────
+  const unitSelectorOptions = useMemo(() => {
+    if (unitSelectorTarget === 'pick' && pickedItem) {
+      return getQuantityDisplayUnits(pickedConsumptionUnit, pickedItem.purchaseUnit);
+    }
+
+    if (unitSelectorTarget === 'edit' && editModal) {
+      return getQuantityDisplayUnits(editConsumptionUnit, editModal.purchaseUnit);
+    }
+
+    return [];
+  }, [editConsumptionUnit, editModal, pickedConsumptionUnit, pickedItem, unitSelectorTarget]);
+
+  const selectedUnitInSelector = unitSelectorTarget === 'pick'
+    ? pickedDisplayUnit
+    : editDisplayUnit;
+
+  const pickedDraftMaterial = pickedItem
+    ? {
+      ...pickedItem,
+      consumptionPerSquareMeter: parseNumericInput(pickedConsumption),
+      consumptionUnit: pickedConsumptionUnit,
+    }
+    : null;
+  const editDraftMaterial = editModal
+    ? {
+      ...editModal,
+      consumptionPerSquareMeter: parseNumericInput(editConsumption),
+      consumptionUnit: editConsumptionUnit,
+    }
+    : null;
+
+  const pickedCanConvert = pickedItem
+    ? canConvertQuantityUnit(pickedConsumptionUnit, pickedItem.purchaseUnit)
+    : false;
+  const editCanConvert = editModal
+    ? canConvertQuantityUnit(editConsumptionUnit, editModal.purchaseUnit)
+    : false;
+
+  const pickedDisplayUnitShort = getUnitShortLabel(
+    pickedDisplayUnit || pickedConsumptionUnit || pickedItem?.consumptionUnit
+  );
+  const editDisplayUnitShort = getUnitShortLabel(
+    editDisplayUnit || editConsumptionUnit || editModal?.consumptionUnit
+  );
+
+  const pickedLiveMetrics = pickedDraftMaterial
+    ? buildLiveMetrics(pickedDraftMaterial, obraArea, pickedRequiredQuantity)
+    : null;
+  const editLiveMetrics = editDraftMaterial
+    ? buildLiveMetrics(editDraftMaterial, obraArea, editRequiredQuantity)
+    : null;
 
   const openPick = () => {
     setPickedItem(null);
-    setPickedQty('1');
+    setPickedQty('');
+    setPickedRequiredQuantity(0);
+    setPickedConsumption('');
+    setPickedConsumptionUnit(CONSUMPTION_UNITS[0]);
+    setPickedDisplayUnit('');
+    setUnitSelectorTarget(null);
     setPickModal(true);
   };
 
+  const selectCatalogMaterial = (item) => {
+    const initialConsumptionUnit = !isCountUnit(item.purchaseUnit)
+      ? item.purchaseUnit
+      : CONSUMPTION_UNITS[0];
+    const initialConsumption = 0;
+    const requiredQuantity = calculateMaterialQuantity(
+      obraArea,
+      initialConsumption
+    );
+    const displayUnit = resolveQuantityDisplayUnit(
+      initialConsumptionUnit,
+      item.purchaseUnit,
+      item.quantityDisplayUnit
+    );
+
+    setPickedItem(item);
+    setPickedConsumption(initialConsumption > 0 ? formatNumberForInput(initialConsumption, 4) : '');
+    setPickedConsumptionUnit(initialConsumptionUnit);
+    setPickedRequiredQuantity(requiredQuantity);
+    setPickedDisplayUnit(displayUnit);
+    setPickedQty(
+      formatNumberForInput(
+        convertQuantityFromBase(requiredQuantity, initialConsumptionUnit, displayUnit),
+        4
+      )
+    );
+  };
+
+  const handlePickedQtyChange = (value) => {
+    setPickedQty(value);
+
+    if (!pickedItem) return;
+
+    setPickedRequiredQuantity(
+      convertQuantityToBase(value, pickedConsumptionUnit, pickedDisplayUnit)
+    );
+  };
+
+  const handlePickedConsumptionChange = (value) => {
+    setPickedConsumption(value);
+
+    if (!pickedItem) return;
+
+    const requiredQuantity = calculateMaterialQuantity(obraArea, value);
+    setPickedRequiredQuantity(requiredQuantity);
+    setPickedQty(
+      formatNumberForInput(
+        convertQuantityFromBase(requiredQuantity, pickedConsumptionUnit, pickedDisplayUnit),
+        4
+      )
+    );
+  };
+
+  const handlePickedConsumptionUnitChange = (unit) => {
+    if (!pickedItem) return;
+
+    const resolvedDisplayUnit = resolveQuantityDisplayUnit(
+      unit,
+      pickedItem.purchaseUnit,
+      pickedDisplayUnit
+    );
+    const requiredQuantity = calculateMaterialQuantity(obraArea, pickedConsumption);
+
+    setPickedConsumptionUnit(unit);
+    setPickedDisplayUnit(resolvedDisplayUnit);
+    setPickedRequiredQuantity(requiredQuantity);
+    setPickedQty(
+      formatNumberForInput(
+        convertQuantityFromBase(requiredQuantity, unit, resolvedDisplayUnit),
+        4
+      )
+    );
+  };
+
+  const handlePickedDisplayUnitChange = (nextUnit) => {
+    if (!pickedItem) return;
+
+    const resolvedUnit = resolveQuantityDisplayUnit(
+      pickedConsumptionUnit,
+      pickedItem.purchaseUnit,
+      nextUnit
+    );
+
+    setPickedDisplayUnit(resolvedUnit);
+    setPickedQty(
+      formatNumberForInput(
+        convertQuantityFromBase(
+          pickedRequiredQuantity,
+          pickedConsumptionUnit,
+          resolvedUnit
+        ),
+        4
+      )
+    );
+  };
+
   const confirmAdd = async () => {
-    const qty = parseFloat(pickedQty.replace(',', '.'));
-    if (isNaN(qty) || qty <= 0) {
-      Alert.alert('Quantidade inválida', 'Insira uma quantidade válida.');
+    const consumptionPerSquareMeter = parseNumericInput(pickedConsumption);
+    const requiredQuantity = parseNumericInput(pickedRequiredQuantity);
+    if (consumptionPerSquareMeter <= 0) {
+      Alert.alert('Consumo invalido', 'Insira um consumo por M2 valido.');
       return;
     }
+
+    if (!pickedConsumptionUnit) {
+      Alert.alert('Unidade invalida', 'Selecione a unidade de consumo.');
+      return;
+    }
+
+    if (
+      !isCountUnit(pickedItem.purchaseUnit) &&
+      !canConvertMeasurementUnits(pickedConsumptionUnit, pickedItem.purchaseUnit)
+    ) {
+      Alert.alert('Unidades incompativeis', 'A unidade de consumo precisa ser compativel com a unidade de compra/preco do material.');
+      return;
+    }
+
+    if (requiredQuantity <= 0) {
+      Alert.alert('Quantidade invalida', 'Insira uma quantidade valida.');
+      return;
+    }
+
     setLoading(true);
     try {
       await addMaterialToObra(obraId, {
         materialId: pickedItem.id,
-        name:     pickedItem.name,
-        unit:     pickedItem.unit,
-        price:    pickedItem.price,
-        quantity: qty,
-        image:    pickedItem.image ?? null,
+        name: pickedItem.name,
+        consumptionPerSquareMeter,
+        consumptionUnit: pickedConsumptionUnit,
+        purchaseType: pickedItem.purchaseType,
+        purchaseUnitQuantity: pickedItem.purchaseUnitQuantity,
+        purchaseUnit: pickedItem.purchaseUnit,
+        purchasePrice: pickedItem.purchasePrice,
+        requiredQuantity,
+        quantityDisplayUnit: pickedDisplayUnit,
+        image: pickedItem.image ?? null,
       });
       setPickModal(false);
     } catch {
-      Alert.alert('Erro', 'Não foi possível adicionar o material.');
+      Alert.alert('Erro', 'Nao foi possivel adicionar o material.');
     } finally {
       setLoading(false);
     }
   };
 
-  // ─── Editar quantidade ────────────────────────────────────────────────────
-
   const handleEdit = (material) => {
+    const initialConsumptionUnit = material.consumptionUnit ||
+      (!isCountUnit(material.purchaseUnit) ? material.purchaseUnit : CONSUMPTION_UNITS[0]);
+    const displayUnit = resolveQuantityDisplayUnit(
+      initialConsumptionUnit,
+      material.purchaseUnit,
+      material.quantityDisplayUnit
+    );
+    const requiredQuantity = parseNumericInput(material.requiredQuantity);
+
     setMenuMaterial(null);
-    setEditQty(String(material.quantity ?? ''));
     setEditModal(material);
+    setEditConsumption(
+      parseNumericInput(material.consumptionPerSquareMeter) > 0
+        ? formatNumberForInput(material.consumptionPerSquareMeter, 4)
+        : ''
+    );
+    setEditConsumptionUnit(initialConsumptionUnit);
+    setEditRequiredQuantity(requiredQuantity);
+    setEditDisplayUnit(displayUnit);
+    setEditQty(
+      formatNumberForInput(
+        convertQuantityFromBase(requiredQuantity, initialConsumptionUnit, displayUnit),
+        4
+      )
+    );
+  };
+
+  const handleEditQtyChange = (value) => {
+    setEditQty(value);
+
+    if (!editModal) return;
+
+    setEditRequiredQuantity(
+      convertQuantityToBase(value, editConsumptionUnit, editDisplayUnit)
+    );
+  };
+
+  const handleEditConsumptionChange = (value) => {
+    setEditConsumption(value);
+
+    if (!editModal) return;
+
+    const requiredQuantity = calculateMaterialQuantity(obraArea, value);
+    setEditRequiredQuantity(requiredQuantity);
+    setEditQty(
+      formatNumberForInput(
+        convertQuantityFromBase(requiredQuantity, editConsumptionUnit, editDisplayUnit),
+        4
+      )
+    );
+  };
+
+  const handleEditConsumptionUnitChange = (unit) => {
+    if (!editModal) return;
+
+    const resolvedDisplayUnit = resolveQuantityDisplayUnit(
+      unit,
+      editModal.purchaseUnit,
+      editDisplayUnit
+    );
+    const requiredQuantity = calculateMaterialQuantity(obraArea, editConsumption);
+
+    setEditConsumptionUnit(unit);
+    setEditDisplayUnit(resolvedDisplayUnit);
+    setEditRequiredQuantity(requiredQuantity);
+    setEditQty(
+      formatNumberForInput(
+        convertQuantityFromBase(requiredQuantity, unit, resolvedDisplayUnit),
+        4
+      )
+    );
+  };
+
+  const handleEditDisplayUnitChange = (nextUnit) => {
+    if (!editModal) return;
+
+    const resolvedUnit = resolveQuantityDisplayUnit(
+      editConsumptionUnit,
+      editModal.purchaseUnit,
+      nextUnit
+    );
+
+    setEditDisplayUnit(resolvedUnit);
+    setEditQty(
+      formatNumberForInput(
+        convertQuantityFromBase(
+          editRequiredQuantity,
+          editConsumptionUnit,
+          resolvedUnit
+        ),
+        4
+      )
+    );
   };
 
   const confirmEdit = async () => {
-    const qty = parseFloat(editQty.replace(',', '.'));
-    if (isNaN(qty) || qty <= 0) {
-      Alert.alert('Quantidade inválida', 'Insira uma quantidade válida.');
+    const consumptionPerSquareMeter = parseNumericInput(editConsumption);
+    const requiredQuantity = parseNumericInput(editRequiredQuantity);
+    if (consumptionPerSquareMeter <= 0) {
+      Alert.alert('Consumo invalido', 'Insira um consumo por M2 valido.');
       return;
     }
+
+    if (!editConsumptionUnit) {
+      Alert.alert('Unidade invalida', 'Selecione a unidade de consumo.');
+      return;
+    }
+
+    if (
+      !isCountUnit(editModal.purchaseUnit) &&
+      !canConvertMeasurementUnits(editConsumptionUnit, editModal.purchaseUnit)
+    ) {
+      Alert.alert('Unidades incompativeis', 'A unidade de consumo precisa ser compativel com a unidade de compra/preco do material.');
+      return;
+    }
+
+    if (requiredQuantity <= 0) {
+      Alert.alert('Quantidade invalida', 'Insira uma quantidade valida.');
+      return;
+    }
+
     setLoading(true);
     try {
-      await updateMaterialInObra(obraId, editModal.id, { quantity: qty });
+      await updateMaterialInObra(obraId, editModal.id, {
+        consumptionPerSquareMeter,
+        consumptionUnit: editConsumptionUnit,
+        requiredQuantity,
+        quantityDisplayUnit: editDisplayUnit,
+      });
       setEditModal(null);
     } catch {
-      Alert.alert('Erro', 'Não foi possível salvar as alterações.');
+      Alert.alert('Erro', 'Nao foi possivel salvar as alteracoes.');
     } finally {
       setLoading(false);
     }
   };
 
-  // ─── Partilhar ────────────────────────────────────────────────────────────
+  const handleUnitSelect = (unit) => {
+    if (unitSelectorTarget === 'pick') {
+      handlePickedDisplayUnitChange(unit);
+    }
+
+    if (unitSelectorTarget === 'edit') {
+      handleEditDisplayUnitChange(unit);
+    }
+
+    setUnitSelectorTarget(null);
+  };
 
   const handleShare = async (material) => {
     setMenuMaterial(null);
+
     try {
+      const { displayQuantity, displayUnitShort } = getDisplayData(material);
       const lines = [
-        `📦 ${material.name}`,
-        `📏 Quantidade: ${material.quantity} ${material.unit}`,
-        `💰 Preço unitário: ${formatEur(material.price)}`,
-        `💵 Total: ${formatEur((material.price ?? 0) * (material.quantity ?? 0))}`,
+        material.name,
+        `Quantidade necessaria: ${formatNumber(displayQuantity)} ${displayUnitShort}`,
+        `Custo total: ${formatEur(material.totalCost)}`,
       ];
+
+      const buySummary = getBuySummary(material);
+      if (!isDirectMaterial(material) && buySummary) {
+        lines.splice(2, 0, `Comprar: ${buySummary}`);
+      }
+
       await Share.share({ message: lines.join('\n') });
     } catch {
-      Alert.alert('Erro', 'Não foi possível partilhar o material.');
+      Alert.alert('Erro', 'Nao foi possivel partilhar o material.');
     }
   };
-
-  // ─── Apagar ───────────────────────────────────────────────────────────────
 
   const handleDelete = (material) => {
     setMenuMaterial(null);
     Alert.alert(
       'Apagar Material',
-      `Deseja remover "${material.name}" desta obra?\nEsta ação não pode ser desfeita.`,
+      `Deseja remover "${material.name}" desta obra?\nEsta acao nao pode ser desfeita.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -146,43 +682,48 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     );
   };
 
-  // ─── Render ───────────────────────────────────────────────────────────────
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
       <FlatList
         data={obraMaterials}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.list, obraMaterials.length === 0 && { flex: 1 }]}
-        ListEmptyComponent={
+        ListEmptyComponent={(
           <View style={styles.empty}>
             <Ionicons name="cube-outline" size={52} color={colors.border} />
             <Text style={styles.emptyTxt}>Nenhum material nesta obra</Text>
             <Text style={styles.emptyHint}>Toque em + para adicionar</Text>
           </View>
-        }
+        )}
         renderItem={({ item }) => {
-          const total = (item.price ?? 0) * (item.quantity ?? 0);
+          const { displayQuantity, displayUnitShort } = getDisplayData(item);
+          const buySummary = getBuySummary(item);
+
           return (
             <View style={styles.card}>
-              {/* Informação — lado esquerdo */}
               <View style={styles.info}>
                 <Text style={styles.name}>{item.name}</Text>
+
                 <View style={styles.metaRow}>
                   <View style={styles.pill}>
-                    <Text style={styles.pillTxt}>{item.unit}</Text>
+                    <Text style={styles.pillTxt}>
+                      {`${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/m2`}
+                    </Text>
                   </View>
-                  <Text style={styles.unitPrice}>{formatEur(item.price)}/un</Text>
+                  <Text style={styles.unitPrice}>{getPriceLabel(item)}</Text>
                 </View>
-                <View style={styles.qtyRow}>
-                  <Text style={styles.qtyLabel}>Qtd: </Text>
-                  <Text style={styles.qty}>{item.quantity}</Text>
-                  <Text style={styles.separator}> · </Text>
-                  <Text style={styles.total}>Total: {formatEur(total)}</Text>
-                </View>
+
+                <Text style={styles.primaryLine}>
+                  {`Quantidade necessaria: ${formatNumber(displayQuantity)} ${displayUnitShort}`}
+                </Text>
+                {!isDirectMaterial(item) && buySummary ? (
+                  <Text style={styles.secondaryLine}>{`Comprar: ${buySummary}`}</Text>
+                ) : null}
+                <Text style={styles.secondaryLine}>
+                  {`Custo total: ${formatEur(item.totalCost)}`}
+                </Text>
               </View>
 
-              {/* Imagem ou ícone — lado direito */}
               {item.image ? (
                 <Image
                   source={{ uri: item.image }}
@@ -195,7 +736,6 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
               )}
 
-              {/* Botão ⋮ */}
               <TouchableOpacity
                 style={styles.menuBtn}
                 onPress={() => setMenuMaterial(item)}
@@ -208,12 +748,10 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         }}
       />
 
-      {/* FAB */}
       <TouchableOpacity style={styles.fab} onPress={openPick}>
         <Ionicons name="add" size={34} color={colors.text} />
       </TouchableOpacity>
 
-      {/* ─── Modal: escolher material do catálogo ─────────────────────────── */}
       <Modal visible={pickModal} animationType="slide" presentationStyle="pageSheet">
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
           <View style={styles.modalHead}>
@@ -221,7 +759,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               {pickedItem ? pickedItem.name : 'Escolher Material'}
             </Text>
             <TouchableOpacity
-              onPress={() => pickedItem ? setPickedItem(null) : setPickModal(false)}
+              onPress={() => (pickedItem ? setPickedItem(null) : setPickModal(false))}
             >
               <Ionicons
                 name={pickedItem ? 'arrow-back' : 'close'}
@@ -231,14 +769,13 @@ export default function ObraMateriaisScreen({ route, navigation }) {
             </TouchableOpacity>
           </View>
 
-          {/* Passo 1 — lista do catálogo */}
           {!pickedItem && (
             catalog.length === 0 ? (
               <View style={styles.catalogEmpty}>
                 <Ionicons name="cube-outline" size={52} color={colors.border} />
-                <Text style={styles.emptyTxt}>Catálogo vazio</Text>
+                <Text style={styles.emptyTxt}>Catalogo vazio</Text>
                 <Text style={[styles.emptyHint, { textAlign: 'center' }]}>
-                  Adicione materiais no catálogo global{'\n'}(ícone ⬜ no ecrã principal)
+                  Adicione materiais no catalogo global{'\n'}(icone no ecra principal)
                 </Text>
               </View>
             ) : (
@@ -249,7 +786,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={styles.catalogItem}
-                    onPress={() => { setPickedItem(item); setPickedQty('1'); }}
+                    onPress={() => selectCatalogMaterial(item)}
                     activeOpacity={0.75}
                   >
                     <View style={styles.catalogIconWrap}>
@@ -257,12 +794,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                     </View>
                     <View style={styles.info}>
                       <Text style={styles.name}>{item.name}</Text>
-                      <View style={styles.metaRow}>
-                        <View style={styles.pill}>
-                          <Text style={styles.pillTxt}>{item.unit}</Text>
-                        </View>
-                        <Text style={styles.unitPrice}>{formatEur(item.price)}</Text>
-                      </View>
+                      <Text style={styles.secondaryLine}>{getPurchaseDetailLine(item)}</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color={colors.border} />
                   </TouchableOpacity>
@@ -271,7 +803,6 @@ export default function ObraMateriaisScreen({ route, navigation }) {
             )
           )}
 
-          {/* Passo 2 — definir quantidade */}
           {!!pickedItem && (
             <ScrollView style={{ padding: 20 }} keyboardShouldPersistTaps="handled">
               <View style={styles.selectedCard}>
@@ -280,26 +811,73 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
                 <View style={styles.info}>
                   <Text style={styles.name}>{pickedItem.name}</Text>
-                  <View style={styles.metaRow}>
-                    <View style={styles.pill}>
-                      <Text style={styles.pillTxt}>{pickedItem.unit}</Text>
-                    </View>
-                    <Text style={styles.unitPrice}>{formatEur(pickedItem.price)}/un</Text>
-                  </View>
+                  <Text style={styles.secondaryLine}>{getPurchaseDetailLine(pickedItem)}</Text>
                 </View>
               </View>
 
-              <Input
-                label={`Quantidade (${pickedItem.unit})`}
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeaderInline}>
+                  <Ionicons name="flask-outline" size={16} color={colors.text} />
+                  <Text style={styles.sectionCardTitle}>Consumo tecnico</Text>
+                </View>
+
+                <QuantityField
+                  label="Consumo por M2"
+                  value={pickedConsumption}
+                  onChangeText={handlePickedConsumptionChange}
+                  unitLabel={getUnitShortLabel(pickedConsumptionUnit)}
+                  canConvert={false}
+                  placeholder="Ex: 100"
+                />
+
+                <ChoiceSelector
+                  label="Unidade de consumo"
+                  value={pickedConsumptionUnit}
+                  options={CONSUMPTION_UNITS}
+                  onSelect={handlePickedConsumptionUnitChange}
+                />
+              </View>
+
+              <QuantityField
+                label="Quantidade necessaria"
                 value={pickedQty}
-                onChangeText={setPickedQty}
+                onChangeText={handlePickedQtyChange}
+                unitLabel={pickedDisplayUnitShort}
+                canConvert={pickedCanConvert}
+                onPressConvert={() => setUnitSelectorTarget('pick')}
                 placeholder="Ex: 10"
-                keyboardType="decimal-pad"
-                required
-                style={{ marginTop: 20 }}
               />
+
+              {pickedLiveMetrics && (
+                <>
+                  <Text style={styles.calculationHint}>
+                    {`Calculo base: ${formatNumber(obraArea)} m2 x ${formatNumber(
+                      pickedDraftMaterial.consumptionPerSquareMeter
+                    )} ${getUnitShortLabel(pickedConsumptionUnit)} = ${formatNumber(
+                      pickedLiveMetrics.requiredQuantity
+                    )} ${getUnitShortLabel(pickedConsumptionUnit)}`}
+                  </Text>
+                  {!isDirectMaterial(pickedItem) && getBuySummary({
+                    ...pickedDraftMaterial,
+                    purchaseUnitsNeeded: pickedLiveMetrics.purchaseUnitsNeeded,
+                  }) ? (
+                    <Text style={styles.secondaryLine}>
+                      {`Comprar: ${formatPurchaseUnitSummary(
+                        pickedLiveMetrics.purchaseUnitsNeeded,
+                        pickedItem.purchaseUnitQuantity,
+                        pickedItem.purchaseUnit,
+                        pickedConsumptionUnit
+                      )}`}
+                    </Text>
+                  ) : null}
+                  <Text style={styles.secondaryLineStrong}>
+                    {`Custo total: ${formatEur(pickedLiveMetrics.totalCost)}`}
+                  </Text>
+                </>
+              )}
+
               <Button
-                title="Adicionar à Obra"
+                title="Adicionar a Obra"
                 onPress={confirmAdd}
                 loading={loading}
                 icon={<Ionicons name="add-circle-outline" size={20} color="#fff" />}
@@ -309,7 +887,6 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         </SafeAreaView>
       </Modal>
 
-      {/* ─── Modal: editar quantidade ─────────────────────────────────────── */}
       <Modal visible={!!editModal} animationType="slide" presentationStyle="pageSheet">
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
           <View style={styles.modalHead}>
@@ -318,6 +895,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               <Ionicons name="close" size={24} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
+
           <ScrollView style={{ padding: 20 }} keyboardShouldPersistTaps="handled">
             {editModal && (
               <View style={styles.selectedCard}>
@@ -326,24 +904,65 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
                 <View style={styles.info}>
                   <Text style={styles.name}>{editModal.name}</Text>
-                  <View style={styles.metaRow}>
-                    <View style={styles.pill}>
-                      <Text style={styles.pillTxt}>{editModal.unit}</Text>
-                    </View>
-                    <Text style={styles.unitPrice}>{formatEur(editModal.price)}/un</Text>
-                  </View>
+                  <Text style={styles.secondaryLine}>{getPurchaseDetailLine(editModal)}</Text>
                 </View>
               </View>
             )}
-            <Input
-              label={`Nova quantidade${editModal ? ` (${editModal.unit})` : ''}`}
+
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionHeaderInline}>
+                <Ionicons name="flask-outline" size={16} color={colors.text} />
+                <Text style={styles.sectionCardTitle}>Consumo tecnico</Text>
+              </View>
+
+              <QuantityField
+                label="Consumo por M2"
+                value={editConsumption}
+                onChangeText={handleEditConsumptionChange}
+                unitLabel={getUnitShortLabel(editConsumptionUnit)}
+                canConvert={false}
+                placeholder="Ex: 100"
+              />
+
+              <ChoiceSelector
+                label="Unidade de consumo"
+                value={editConsumptionUnit}
+                options={CONSUMPTION_UNITS}
+                onSelect={handleEditConsumptionUnitChange}
+              />
+            </View>
+
+            <QuantityField
+              label="Quantidade necessaria"
               value={editQty}
-              onChangeText={setEditQty}
+              onChangeText={handleEditQtyChange}
+              unitLabel={editDisplayUnitShort}
+              canConvert={editCanConvert}
+              onPressConvert={() => setUnitSelectorTarget('edit')}
               placeholder="Ex: 10"
-              keyboardType="decimal-pad"
-              required
-              style={{ marginTop: 20 }}
             />
+
+            {editLiveMetrics && (
+              <>
+                {!isDirectMaterial(editModal) && getBuySummary({
+                  ...editDraftMaterial,
+                  purchaseUnitsNeeded: editLiveMetrics.purchaseUnitsNeeded,
+                }) ? (
+                  <Text style={styles.secondaryLine}>
+                    {`Comprar: ${formatPurchaseUnitSummary(
+                      editLiveMetrics.purchaseUnitsNeeded,
+                      editModal.purchaseUnitQuantity,
+                      editModal.purchaseUnit,
+                      editConsumptionUnit
+                    )}`}
+                  </Text>
+                ) : null}
+                <Text style={styles.secondaryLineStrong}>
+                  {`Custo total: ${formatEur(editLiveMetrics.totalCost)}`}
+                </Text>
+              </>
+            )}
+
             <Button
               title="Salvar"
               onPress={confirmEdit}
@@ -361,7 +980,6 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         </SafeAreaView>
       </Modal>
 
-      {/* ─── Menu ⋮ — bottom sheet ────────────────────────────────────────── */}
       <Modal
         visible={!!menuMaterial}
         transparent
@@ -382,17 +1000,19 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 <Text style={styles.menuHeaderTxt} numberOfLines={1}>
                   {menuMaterial?.name ?? ''}
                 </Text>
-                <Text style={styles.menuHeaderSub}>
-                  {`Qtd: ${menuMaterial?.quantity} ${menuMaterial?.unit}`}
-                  {menuMaterial?.price
-                    ? `  ·  Total: ${formatEur((menuMaterial.price ?? 0) * (menuMaterial.quantity ?? 0))}`
-                    : ''}
-                </Text>
+                {menuMaterial && (
+                  <Text style={styles.menuHeaderSub}>
+                    {`Necessario: ${formatNumber(getDisplayData(menuMaterial).displayQuantity)} ${getDisplayData(menuMaterial).displayUnitShort}`}
+                    {!isDirectMaterial(menuMaterial) && getBuySummary(menuMaterial)
+                      ? ` · Comprar: ${getBuySummary(menuMaterial)}`
+                      : ''}
+                    {` · Total: ${formatEur(menuMaterial.totalCost)}`}
+                  </Text>
+                )}
               </View>
             </View>
             <View style={styles.menuDivider} />
 
-            {/* Editar */}
             <TouchableOpacity style={styles.menuItem} onPress={() => handleEdit(menuMaterial)}>
               <View style={[styles.menuIconWrap, { backgroundColor: colors.secondary + '18' }]}>
                 <Ionicons name="pencil-outline" size={20} color={colors.secondary} />
@@ -401,7 +1021,6 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               <Ionicons name="chevron-forward" size={16} color={colors.border} />
             </TouchableOpacity>
 
-            {/* Partilhar */}
             <TouchableOpacity style={styles.menuItem} onPress={() => handleShare(menuMaterial)}>
               <View style={[styles.menuIconWrap, { backgroundColor: colors.primary + '18' }]}>
                 <Ionicons name="share-outline" size={20} color={colors.primary} />
@@ -410,7 +1029,6 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               <Ionicons name="chevron-forward" size={16} color={colors.border} />
             </TouchableOpacity>
 
-            {/* Apagar */}
             <TouchableOpacity style={styles.menuItem} onPress={() => handleDelete(menuMaterial)}>
               <View style={[styles.menuIconWrap, { backgroundColor: colors.danger + '18' }]}>
                 <Ionicons name="trash-outline" size={20} color={colors.danger} />
@@ -419,125 +1037,311 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               <Ionicons name="chevron-forward" size={16} color={colors.border} />
             </TouchableOpacity>
 
-            {/* Cancelar */}
             <TouchableOpacity style={styles.menuCancel} onPress={() => setMenuMaterial(null)}>
               <Text style={styles.menuCancelTxt}>Cancelar</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
       </Modal>
+
+      <UnitSelectorModal
+        visible={!!unitSelectorTarget}
+        options={unitSelectorOptions}
+        selectedUnit={selectedUnitInSelector}
+        onSelect={handleUnitSelect}
+        onClose={() => setUnitSelectorTarget(null)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   list: { padding: 16, paddingBottom: 100 },
-
-  // ── Card da obra ──
   card: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: colors.surface, borderRadius: 12,
-    padding: 14, marginBottom: 10, gap: 12,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
   },
   info: { flex: 1 },
   materialImg: {
-    width: 72, height: 72, borderRadius: 12,
+    width: 72,
+    height: 72,
+    borderRadius: 12,
   },
   iconWrap: {
-    width: 72, height: 72, borderRadius: 12,
+    width: 72,
+    height: 72,
+    borderRadius: 12,
     backgroundColor: colors.secondary + '12',
-    alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   name: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 5 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' },
   pill: {
-    backgroundColor: colors.border, borderRadius: 6,
-    paddingHorizontal: 8, paddingVertical: 2,
+    backgroundColor: colors.border,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
   pillTxt: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
   unitPrice: { fontSize: 13, color: colors.success, fontWeight: '600' },
-  qtyRow: { flexDirection: 'row', alignItems: 'center' },
-  qtyLabel: { fontSize: 12, color: colors.textSecondary },
-  qty: { fontSize: 13, fontWeight: '700', color: colors.primary },
-  separator: { fontSize: 12, color: colors.border },
-  total: { fontSize: 12, color: colors.textSecondary },
+  primaryLine: { fontSize: 13, fontWeight: '700', color: colors.primary, marginBottom: 3 },
+  secondaryLine: { fontSize: 12, color: colors.textSecondary, marginBottom: 3 },
+  secondaryLineStrong: { fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 12 },
   menuBtn: { padding: 6 },
-
-  // ── Vazio ──
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   emptyTxt: { fontSize: 16, fontWeight: '700', color: colors.text },
   emptyHint: { fontSize: 13, color: colors.textSecondary },
   catalogEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
-
-  // ── FAB ──
   fab: {
-    position: 'absolute', bottom: 24, right: 24,
-    width: 60, height: 60, borderRadius: 30,
+    position: 'absolute',
+    bottom: 24,
+    right: 24,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: colors.accent,
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
   },
-
-  // ── Modais ──
   modalHead: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    padding: 20, backgroundColor: colors.surface,
-    borderBottomWidth: 1, borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 20,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
   catalogItem: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: colors.surface, borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 12,
     padding: 14,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
   },
   catalogIconWrap: {
-    width: 44, height: 44, borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     backgroundColor: colors.secondary + '18',
-    alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: 12,
   },
   selectedCard: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: colors.surface, borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 12,
     padding: 14,
-    borderWidth: 1.5, borderColor: colors.secondary,
+    borderWidth: 1.5,
+    borderColor: colors.secondary,
+    marginBottom: 6,
   },
-
-  // ── Menu bottom sheet ──
+  sectionCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 14,
+    marginTop: 14,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sectionHeaderInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  sectionCardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  consumptionFieldWrap: {
+    marginTop: 12,
+  },
+  quantityFieldWrap: { marginTop: 20, marginBottom: 12 },
+  quantityFieldLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.text,
+    marginBottom: 6,
+  },
+  required: { color: colors.danger },
+  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choiceBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  choiceBtnActive: {
+    borderColor: colors.secondary,
+    backgroundColor: colors.secondary + '18',
+  },
+  choiceBtnText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  choiceBtnTextActive: {
+    color: colors.secondary,
+    fontWeight: '700',
+  },
+  quantityField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 10,
+  },
+  quantityInput: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: colors.text,
+  },
+  quantityDivider: {
+    width: 1,
+    alignSelf: 'stretch',
+    backgroundColor: colors.border,
+  },
+  quantityUnitButton: {
+    minWidth: 74,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+  },
+  quantityUnitButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.secondary,
+  },
+  quantityUnitStatic: {
+    minWidth: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  quantityUnitStaticText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  calculationHint: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginBottom: 8,
+  },
   overlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.45)',
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
   },
   menuSheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 20, borderTopRightRadius: 20,
-    paddingBottom: 32, paddingTop: 12,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 32,
+    paddingTop: 12,
     paddingHorizontal: 16,
   },
   menuHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   menuIconWrapLg: {
-    width: 44, height: 44, borderRadius: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     backgroundColor: colors.secondary + '18',
-    alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   menuHeaderTxt: { fontSize: 14, fontWeight: '700', color: colors.text },
   menuHeaderSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   menuDivider: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
   menuItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 14 },
   menuIconWrap: {
-    width: 40, height: 40, borderRadius: 10,
-    alignItems: 'center', justifyContent: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   menuItemTxt: { flex: 1, fontSize: 16, fontWeight: '500', color: colors.text },
   menuCancel: {
-    marginTop: 8, paddingVertical: 14,
-    borderRadius: 12, backgroundColor: colors.background,
+    marginTop: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: colors.background,
     alignItems: 'center',
   },
   menuCancelTxt: { fontSize: 16, fontWeight: '600', color: colors.textSecondary },
+  unitSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 32,
+  },
+  unitSheetTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  unitSheetSubtitle: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  unitOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  unitOptionSelected: {
+    backgroundColor: colors.secondary + '10',
+  },
+  unitOptionText: {
+    fontSize: 15,
+    color: colors.text,
+    fontWeight: '500',
+  },
+  unitOptionTextSelected: {
+    color: colors.secondary,
+    fontWeight: '700',
+  },
 });
