@@ -30,10 +30,10 @@ export const formatDate = (dateString) => {
  */
 export const getStatusColor = (status) => {
   const map = {
-    'A iniciar':    '#607D8B',
+    'A iniciar': '#607D8B',
     'Em andamento': '#2E86AB',
-    'Concluída':    '#4CAF50',
-    'Pausada':      '#FF9800',
+    'Concluída': '#4CAF50',
+    'Pausada': '#FF9800',
   };
   return map[status] || '#6B7280';
 };
@@ -43,26 +43,50 @@ export const getStatusColor = (status) => {
  */
 export const getStatusIconName = (status) => {
   const map = {
-    'A iniciar':    'time-outline',
+    'A iniciar': 'time-outline',
     'Em andamento': 'construct-outline',
-    'Pausada':      'pause-outline',
-    'Concluída':    'checkmark-circle-outline',
+    'Pausada': 'pause-outline',
+    'Concluída': 'checkmark-circle-outline',
   };
   return map[status] || 'ellipse-outline';
 };
 
+const toDayDate = (dateString) => {
+  if (!dateString) return null;
+
+  if (typeof dateString === 'string' && dateString.includes('T')) {
+    const date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) return null;
+    date.setHours(0, 0, 0, 0);
+    return date;
+  }
+
+  if (typeof dateString === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+    const [year, month, day] = dateString.split('-').map(Number);
+    return new Date(year, month - 1, day);
+  }
+
+  const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+
 /**
  * Resolve o status automático de uma obra com base na data de início.
- * Compara apenas a data (ignora horas).
- *   startDate == hoje  → "Em andamento"
- *   startDate > hoje   → "A iniciar"
+ * Mantém estados manuais finais quando existirem.
  */
-export const resolveStatus = (startDateString) => {
-  if (!startDateString) return 'Em andamento';
+export const resolveStatus = (startDateString, currentStatus = null) => {
+  if (currentStatus === 'Pausada' || currentStatus === 'Concluída') {
+    return currentStatus;
+  }
+
+  const start = toDayDate(startDateString);
+  if (!start) return 'Em andamento';
+
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const start = new Date(startDateString + 'T00:00:00');
-  start.setHours(0, 0, 0, 0);
+
   return start > today ? 'A iniciar' : 'Em andamento';
 };
 
@@ -71,10 +95,10 @@ export const resolveStatus = (startDateString) => {
  */
 export const getStatusEmoji = (status) => {
   const map = {
-    'A iniciar':    '🕐',
+    'A iniciar': '🕐',
     'Em andamento': '🔨',
-    'Concluída':    '✅',
-    'Pausada':      '⏸️',
+    'Concluída': '✅',
+    'Pausada': '⏸️',
   };
   return map[status] || '📋';
 };

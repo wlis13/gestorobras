@@ -71,6 +71,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     setLoading(true);
     try {
       await addMaterialToObra(obraId, {
+        materialId: pickedItem.id,
         name:     pickedItem.name,
         unit:     pickedItem.unit,
         price:    pickedItem.price,

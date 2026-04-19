@@ -1,10 +1,12 @@
 // src/context/MaterialContext.js
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { materialService } from '../services/materialService';
+import { useObras } from './ObraContext';
 
 const MaterialContext = createContext(null);
 
 export function MaterialProvider({ children }) {
+  const { loadObras } = useObras();
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -27,12 +29,14 @@ export function MaterialProvider({ children }) {
   const addMaterial = async (materialData) => {
     const newMaterial = await materialService.saveMaterial(materialData);
     setMaterials((prev) => [...prev, newMaterial]);
+    await loadObras();
     return newMaterial;
   };
 
   const deleteMaterial = async (id) => {
     await materialService.deleteMaterial(id);
     setMaterials((prev) => prev.filter((m) => m.id !== id));
+    await loadObras();
   };
 
   return (
