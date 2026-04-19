@@ -23,6 +23,14 @@ const normalizeStoredMaterial = (material) => {
     purchaseUnitQuantity: material?.purchaseUnitQuantity,
   });
   const normalizedPurchaseType = normalizePurchaseType(purchaseType) || DIRECT_PURCHASE_TYPE;
+  const technicalSheetFile = material?.technicalSheetFile?.uri
+    ? {
+      uri: material.technicalSheetFile.uri,
+      name: material.technicalSheetFile.name || 'Ficha tecnica.pdf',
+      mimeType: material.technicalSheetFile.mimeType || 'application/pdf',
+      size: parseNumericInput(material.technicalSheetFile.size),
+    }
+    : null;
 
   return {
     id: material?.id || generateId(),
@@ -36,6 +44,8 @@ const normalizeStoredMaterial = (material) => {
       material?.purchasePrice ?? material?.price
     ),
     image: material?.image ?? null,
+    technicalSheetFile,
+    technicalSheetLink: material?.technicalSheetLink?.trim() || '',
     createdAt: material?.createdAt || new Date().toISOString(),
     updatedAt: material?.updatedAt || material?.createdAt || new Date().toISOString(),
   };

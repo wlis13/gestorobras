@@ -51,6 +51,15 @@ const normalizeObraMaterialShape = (material) => ({
     ? normalizeAreaValue(material.calculatedAreaM2)
     : null,
   image: material?.image ?? null,
+  technicalSheetFile: material?.technicalSheetFile?.uri
+    ? {
+      uri: material.technicalSheetFile.uri,
+      name: material.technicalSheetFile.name || 'Ficha tecnica.pdf',
+      mimeType: material.technicalSheetFile.mimeType || 'application/pdf',
+      size: parseNumericInput(material.technicalSheetFile.size),
+    }
+    : null,
+  technicalSheetLink: material?.technicalSheetLink?.trim() || '',
 });
 
 const matchCatalogMaterial = (obraMaterial, catalogMaterials) => {
@@ -148,6 +157,8 @@ const syncObraMaterialWithCatalog = (
     purchaseUnit: resolvedPurchaseUnit,
     purchasePrice: resolvedPurchasePrice,
     image: catalogMaterial.image ?? null,
+    technicalSheetFile: catalogMaterial.technicalSheetFile ?? null,
+    technicalSheetLink: catalogMaterial.technicalSheetLink ?? '',
     requiredQuantity: metrics.requiredQuantity,
     requiredQuantityInPurchaseUnit: metrics.requiredQuantityInPurchaseUnit,
     purchaseUnitsNeeded: metrics.purchaseUnitsNeeded,
@@ -176,7 +187,10 @@ const hasMaterialSnapshotChanged = (currentMaterial, syncedMaterial) => (
   parseNumericInput(currentMaterial.consumptionPerSquareMeter) !== parseNumericInput(syncedMaterial.consumptionPerSquareMeter) ||
   normalizeAreaValue(currentMaterial.calculatedAreaM2) !== normalizeAreaValue(syncedMaterial.calculatedAreaM2) ||
   (currentMaterial.quantityDisplayUnit ?? '') !== (syncedMaterial.quantityDisplayUnit ?? '') ||
-  (currentMaterial.image ?? null) !== (syncedMaterial.image ?? null)
+  (currentMaterial.image ?? null) !== (syncedMaterial.image ?? null) ||
+  (currentMaterial.technicalSheetFile?.uri ?? null) !== (syncedMaterial.technicalSheetFile?.uri ?? null) ||
+  (currentMaterial.technicalSheetFile?.name ?? '') !== (syncedMaterial.technicalSheetFile?.name ?? '') ||
+  (currentMaterial.technicalSheetLink ?? '') !== (syncedMaterial.technicalSheetLink ?? '')
 );
 
 const normalizeObra = (obra, catalogMaterials) => {
