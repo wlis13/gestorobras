@@ -1,4 +1,3 @@
-// src/screens/AtividadesScreen.js
 import React, { useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
@@ -13,12 +12,10 @@ import { formatDate } from '../utils/helpers';
 export default function AtividadesScreen({ route, navigation }) {
   const { obraId } = route.params;
   const { getObra, removeActivityFromObra } = useObras();
-  const [menuActivity, setMenuActivity] = useState(null); // atividade com menu aberto
+  const [menuActivity, setMenuActivity] = useState(null);
 
   const obra = getObra(obraId);
   const activities = [...(obra?.activities ?? [])].reverse();
-
-  // ─── Ações do menu ────────────────────────────────────────────────────────
 
   const handleEdit = (activity) => {
     setMenuActivity(null);
@@ -29,10 +26,14 @@ export default function AtividadesScreen({ route, navigation }) {
     setMenuActivity(null);
     try {
       const lines = [];
-      if (activity.title)       lines.push(`📋 ${activity.title}`);
+
+      if (activity.title) lines.push(`📋 ${activity.title}`);
       if (activity.description) lines.push(`📝 ${activity.description}`);
-      if (activity.notes || activity.observations)
+      if (activity.notes || activity.observations) {
         lines.push(`💬 ${activity.notes || activity.observations}`);
+      }
+      if (activity.entryTime) lines.push(`🕒 Entrada: ${activity.entryTime}`);
+      if (activity.exitTime) lines.push(`🕒 Saída: ${activity.exitTime}`);
       lines.push(`📅 ${formatDate(activity.date)}`);
 
       await Share.share({ message: lines.join('\n') });
@@ -57,32 +58,27 @@ export default function AtividadesScreen({ route, navigation }) {
     );
   };
 
-  // ─── Render ───────────────────────────────────────────────────────────────
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
       <FlatList
         data={activities}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.list, activities.length === 0 && { flex: 1 }]}
-        ListEmptyComponent={
+        ListEmptyComponent={(
           <View style={styles.empty}>
             <Ionicons name="flash-outline" size={52} color={colors.border} />
             <Text style={styles.emptyTxt}>Nenhuma atividade registrada</Text>
             <Text style={styles.emptyHint}>Toque no + para adicionar</Text>
           </View>
-        }
+        )}
         renderItem={({ item, index }) => (
           <View style={styles.row}>
-            {/* Linha da timeline */}
             <View style={styles.timeline}>
               <View style={styles.dot} />
               {index < activities.length - 1 && <View style={styles.line} />}
             </View>
 
-            {/* Card */}
             <View style={styles.actCard}>
-              {/* Cabeçalho: data + menu ⋮ */}
               <View style={styles.cardHeader}>
                 <View style={styles.actDateRow}>
                   <Ionicons name="calendar-outline" size={11} color={colors.textSecondary} />
@@ -96,15 +92,12 @@ export default function AtividadesScreen({ route, navigation }) {
                 </TouchableOpacity>
               </View>
 
-              {/* Título (se existir) */}
               {item.title ? (
                 <Text style={styles.actTitle}>{item.title}</Text>
               ) : null}
 
-              {/* Descrição */}
               <Text style={styles.actDesc}>{item.description}</Text>
 
-              {/* Notas / Observações */}
               {(item.notes || item.observations) ? (
                 <View style={styles.actNotesRow}>
                   <Ionicons name="chatbubble-outline" size={12} color={colors.textSecondary} />
@@ -113,12 +106,20 @@ export default function AtividadesScreen({ route, navigation }) {
                   </Text>
                 </View>
               ) : null}
+
+              <View style={styles.actTimeRow}>
+                <Ionicons name="time-outline" size={12} color={colors.textSecondary} />
+                <Text style={styles.actTimeText}>
+                  {(item.entryTime || item.exitTime)
+                    ? `${item.entryTime ? `Entrada: ${item.entryTime}` : ''}${item.entryTime && item.exitTime ? '   ·   ' : ''}${item.exitTime ? `Saída: ${item.exitTime}` : ''}`
+                    : 'Horários não adicionados'}
+                </Text>
+              </View>
             </View>
           </View>
         )}
       />
 
-      {/* FAB */}
       <TouchableOpacity
         style={styles.fab}
         onPress={() => navigation.navigate('CreateActivity', { obraId })}
@@ -126,7 +127,6 @@ export default function AtividadesScreen({ route, navigation }) {
         <Ionicons name="add" size={34} color={colors.text} />
       </TouchableOpacity>
 
-      {/* Menu ⋮ — bottom sheet */}
       <Modal
         visible={!!menuActivity}
         transparent
@@ -139,13 +139,11 @@ export default function AtividadesScreen({ route, navigation }) {
           onPress={() => setMenuActivity(null)}
         >
           <View style={styles.menuSheet}>
-            {/* Cabeçalho do menu */}
             <Text style={styles.menuTitle} numberOfLines={1}>
               {menuActivity?.title || menuActivity?.description || 'Atividade'}
             </Text>
             <View style={styles.menuDivider} />
 
-            {/* Editar */}
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => handleEdit(menuActivity)}
@@ -157,7 +155,6 @@ export default function AtividadesScreen({ route, navigation }) {
               <Ionicons name="chevron-forward" size={16} color={colors.border} />
             </TouchableOpacity>
 
-            {/* Partilhar */}
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => handleShare(menuActivity)}
@@ -169,7 +166,6 @@ export default function AtividadesScreen({ route, navigation }) {
               <Ionicons name="chevron-forward" size={16} color={colors.border} />
             </TouchableOpacity>
 
-            {/* Apagar */}
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => handleDelete(menuActivity)}
@@ -181,7 +177,6 @@ export default function AtividadesScreen({ route, navigation }) {
               <Ionicons name="chevron-forward" size={16} color={colors.border} />
             </TouchableOpacity>
 
-            {/* Cancelar */}
             <TouchableOpacity
               style={styles.menuCancel}
               onPress={() => setMenuActivity(null)}
@@ -202,13 +197,21 @@ const styles = StyleSheet.create({
   dot: { width: 13, height: 13, borderRadius: 7, backgroundColor: colors.secondary, zIndex: 1 },
   line: { width: 2, flex: 1, backgroundColor: colors.border, marginTop: 2 },
   actCard: {
-    flex: 1, marginLeft: 12, backgroundColor: colors.surface,
-    borderRadius: 10, padding: 14, gap: 5,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05, shadowRadius: 3, elevation: 2,
+    flex: 1,
+    marginLeft: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    padding: 14,
+    gap: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
   },
   cardHeader: {
-    flexDirection: 'row', alignItems: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
   actDateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -217,44 +220,66 @@ const styles = StyleSheet.create({
   actDesc: { fontSize: 15, fontWeight: '600', color: colors.text, lineHeight: 21 },
   actNotesRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
   actNotes: { fontSize: 13, color: colors.textSecondary, fontStyle: 'italic', flex: 1 },
+  actTimeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  actTimeText: { fontSize: 12, color: colors.textSecondary, flex: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   emptyTxt: { fontSize: 16, fontWeight: '600', color: colors.text },
   emptyHint: { fontSize: 13, color: colors.textSecondary },
   fab: {
-    position: 'absolute', bottom: 24, right: 24,
-    width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accent,
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3, shadowRadius: 8, elevation: 8,
+    position: 'absolute',
+    bottom: 24,
+    right: 24,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
   },
-  // Menu bottom sheet
   overlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.45)',
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
   },
   menuSheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 20, borderTopRightRadius: 20,
-    paddingBottom: 32, paddingTop: 8,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 32,
+    paddingTop: 8,
     paddingHorizontal: 16,
   },
   menuTitle: {
-    fontSize: 13, color: colors.textSecondary,
-    textAlign: 'center', paddingVertical: 10,
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingVertical: 10,
   },
   menuDivider: { height: 1, backgroundColor: colors.border, marginBottom: 8 },
   menuItem: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 14, gap: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    gap: 14,
   },
   menuIconWrap: {
-    width: 40, height: 40, borderRadius: 10,
-    alignItems: 'center', justifyContent: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   menuItemTxt: { flex: 1, fontSize: 16, fontWeight: '500', color: colors.text },
   menuCancel: {
-    marginTop: 8, paddingVertical: 14,
-    borderRadius: 12, backgroundColor: colors.background,
+    marginTop: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: colors.background,
     alignItems: 'center',
   },
   menuCancelTxt: { fontSize: 16, fontWeight: '600', color: colors.textSecondary },
