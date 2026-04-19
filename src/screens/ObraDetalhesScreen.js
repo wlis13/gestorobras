@@ -1,5 +1,5 @@
 // src/screens/ObraDetalhesScreen.js
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert,
 } from 'react-native';
@@ -21,8 +21,16 @@ export default function ObraDetalhesScreen({ route, navigation }) {
   const { obraId } = route.params;
   const { getObra, removeObra } = useObras();
   const [activeTab, setActiveTab] = useState('info');
+  const [statusPillSize, setStatusPillSize] = useState({ width: 0, height: 0 });
+  const [editBtnSize, setEditBtnSize] = useState({ width: 0, height: 0 });
 
   const obra = getObra(obraId);
+
+  useEffect(() => {
+    if (obra?.name) {
+      navigation.setOptions({ title: obra.name });
+    }
+  }, [navigation, obra?.name]);
 
   const handleDelete = () => {
     Alert.alert(
@@ -51,17 +59,62 @@ export default function ObraDetalhesScreen({ route, navigation }) {
   }
 
   const statusColor = getStatusColor(obra.status);
+  const sharedControlWidth = Math.max(statusPillSize.width, editBtnSize.width);
+  const sharedControlHeight = Math.max(statusPillSize.height, editBtnSize.height);
+  const sharedControlStyle = sharedControlWidth && sharedControlHeight
+    ? {
+      width: sharedControlWidth,
+      height: sharedControlHeight,
+      borderRadius: sharedControlHeight / 2,
+    }
+    : null;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
       {/* Cabeçalho da obra */}
       <View style={styles.obraHeader}>
         <View style={styles.headerRow}>
-          <View style={[styles.statusPill, { backgroundColor: statusColor }]}>
-            <Ionicons name={getStatusIconName(obra.status)} size={13} color="#fff" />
-            <Text style={styles.statusPillTxt}>{obra.status}</Text>
+          <View style={styles.statusActionRow}>
+            <View
+              style={[styles.statusPill, { backgroundColor: statusColor }, sharedControlStyle]}
+              onLayout={({ nativeEvent }) => {
+                const { width, height } = nativeEvent.layout;
+
+                setStatusPillSize((prev) => (
+                  prev.width === width && prev.height === height
+                    ? prev
+                    : { width, height }
+                ));
+              }}
+            >
+              <Ionicons name={getStatusIconName(obra.status)} size={13} color="#fff" />
+              <Text style={styles.statusPillTxt}>{obra.status}</Text>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.editBtn, sharedControlStyle]}
+              onPress={() => navigation.navigate('EditObra', { obraId })}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onLayout={({ nativeEvent }) => {
+                const { width, height } = nativeEvent.layout;
+
+                setEditBtnSize((prev) => (
+                  prev.width === width && prev.height === height
+                    ? prev
+                    : { width, height }
+                ));
+              }}
+            >
+              <Ionicons name="pencil-outline" size={18} color={colors.primary} />
+              <Text style={styles.editBtnTxt}>Editar</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity onPress={handleDelete} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+
+          <TouchableOpacity
+            style={styles.deleteBtn}
+            onPress={handleDelete}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
             <Ionicons name="trash-outline" size={22} color="#F44336" />
           </TouchableOpacity>
         </View>
@@ -257,11 +310,37 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statusActionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   statusPill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 12, paddingVertical: 4,
-    borderRadius: 20, alignSelf: 'flex-start',
+    borderRadius: 20,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+  },
+  editBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    minHeight: 34,
+    borderRadius: 17,
+    backgroundColor: colors.primary + '15',
+    justifyContent: 'center',
+  },
+  editBtnTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  deleteBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.danger + '12',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   statusPillTxt: { color: '#fff', fontSize: 12, fontWeight: '700' },
   clientTxt: { fontSize: 14, fontWeight: '500', color: colors.text },
