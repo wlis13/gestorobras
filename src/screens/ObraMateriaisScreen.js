@@ -28,13 +28,18 @@ import {
   convertQuantityToBase,
   formatNumber,
   formatNumberForInput,
+  formatPurchasePackageContent,
   formatPurchasePackageDetails,
   formatPurchaseUnitSummary,
+  getPurchaseTypeLabel,
   getQuantityDisplayUnits,
   getUnitShortLabel,
   isCountUnit,
   isDirectPurchaseType,
+  PACKAGE_PURCHASE_TYPE,
   parseNumericInput,
+  PURCHASE_TYPE_OPTIONS,
+  PURCHASE_UNITS,
   resolveQuantityDisplayUnit,
 } from '../utils/materials';
 
@@ -48,14 +53,62 @@ const formatEur = (value) => {
 
 const isDirectMaterial = (material) => isDirectPurchaseType(material?.purchaseType);
 
+const hasPurchaseConfiguration = (material) => {
+  if (!material?.purchaseType || !material?.purchaseUnit) {
+    return false;
+  }
+
+  if (parseNumericInput(material.purchasePrice) <= 0) {
+    return false;
+  }
+
+  if (
+    material.purchaseType === PACKAGE_PURCHASE_TYPE &&
+    parseNumericInput(material.purchaseUnitQuantity) <= 0
+  ) {
+    return false;
+  }
+
+  return true;
+};
+
+const normalizeOption = (option) =>
+  typeof option === 'string'
+    ? { value: option, label: option }
+    : option;
+
+const getSelectableUnits = (currentUnit, options) => {
+  if (!currentUnit || options.includes(currentUnit)) {
+    return options;
+  }
+
+  return [...options, currentUnit];
+};
+
+const getInitialPurchaseUnit = (purchaseType, currentUnit, fallbackMeasurementUnit) => {
+  if (!purchaseType) return '';
+
+  if (isDirectPurchaseType(purchaseType)) {
+    if (currentUnit && !isCountUnit(currentUnit)) {
+      return currentUnit;
+    }
+
+    return fallbackMeasurementUnit || CONSUMPTION_UNITS[1];
+  }
+
+  return currentUnit || PURCHASE_UNITS[4];
+};
+
 const getPriceLabel = (material) => (
-  isDirectMaterial(material)
-    ? `${formatEur(material.purchasePrice)}/${getUnitShortLabel(material.purchaseUnit)}`
-    : `${formatEur(material.purchasePrice)}/un`
+  !material?.purchaseType || !material?.purchaseUnit || parseNumericInput(material.purchasePrice) <= 0
+    ? 'Preco por definir'
+    : isDirectMaterial(material)
+      ? `${formatEur(material.purchasePrice)}/${getUnitShortLabel(material.purchaseUnit)}`
+      : `${formatEur(material.purchasePrice)}/un`
 );
 
 const getBuySummary = (material) => (
-  isDirectMaterial(material)
+  !hasPurchaseConfiguration(material) || isDirectMaterial(material)
     ? null
     : formatPurchaseUnitSummary(
       material.purchaseUnitsNeeded,
@@ -66,6 +119,14 @@ const getBuySummary = (material) => (
 );
 
 const getPurchaseDetailLine = (material) => {
+  if (!material?.purchaseType) {
+    return 'Tipo de compra definido na obra';
+  }
+
+  if (!material?.purchaseUnit) {
+    return 'Unidade de compra/preco por definir';
+  }
+
   if (isDirectMaterial(material)) {
     return `Preco direto: ${getPriceLabel(material)}`;
   }
@@ -81,7 +142,7 @@ const getPurchaseDetailLine = (material) => {
   return `Compra: ${purchaseDetails} · ${getPriceLabel(material)}`;
 };
 
-function ChoiceSelector({ label, value, options, onSelect }) {
+function ChoiceSelector({ label, value, options, onSelect, error = null }) {
   return (
     <View style={styles.consumptionFieldWrap}>
       <Text style={styles.quantityFieldLabel}>
@@ -90,22 +151,24 @@ function ChoiceSelector({ label, value, options, onSelect }) {
       </Text>
       <View style={styles.choiceRow}>
         {options.map((option) => {
-          const active = value === option;
+          const normalized = normalizeOption(option);
+          const active = value === normalized.value;
 
           return (
             <TouchableOpacity
-              key={option}
+              key={normalized.value}
               style={[styles.choiceBtn, active && styles.choiceBtnActive]}
-              onPress={() => onSelect(option)}
+              onPress={() => onSelect(normalized.value)}
               activeOpacity={0.7}
             >
               <Text style={[styles.choiceBtnText, active && styles.choiceBtnTextActive]}>
-                {option}
+                {normalized.label}
               </Text>
             </TouchableOpacity>
           );
         })}
       </View>
+      {error ? <Text style={styles.fieldError}>{error}</Text> : null}
     </View>
   );
 }
@@ -257,12 +320,20 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const [pickedRequiredQuantity, setPickedRequiredQuantity] = useState(0);
   const [pickedConsumption, setPickedConsumption] = useState('');
   const [pickedConsumptionUnit, setPickedConsumptionUnit] = useState(CONSUMPTION_UNITS[0]);
+  const [pickedPurchaseType, setPickedPurchaseType] = useState('');
+  const [pickedPurchaseUnitQuantity, setPickedPurchaseUnitQuantity] = useState('1');
+  const [pickedPurchaseUnit, setPickedPurchaseUnit] = useState('');
+  const [pickedPurchasePrice, setPickedPurchasePrice] = useState('');
   const [pickedDisplayUnit, setPickedDisplayUnit] = useState('');
   const [editModal, setEditModal] = useState(null);
   const [editQty, setEditQty] = useState('');
   const [editRequiredQuantity, setEditRequiredQuantity] = useState(0);
   const [editConsumption, setEditConsumption] = useState('');
   const [editConsumptionUnit, setEditConsumptionUnit] = useState(CONSUMPTION_UNITS[0]);
+  const [editPurchaseType, setEditPurchaseType] = useState('');
+  const [editPurchaseUnitQuantity, setEditPurchaseUnitQuantity] = useState('1');
+  const [editPurchaseUnit, setEditPurchaseUnit] = useState('');
+  const [editPurchasePrice, setEditPurchasePrice] = useState('');
   const [editDisplayUnit, setEditDisplayUnit] = useState('');
   const [unitSelectorTarget, setUnitSelectorTarget] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -288,15 +359,23 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
   const unitSelectorOptions = useMemo(() => {
     if (unitSelectorTarget === 'pick' && pickedItem) {
-      return getQuantityDisplayUnits(pickedConsumptionUnit, pickedItem.purchaseUnit);
+      return getQuantityDisplayUnits(pickedConsumptionUnit, pickedPurchaseUnit);
     }
 
     if (unitSelectorTarget === 'edit' && editModal) {
-      return getQuantityDisplayUnits(editConsumptionUnit, editModal.purchaseUnit);
+      return getQuantityDisplayUnits(editConsumptionUnit, editPurchaseUnit);
     }
 
     return [];
-  }, [editConsumptionUnit, editModal, pickedConsumptionUnit, pickedItem, unitSelectorTarget]);
+  }, [
+    editConsumptionUnit,
+    editModal,
+    editPurchaseUnit,
+    pickedConsumptionUnit,
+    pickedItem,
+    pickedPurchaseUnit,
+    unitSelectorTarget,
+  ]);
 
   const selectedUnitInSelector = unitSelectorTarget === 'pick'
     ? pickedDisplayUnit
@@ -307,6 +386,10 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       ...pickedItem,
       consumptionPerSquareMeter: parseNumericInput(pickedConsumption),
       consumptionUnit: pickedConsumptionUnit,
+      purchaseType: pickedPurchaseType,
+      purchaseUnitQuantity: parseNumericInput(pickedPurchaseUnitQuantity),
+      purchaseUnit: pickedPurchaseUnit,
+      purchasePrice: parseNumericInput(pickedPurchasePrice),
     }
     : null;
   const editDraftMaterial = editModal
@@ -314,14 +397,18 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       ...editModal,
       consumptionPerSquareMeter: parseNumericInput(editConsumption),
       consumptionUnit: editConsumptionUnit,
+      purchaseType: editPurchaseType,
+      purchaseUnitQuantity: parseNumericInput(editPurchaseUnitQuantity),
+      purchaseUnit: editPurchaseUnit,
+      purchasePrice: parseNumericInput(editPurchasePrice),
     }
     : null;
 
   const pickedCanConvert = pickedItem
-    ? canConvertQuantityUnit(pickedConsumptionUnit, pickedItem.purchaseUnit)
+    ? canConvertQuantityUnit(pickedConsumptionUnit, pickedPurchaseUnit)
     : false;
   const editCanConvert = editModal
-    ? canConvertQuantityUnit(editConsumptionUnit, editModal.purchaseUnit)
+    ? canConvertQuantityUnit(editConsumptionUnit, editPurchaseUnit)
     : false;
 
   const pickedDisplayUnitShort = getUnitShortLabel(
@@ -338,21 +425,95 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     ? buildLiveMetrics(editDraftMaterial, obraArea, editRequiredQuantity)
     : null;
 
+  const pickedPurchaseUnitOptions = pickedPurchaseType
+    ? getSelectableUnits(
+      pickedPurchaseUnit,
+      isDirectPurchaseType(pickedPurchaseType) ? CONSUMPTION_UNITS : PURCHASE_UNITS
+    )
+    : [];
+  const editPurchaseUnitOptions = editPurchaseType
+    ? getSelectableUnits(
+      editPurchaseUnit,
+      isDirectPurchaseType(editPurchaseType) ? CONSUMPTION_UNITS : PURCHASE_UNITS
+    )
+    : [];
+
+  const validatePurchaseSetup = ({
+    purchaseType,
+    purchaseUnit,
+    purchaseUnitQuantity,
+    purchasePrice,
+    consumptionUnit,
+  }) => {
+    if (!purchaseType) {
+      return 'Selecione o tipo de compra.';
+    }
+
+    if (!purchaseUnit) {
+      return 'Selecione a unidade da compra/preco.';
+    }
+
+    if (isDirectPurchaseType(purchaseType) && isCountUnit(purchaseUnit)) {
+      return 'Compra por medida direta aceita apenas g, kg ou L.';
+    }
+
+    if (
+      purchaseType === PACKAGE_PURCHASE_TYPE &&
+      parseNumericInput(purchaseUnitQuantity) <= 0
+    ) {
+      return 'Insira uma quantidade por unidade de compra valida.';
+    }
+
+    if (parseNumericInput(purchasePrice) <= 0) {
+      return 'Insira um preco valido.';
+    }
+
+    if (
+      !isCountUnit(purchaseUnit) &&
+      !canConvertMeasurementUnits(consumptionUnit, purchaseUnit)
+    ) {
+      return 'A unidade de consumo precisa ser compativel com a unidade de compra/preco do material.';
+    }
+
+    return null;
+  };
+
   const openPick = () => {
     setPickedItem(null);
     setPickedQty('');
     setPickedRequiredQuantity(0);
     setPickedConsumption('');
     setPickedConsumptionUnit(CONSUMPTION_UNITS[0]);
+    setPickedPurchaseType('');
+    setPickedPurchaseUnitQuantity('1');
+    setPickedPurchaseUnit('');
+    setPickedPurchasePrice('');
     setPickedDisplayUnit('');
     setUnitSelectorTarget(null);
     setPickModal(true);
   };
 
   const selectCatalogMaterial = (item) => {
-    const initialConsumptionUnit = !isCountUnit(item.purchaseUnit)
-      ? item.purchaseUnit
-      : CONSUMPTION_UNITS[0];
+    const initialConsumptionUnit = (
+      item.consumptionUnit ||
+      (!isCountUnit(item.purchaseUnit) && item.purchaseUnit ? item.purchaseUnit : CONSUMPTION_UNITS[0])
+    );
+    const initialPurchaseType = (
+      item.purchaseUnit && parseNumericInput(item.purchasePrice) > 0
+        ? (item.purchaseType || '')
+        : ''
+    );
+    const initialPurchaseUnit = getInitialPurchaseUnit(
+      initialPurchaseType,
+      item.purchaseUnit,
+      initialConsumptionUnit
+    );
+    const initialPurchaseUnitQuantity = initialPurchaseType === PACKAGE_PURCHASE_TYPE
+      ? formatNumberForInput(item.purchaseUnitQuantity || 1, 4)
+      : '1';
+    const initialPurchasePrice = parseNumericInput(item.purchasePrice) > 0
+      ? formatNumberForInput(item.purchasePrice, 4)
+      : '';
     const initialConsumption = 0;
     const requiredQuantity = calculateMaterialQuantity(
       obraArea,
@@ -360,13 +521,17 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     );
     const displayUnit = resolveQuantityDisplayUnit(
       initialConsumptionUnit,
-      item.purchaseUnit,
+      initialPurchaseUnit,
       item.quantityDisplayUnit
     );
 
     setPickedItem(item);
     setPickedConsumption(initialConsumption > 0 ? formatNumberForInput(initialConsumption, 4) : '');
     setPickedConsumptionUnit(initialConsumptionUnit);
+    setPickedPurchaseType(initialPurchaseType);
+    setPickedPurchaseUnitQuantity(initialPurchaseUnitQuantity);
+    setPickedPurchaseUnit(initialPurchaseUnit);
+    setPickedPurchasePrice(initialPurchasePrice);
     setPickedRequiredQuantity(requiredQuantity);
     setPickedDisplayUnit(displayUnit);
     setPickedQty(
@@ -407,7 +572,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
     const resolvedDisplayUnit = resolveQuantityDisplayUnit(
       unit,
-      pickedItem.purchaseUnit,
+      pickedPurchaseUnit,
       pickedDisplayUnit
     );
     const requiredQuantity = calculateMaterialQuantity(obraArea, pickedConsumption);
@@ -428,7 +593,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
     const resolvedUnit = resolveQuantityDisplayUnit(
       pickedConsumptionUnit,
-      pickedItem.purchaseUnit,
+      pickedPurchaseUnit,
       nextUnit
     );
 
@@ -445,9 +610,51 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     );
   };
 
+  const handlePickedPurchaseTypeChange = (value) => {
+    const nextUnit = getInitialPurchaseUnit(value, pickedPurchaseUnit, pickedConsumptionUnit);
+    const resolvedDisplayUnit = resolveQuantityDisplayUnit(
+      pickedConsumptionUnit,
+      nextUnit,
+      pickedDisplayUnit
+    );
+
+    setPickedPurchaseType(value);
+    setPickedPurchaseUnit(nextUnit);
+    setPickedPurchaseUnitQuantity(
+      value === PACKAGE_PURCHASE_TYPE
+        ? (pickedPurchaseUnitQuantity || '1')
+        : '1'
+    );
+    setPickedDisplayUnit(resolvedDisplayUnit);
+    setPickedQty(
+      formatNumberForInput(
+        convertQuantityFromBase(pickedRequiredQuantity, pickedConsumptionUnit, resolvedDisplayUnit),
+        4
+      )
+    );
+  };
+
+  const handlePickedPurchaseUnitChange = (value) => {
+    const resolvedDisplayUnit = resolveQuantityDisplayUnit(
+      pickedConsumptionUnit,
+      value,
+      pickedDisplayUnit
+    );
+
+    setPickedPurchaseUnit(value);
+    setPickedDisplayUnit(resolvedDisplayUnit);
+    setPickedQty(
+      formatNumberForInput(
+        convertQuantityFromBase(pickedRequiredQuantity, pickedConsumptionUnit, resolvedDisplayUnit),
+        4
+      )
+    );
+  };
+
   const confirmAdd = async () => {
     const consumptionPerSquareMeter = parseNumericInput(pickedConsumption);
     const requiredQuantity = parseNumericInput(pickedRequiredQuantity);
+
     if (consumptionPerSquareMeter <= 0) {
       Alert.alert('Consumo invalido', 'Insira um consumo por M2 valido.');
       return;
@@ -458,11 +665,16 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       return;
     }
 
-    if (
-      !isCountUnit(pickedItem.purchaseUnit) &&
-      !canConvertMeasurementUnits(pickedConsumptionUnit, pickedItem.purchaseUnit)
-    ) {
-      Alert.alert('Unidades incompativeis', 'A unidade de consumo precisa ser compativel com a unidade de compra/preco do material.');
+    const purchaseValidationError = validatePurchaseSetup({
+      purchaseType: pickedPurchaseType,
+      purchaseUnit: pickedPurchaseUnit,
+      purchaseUnitQuantity: pickedPurchaseUnitQuantity,
+      purchasePrice: pickedPurchasePrice,
+      consumptionUnit: pickedConsumptionUnit,
+    });
+
+    if (purchaseValidationError) {
+      Alert.alert('Configuracao invalida', purchaseValidationError);
       return;
     }
 
@@ -478,10 +690,12 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         name: pickedItem.name,
         consumptionPerSquareMeter,
         consumptionUnit: pickedConsumptionUnit,
-        purchaseType: pickedItem.purchaseType,
-        purchaseUnitQuantity: pickedItem.purchaseUnitQuantity,
-        purchaseUnit: pickedItem.purchaseUnit,
-        purchasePrice: pickedItem.purchasePrice,
+        purchaseType: pickedPurchaseType,
+        purchaseUnitQuantity: isDirectPurchaseType(pickedPurchaseType)
+          ? 1
+          : parseNumericInput(pickedPurchaseUnitQuantity),
+        purchaseUnit: pickedPurchaseUnit,
+        purchasePrice: parseNumericInput(pickedPurchasePrice),
         requiredQuantity,
         quantityDisplayUnit: pickedDisplayUnit,
         image: pickedItem.image ?? null,
@@ -495,11 +709,19 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   };
 
   const handleEdit = (material) => {
-    const initialConsumptionUnit = material.consumptionUnit ||
-      (!isCountUnit(material.purchaseUnit) ? material.purchaseUnit : CONSUMPTION_UNITS[0]);
+    const initialConsumptionUnit = (
+      material.consumptionUnit ||
+      (!isCountUnit(material.purchaseUnit) && material.purchaseUnit ? material.purchaseUnit : CONSUMPTION_UNITS[0])
+    );
+    const initialPurchaseType = material.purchaseType || '';
+    const initialPurchaseUnit = getInitialPurchaseUnit(
+      initialPurchaseType,
+      material.purchaseUnit,
+      initialConsumptionUnit
+    );
     const displayUnit = resolveQuantityDisplayUnit(
       initialConsumptionUnit,
-      material.purchaseUnit,
+      initialPurchaseUnit,
       material.quantityDisplayUnit
     );
     const requiredQuantity = parseNumericInput(material.requiredQuantity);
@@ -512,6 +734,18 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         : ''
     );
     setEditConsumptionUnit(initialConsumptionUnit);
+    setEditPurchaseType(initialPurchaseType);
+    setEditPurchaseUnitQuantity(
+      initialPurchaseType === PACKAGE_PURCHASE_TYPE
+        ? formatNumberForInput(material.purchaseUnitQuantity || 1, 4)
+        : '1'
+    );
+    setEditPurchaseUnit(initialPurchaseUnit);
+    setEditPurchasePrice(
+      parseNumericInput(material.purchasePrice) > 0
+        ? formatNumberForInput(material.purchasePrice, 4)
+        : ''
+    );
     setEditRequiredQuantity(requiredQuantity);
     setEditDisplayUnit(displayUnit);
     setEditQty(
@@ -552,7 +786,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
     const resolvedDisplayUnit = resolveQuantityDisplayUnit(
       unit,
-      editModal.purchaseUnit,
+      editPurchaseUnit,
       editDisplayUnit
     );
     const requiredQuantity = calculateMaterialQuantity(obraArea, editConsumption);
@@ -573,7 +807,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
     const resolvedUnit = resolveQuantityDisplayUnit(
       editConsumptionUnit,
-      editModal.purchaseUnit,
+      editPurchaseUnit,
       nextUnit
     );
 
@@ -590,9 +824,51 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     );
   };
 
+  const handleEditPurchaseTypeChange = (value) => {
+    const nextUnit = getInitialPurchaseUnit(value, editPurchaseUnit, editConsumptionUnit);
+    const resolvedDisplayUnit = resolveQuantityDisplayUnit(
+      editConsumptionUnit,
+      nextUnit,
+      editDisplayUnit
+    );
+
+    setEditPurchaseType(value);
+    setEditPurchaseUnit(nextUnit);
+    setEditPurchaseUnitQuantity(
+      value === PACKAGE_PURCHASE_TYPE
+        ? (editPurchaseUnitQuantity || '1')
+        : '1'
+    );
+    setEditDisplayUnit(resolvedDisplayUnit);
+    setEditQty(
+      formatNumberForInput(
+        convertQuantityFromBase(editRequiredQuantity, editConsumptionUnit, resolvedDisplayUnit),
+        4
+      )
+    );
+  };
+
+  const handleEditPurchaseUnitChange = (value) => {
+    const resolvedDisplayUnit = resolveQuantityDisplayUnit(
+      editConsumptionUnit,
+      value,
+      editDisplayUnit
+    );
+
+    setEditPurchaseUnit(value);
+    setEditDisplayUnit(resolvedDisplayUnit);
+    setEditQty(
+      formatNumberForInput(
+        convertQuantityFromBase(editRequiredQuantity, editConsumptionUnit, resolvedDisplayUnit),
+        4
+      )
+    );
+  };
+
   const confirmEdit = async () => {
     const consumptionPerSquareMeter = parseNumericInput(editConsumption);
     const requiredQuantity = parseNumericInput(editRequiredQuantity);
+
     if (consumptionPerSquareMeter <= 0) {
       Alert.alert('Consumo invalido', 'Insira um consumo por M2 valido.');
       return;
@@ -603,11 +879,16 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       return;
     }
 
-    if (
-      !isCountUnit(editModal.purchaseUnit) &&
-      !canConvertMeasurementUnits(editConsumptionUnit, editModal.purchaseUnit)
-    ) {
-      Alert.alert('Unidades incompativeis', 'A unidade de consumo precisa ser compativel com a unidade de compra/preco do material.');
+    const purchaseValidationError = validatePurchaseSetup({
+      purchaseType: editPurchaseType,
+      purchaseUnit: editPurchaseUnit,
+      purchaseUnitQuantity: editPurchaseUnitQuantity,
+      purchasePrice: editPurchasePrice,
+      consumptionUnit: editConsumptionUnit,
+    });
+
+    if (purchaseValidationError) {
+      Alert.alert('Configuracao invalida', purchaseValidationError);
       return;
     }
 
@@ -621,6 +902,12 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       await updateMaterialInObra(obraId, editModal.id, {
         consumptionPerSquareMeter,
         consumptionUnit: editConsumptionUnit,
+        purchaseType: editPurchaseType,
+        purchaseUnitQuantity: isDirectPurchaseType(editPurchaseType)
+          ? 1
+          : parseNumericInput(editPurchaseUnitQuantity),
+        purchaseUnit: editPurchaseUnit,
+        purchasePrice: parseNumericInput(editPurchasePrice),
         requiredQuantity,
         quantityDisplayUnit: editDisplayUnit,
       });
@@ -794,7 +1081,9 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                     </View>
                     <View style={styles.info}>
                       <Text style={styles.name}>{item.name}</Text>
-                      <Text style={styles.secondaryLine}>{getPurchaseDetailLine(item)}</Text>
+                      <Text style={styles.secondaryLine}>
+                        Defina tipo de compra e preco para esta obra.
+                      </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color={colors.border} />
                   </TouchableOpacity>
@@ -811,9 +1100,87 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
                 <View style={styles.info}>
                   <Text style={styles.name}>{pickedItem.name}</Text>
-                  <Text style={styles.secondaryLine}>{getPurchaseDetailLine(pickedItem)}</Text>
+                  <Text style={styles.secondaryLine}>
+                    Esta configuracao sera definida apenas nesta obra.
+                  </Text>
                 </View>
               </View>
+
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeaderInline}>
+                  <Ionicons name="swap-horizontal-outline" size={16} color={colors.text} />
+                  <Text style={styles.sectionCardTitle}>Tipo de compra</Text>
+                </View>
+
+                <ChoiceSelector
+                  label="Tipo de compra"
+                  value={pickedPurchaseType}
+                  options={PURCHASE_TYPE_OPTIONS}
+                  onSelect={handlePickedPurchaseTypeChange}
+                />
+              </View>
+
+              {!!pickedPurchaseType && (
+                <View style={styles.sectionCard}>
+                  <View style={styles.sectionHeaderInline}>
+                    <Ionicons
+                      name={isDirectPurchaseType(pickedPurchaseType) ? 'cash-outline' : 'cart-outline'}
+                      size={16}
+                      color={colors.text}
+                    />
+                    <Text style={styles.sectionCardTitle}>
+                      {getPurchaseTypeLabel(pickedPurchaseType)}
+                    </Text>
+                  </View>
+
+                  {pickedPurchaseType === PACKAGE_PURCHASE_TYPE ? (
+                    <QuantityField
+                      label="Quantidade por unidade de compra"
+                      value={pickedPurchaseUnitQuantity}
+                      onChangeText={setPickedPurchaseUnitQuantity}
+                      unitLabel={getUnitShortLabel(pickedPurchaseUnit || PURCHASE_UNITS[4])}
+                      canConvert={false}
+                      placeholder="Ex: 25"
+                    />
+                  ) : null}
+
+                  <ChoiceSelector
+                    label={isDirectPurchaseType(pickedPurchaseType) ? 'Unidade do preco' : 'Unidade da compra'}
+                    value={pickedPurchaseUnit}
+                    options={pickedPurchaseUnitOptions}
+                    onSelect={handlePickedPurchaseUnitChange}
+                  />
+
+                  <QuantityField
+                    label={isDirectPurchaseType(pickedPurchaseType) ? 'Preco por unidade de medida' : 'Preco por unidade de compra'}
+                    value={pickedPurchasePrice}
+                    onChangeText={setPickedPurchasePrice}
+                    unitLabel="EUR"
+                    canConvert={false}
+                    placeholder={isDirectPurchaseType(pickedPurchaseType) ? 'Ex: 6,70' : 'Ex: 150'}
+                  />
+
+                  {isDirectPurchaseType(pickedPurchaseType) && pickedPurchaseUnit ? (
+                    <Text style={styles.sectionHint}>
+                      {`O custo sera calculado diretamente por ${getUnitShortLabel(pickedPurchaseUnit)}.`}
+                    </Text>
+                  ) : null}
+
+                  {pickedPurchaseType === PACKAGE_PURCHASE_TYPE &&
+                  pickedPurchaseUnitQuantity &&
+                  pickedPurchaseUnit ? (
+                    <Text style={styles.sectionHint}>
+                      {isCountUnit(pickedPurchaseUnit)
+                        ? 'O conteudo tecnico da embalagem sera definido pelo consumo desta obra.'
+                        : `Cada unidade comprada contem ${formatPurchasePackageContent(
+                          pickedPurchaseUnitQuantity,
+                          pickedPurchaseUnit,
+                          pickedPurchaseUnit
+                        )}.`}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
 
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeaderInline}>
@@ -857,22 +1224,29 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                       pickedLiveMetrics.requiredQuantity
                     )} ${getUnitShortLabel(pickedConsumptionUnit)}`}
                   </Text>
-                  {!isDirectMaterial(pickedItem) && getBuySummary({
+                  {!hasPurchaseConfiguration(pickedDraftMaterial) ? (
+                    <Text style={styles.secondaryLine}>
+                      Complete a configuracao de compra para ver o custo total.
+                    </Text>
+                  ) : null}
+                  {!isDirectMaterial(pickedDraftMaterial) && getBuySummary({
                     ...pickedDraftMaterial,
                     purchaseUnitsNeeded: pickedLiveMetrics.purchaseUnitsNeeded,
                   }) ? (
                     <Text style={styles.secondaryLine}>
                       {`Comprar: ${formatPurchaseUnitSummary(
                         pickedLiveMetrics.purchaseUnitsNeeded,
-                        pickedItem.purchaseUnitQuantity,
-                        pickedItem.purchaseUnit,
+                        pickedDraftMaterial.purchaseUnitQuantity,
+                        pickedDraftMaterial.purchaseUnit,
                         pickedConsumptionUnit
                       )}`}
                     </Text>
                   ) : null}
-                  <Text style={styles.secondaryLineStrong}>
-                    {`Custo total: ${formatEur(pickedLiveMetrics.totalCost)}`}
-                  </Text>
+                  {hasPurchaseConfiguration(pickedDraftMaterial) ? (
+                    <Text style={styles.secondaryLineStrong}>
+                      {`Custo total: ${formatEur(pickedLiveMetrics.totalCost)}`}
+                    </Text>
+                  ) : null}
                 </>
               )}
 
@@ -904,8 +1278,84 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
                 <View style={styles.info}>
                   <Text style={styles.name}>{editModal.name}</Text>
-                  <Text style={styles.secondaryLine}>{getPurchaseDetailLine(editModal)}</Text>
+                  <Text style={styles.secondaryLine}>{getPurchaseDetailLine(editDraftMaterial)}</Text>
                 </View>
+              </View>
+            )}
+
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionHeaderInline}>
+                <Ionicons name="swap-horizontal-outline" size={16} color={colors.text} />
+                <Text style={styles.sectionCardTitle}>Tipo de compra</Text>
+              </View>
+
+              <ChoiceSelector
+                label="Tipo de compra"
+                value={editPurchaseType}
+                options={PURCHASE_TYPE_OPTIONS}
+                onSelect={handleEditPurchaseTypeChange}
+              />
+            </View>
+
+            {!!editPurchaseType && (
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeaderInline}>
+                  <Ionicons
+                    name={isDirectPurchaseType(editPurchaseType) ? 'cash-outline' : 'cart-outline'}
+                    size={16}
+                    color={colors.text}
+                  />
+                  <Text style={styles.sectionCardTitle}>
+                    {getPurchaseTypeLabel(editPurchaseType)}
+                  </Text>
+                </View>
+
+                {editPurchaseType === PACKAGE_PURCHASE_TYPE ? (
+                  <QuantityField
+                    label="Quantidade por unidade de compra"
+                    value={editPurchaseUnitQuantity}
+                    onChangeText={setEditPurchaseUnitQuantity}
+                    unitLabel={getUnitShortLabel(editPurchaseUnit || PURCHASE_UNITS[4])}
+                    canConvert={false}
+                    placeholder="Ex: 25"
+                  />
+                ) : null}
+
+                <ChoiceSelector
+                  label={isDirectPurchaseType(editPurchaseType) ? 'Unidade do preco' : 'Unidade da compra'}
+                  value={editPurchaseUnit}
+                  options={editPurchaseUnitOptions}
+                  onSelect={handleEditPurchaseUnitChange}
+                />
+
+                <QuantityField
+                  label={isDirectPurchaseType(editPurchaseType) ? 'Preco por unidade de medida' : 'Preco por unidade de compra'}
+                  value={editPurchasePrice}
+                  onChangeText={setEditPurchasePrice}
+                  unitLabel="EUR"
+                  canConvert={false}
+                  placeholder={isDirectPurchaseType(editPurchaseType) ? 'Ex: 6,70' : 'Ex: 150'}
+                />
+
+                {isDirectPurchaseType(editPurchaseType) && editPurchaseUnit ? (
+                  <Text style={styles.sectionHint}>
+                    {`O custo sera calculado diretamente por ${getUnitShortLabel(editPurchaseUnit)}.`}
+                  </Text>
+                ) : null}
+
+                {editPurchaseType === PACKAGE_PURCHASE_TYPE &&
+                editPurchaseUnitQuantity &&
+                editPurchaseUnit ? (
+                  <Text style={styles.sectionHint}>
+                    {isCountUnit(editPurchaseUnit)
+                      ? 'O conteudo tecnico da embalagem sera definido pelo consumo desta obra.'
+                      : `Cada unidade comprada contem ${formatPurchasePackageContent(
+                        editPurchaseUnitQuantity,
+                        editPurchaseUnit,
+                        editPurchaseUnit
+                      )}.`}
+                  </Text>
+                ) : null}
               </View>
             )}
 
@@ -944,22 +1394,29 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
             {editLiveMetrics && (
               <>
-                {!isDirectMaterial(editModal) && getBuySummary({
+                {!hasPurchaseConfiguration(editDraftMaterial) ? (
+                  <Text style={styles.secondaryLine}>
+                    Complete a configuracao de compra para ver o custo total.
+                  </Text>
+                ) : null}
+                {!isDirectMaterial(editDraftMaterial) && getBuySummary({
                   ...editDraftMaterial,
                   purchaseUnitsNeeded: editLiveMetrics.purchaseUnitsNeeded,
                 }) ? (
                   <Text style={styles.secondaryLine}>
                     {`Comprar: ${formatPurchaseUnitSummary(
                       editLiveMetrics.purchaseUnitsNeeded,
-                      editModal.purchaseUnitQuantity,
-                      editModal.purchaseUnit,
+                      editDraftMaterial.purchaseUnitQuantity,
+                      editDraftMaterial.purchaseUnit,
                       editConsumptionUnit
                     )}`}
                   </Text>
                 ) : null}
-                <Text style={styles.secondaryLineStrong}>
-                  {`Custo total: ${formatEur(editLiveMetrics.totalCost)}`}
-                </Text>
+                {hasPurchaseConfiguration(editDraftMaterial) ? (
+                  <Text style={styles.secondaryLineStrong}>
+                    {`Custo total: ${formatEur(editLiveMetrics.totalCost)}`}
+                  </Text>
+                ) : null}
               </>
             )}
 
@@ -1180,6 +1637,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.text,
   },
+  sectionHint: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 4,
+  },
   consumptionFieldWrap: {
     marginTop: 12,
   },
@@ -1191,6 +1653,11 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   required: { color: colors.danger },
+  fieldError: {
+    fontSize: 12,
+    color: colors.danger,
+    marginTop: 4,
+  },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choiceBtn: {
     paddingHorizontal: 14,

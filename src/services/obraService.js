@@ -59,26 +59,10 @@ const matchCatalogMaterial = (obraMaterial, catalogMaterials) => {
   }
 
   const name = normalizeText(obraMaterial?.name);
-  const purchaseUnit = normalizeText(getPurchaseUnit(obraMaterial));
-  const purchaseType = normalizeText(getPurchaseType(obraMaterial));
 
   if (!name) return null;
 
-  const matchingByName = catalogMaterials.filter(
-    (item) => normalizeText(item.name) === name
-  );
-
-  if (matchingByName.length === 0) return null;
-
-  return (
-    matchingByName.find(
-      (item) =>
-        normalizeText(item.purchaseType) === purchaseType &&
-        normalizeText(item.purchaseUnit) === purchaseUnit
-    ) ||
-    matchingByName.find((item) => normalizeText(item.purchaseType) === purchaseType) ||
-    matchingByName[0]
-  );
+  return catalogMaterials.find((item) => normalizeText(item.name) === name) || null;
 };
 
 const syncObraMaterialWithCatalog = (
@@ -92,9 +76,30 @@ const syncObraMaterialWithCatalog = (
 
   const currentMaterial = normalizeObraMaterialShape(obraMaterial);
   const normalizedArea = normalizeAreaValue(totalAreaM2);
+  const resolvedPurchaseUnit = normalizeMaterialUnit(
+    currentMaterial.purchaseUnit || catalogMaterial?.purchaseUnit
+  );
+  const resolvedPurchaseType = normalizePurchaseType(
+    currentMaterial.purchaseType ||
+    inferPurchaseType({
+      purchaseType: catalogMaterial?.purchaseType,
+      purchaseUnit: resolvedPurchaseUnit,
+      purchaseUnitQuantity: currentMaterial.purchaseUnitQuantity || catalogMaterial?.purchaseUnitQuantity,
+    })
+  );
+  const resolvedPurchaseUnitQuantity = (
+    parseNumericInput(currentMaterial.purchaseUnitQuantity) > 0
+      ? parseNumericInput(currentMaterial.purchaseUnitQuantity)
+      : ensurePositiveNumber(catalogMaterial?.purchaseUnitQuantity, 1)
+  );
+  const resolvedPurchasePrice = (
+    parseNumericInput(currentMaterial.purchasePrice) > 0
+      ? parseNumericInput(currentMaterial.purchasePrice)
+      : parseNumericInput(catalogMaterial?.purchasePrice)
+  );
   const fallbackConsumptionUnit = normalizeMaterialUnit(
-    (!['UN', 'sacos'].includes(normalizeMaterialUnit(catalogMaterial?.purchaseUnit))
-      ? catalogMaterial?.purchaseUnit
+    (!['UN', 'sacos'].includes(resolvedPurchaseUnit)
+      ? resolvedPurchaseUnit
       : CONSUMPTION_UNITS[0])
   );
   const normalizedConsumption = parseNumericInput(currentMaterial.consumptionPerSquareMeter);
@@ -102,22 +107,13 @@ const syncObraMaterialWithCatalog = (
   const normalizedRequiredQuantity = parseNumericInput(currentMaterial.requiredQuantity);
   const hasCalculationSnapshot = hasValue(currentMaterial.calculatedAreaM2);
   const previousArea = normalizeAreaValue(currentMaterial.calculatedAreaM2);
-  const previousPurchaseType = normalizePurchaseType(currentMaterial.purchaseType);
   const isRequiredQuantityMissing =
     !hasValue(obraMaterial?.requiredQuantity) &&
     !hasValue(obraMaterial?.quantity);
-  const purchaseFieldsChanged =
-    previousPurchaseType !== normalizePurchaseType(catalogMaterial.purchaseType) ||
-    normalizeMaterialUnit(currentMaterial.purchaseUnit) !== normalizeMaterialUnit(catalogMaterial.purchaseUnit) ||
-    parseNumericInput(currentMaterial.purchaseUnitQuantity) !== parseNumericInput(catalogMaterial.purchaseUnitQuantity) ||
-    parseNumericInput(currentMaterial.purchasePrice) !== parseNumericInput(catalogMaterial.purchasePrice);
 
   const shouldRecalculate =
     options.forceRecalculate ||
-    (hasCalculationSnapshot && (
-      previousArea !== normalizedArea ||
-      purchaseFieldsChanged
-    ));
+    (hasCalculationSnapshot && previousArea !== normalizedArea);
 
   const shouldUseCalculatedRequiredQuantity =
     shouldRecalculate ||
@@ -134,10 +130,10 @@ const syncObraMaterialWithCatalog = (
     totalAreaM2: normalizedArea,
     consumptionPerSquareMeter: normalizedConsumption,
     consumptionUnit: normalizedConsumptionUnit,
-    purchaseType: catalogMaterial.purchaseType,
-    purchaseUnitQuantity: catalogMaterial.purchaseUnitQuantity,
-    purchaseUnit: catalogMaterial.purchaseUnit,
-    purchasePrice: catalogMaterial.purchasePrice,
+    purchaseType: resolvedPurchaseType,
+    purchaseUnitQuantity: resolvedPurchaseUnitQuantity,
+    purchaseUnit: resolvedPurchaseUnit,
+    purchasePrice: resolvedPurchasePrice,
     requiredQuantityOverride: requiredQuantity,
   });
 
@@ -147,10 +143,10 @@ const syncObraMaterialWithCatalog = (
     name: catalogMaterial.name,
     consumptionPerSquareMeter: normalizedConsumption,
     consumptionUnit: normalizedConsumptionUnit,
-    purchaseType: getPurchaseType(catalogMaterial),
-    purchaseUnitQuantity: ensurePositiveNumber(catalogMaterial.purchaseUnitQuantity, 1),
-    purchaseUnit: catalogMaterial.purchaseUnit,
-    purchasePrice: parseNumericInput(catalogMaterial.purchasePrice),
+    purchaseType: resolvedPurchaseType,
+    purchaseUnitQuantity: resolvedPurchaseUnitQuantity,
+    purchaseUnit: resolvedPurchaseUnit,
+    purchasePrice: resolvedPurchasePrice,
     image: catalogMaterial.image ?? null,
     requiredQuantity: metrics.requiredQuantity,
     requiredQuantityInPurchaseUnit: metrics.requiredQuantityInPurchaseUnit,
@@ -159,7 +155,7 @@ const syncObraMaterialWithCatalog = (
     calculatedAreaM2: normalizedArea,
     quantityDisplayUnit: resolveQuantityDisplayUnit(
       normalizedConsumptionUnit,
-      catalogMaterial.purchaseUnit,
+      resolvedPurchaseUnit,
       obraMaterial.quantityDisplayUnit
     ),
   };
