@@ -1003,6 +1003,9 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 <Text style={styles.primaryLine}>
                   {`Quantidade necessaria: ${formatNumber(displayQuantity)} ${displayUnitShort}`}
                 </Text>
+                <Text style={styles.secondaryLine}>
+                  {`Total em M²: ${formatNumber(obraArea, 2)}`}
+                </Text>
                 {!isDirectMaterial(item) && buySummary ? (
                   <Text style={styles.secondaryLine}>{`Comprar: ${buySummary}`}</Text>
                 ) : null}
