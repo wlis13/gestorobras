@@ -17,75 +17,11 @@ import { useMaterials } from '../../context/MaterialContext';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
 import { colors } from '../../styles/globalStyles';
-import {
-  canConvertMeasurementUnits,
-  CONSUMPTION_UNITS,
-  formatPurchasePackageContent,
-  getPurchaseTypeLabel,
-  getUnitShortLabel,
-  isCountUnit,
-  isDirectPurchaseType,
-  PACKAGE_PURCHASE_TYPE,
-  parseNumericInput,
-  PURCHASE_TYPE_OPTIONS,
-  PURCHASE_UNITS,
-} from '../../utils/materials';
-
-const normalizeOption = (option) =>
-  typeof option === 'string'
-    ? { value: option, label: option }
-    : option;
-
-const getSelectableUnits = (currentUnit, defaultUnits) => {
-  if (!currentUnit || defaultUnits.includes(currentUnit)) {
-    return defaultUnits;
-  }
-
-  return [...defaultUnits, currentUnit];
-};
 
 const createInitialState = (material) => ({
   name: material?.name ?? '',
-  purchaseType: material?.purchaseType ?? '',
-  purchaseUnitQuantity: material?.purchaseUnitQuantity
-    ? String(material.purchaseUnitQuantity).replace('.', ',')
-    : '',
-  purchaseUnit: material?.purchaseUnit ?? '',
-  purchasePrice: material?.purchasePrice
-    ? String(material.purchasePrice).replace('.', ',')
-    : '',
   image: material?.image ?? null,
 });
-
-function ChoiceSelector({ label, value, options, onSelect, error }) {
-  return (
-    <View style={styles.fieldWrap}>
-      <Text style={styles.fieldLabel}>
-        {label} <Text style={styles.required}>*</Text>
-      </Text>
-      <View style={styles.unitsRow}>
-        {options.map((option) => {
-          const normalized = normalizeOption(option);
-          const active = value === normalized.value;
-
-          return (
-            <TouchableOpacity
-              key={normalized.value}
-              style={[styles.unitBtn, active && styles.unitBtnActive]}
-              onPress={() => onSelect(normalized.value)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.unitTxt, active && styles.unitTxtActive]}>
-                {normalized.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-      {error ? <Text style={styles.errorTxt}>{error}</Text> : null}
-    </View>
-  );
-}
 
 export default function CreateMaterialScreen({ navigation, route }) {
   const { materialId } = route.params ?? {};
@@ -112,23 +48,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
   };
 
   const setField = (field, value) => {
-    setForm((prev) => {
-      const next = { ...prev, [field]: value };
-
-      if (field === 'purchaseType' && isDirectPurchaseType(value)) {
-        if (!next.purchaseUnit || isCountUnit(next.purchaseUnit)) {
-          next.purchaseUnit = CONSUMPTION_UNITS[1];
-        }
-      }
-
-      return next;
-    });
-
-    if (field === 'purchaseType') {
-      clearError('purchaseType', 'purchaseUnitQuantity', 'purchaseUnit', 'purchasePrice');
-      return;
-    }
-
+    setForm((prev) => ({ ...prev, [field]: value }));
     clearError(field);
   };
 
@@ -156,52 +76,8 @@ export default function CreateMaterialScreen({ navigation, route }) {
 
   const validate = () => {
     const nextErrors = {};
-    const parsedPurchaseQty = parseNumericInput(form.purchaseUnitQuantity);
-    const parsedPurchasePrice = parseNumericInput(form.purchasePrice);
-    const isDirect = isDirectPurchaseType(form.purchaseType);
-    const isPackage = form.purchaseType === PACKAGE_PURCHASE_TYPE;
 
     if (!form.name.trim()) nextErrors.name = 'O nome e obrigatorio';
-
-    if (!form.purchaseType) {
-      nextErrors.purchaseType = 'Selecione o tipo de compra';
-    }
-
-    if (!form.purchaseUnit) {
-      nextErrors.purchaseUnit = isDirect
-        ? 'Selecione a unidade do preco'
-        : 'Selecione a unidade da compra';
-    }
-
-    if (isPackage) {
-      if (!form.purchaseUnitQuantity.trim()) {
-        nextErrors.purchaseUnitQuantity = 'A quantidade por unidade de compra e obrigatoria';
-      } else if (parsedPurchaseQty <= 0) {
-        nextErrors.purchaseUnitQuantity = 'A quantidade por unidade deve ser maior que zero';
-      }
-    }
-
-    if (!form.purchasePrice.trim()) {
-      nextErrors.purchasePrice = isDirect
-        ? 'O preco por unidade de medida e obrigatorio'
-        : 'O preco por unidade de compra e obrigatorio';
-    } else if (parsedPurchasePrice <= 0) {
-      nextErrors.purchasePrice = 'O preco deve ser maior que zero';
-    }
-
-    if (isDirect && form.purchaseUnit && isCountUnit(form.purchaseUnit)) {
-      nextErrors.purchaseUnit = 'Compra por medida direta aceita apenas g, kg ou L';
-    }
-
-    if (
-      form.purchaseUnit &&
-      !isCountUnit(form.purchaseUnit) &&
-      !canConvertMeasurementUnits(CONSUMPTION_UNITS[0], form.purchaseUnit) &&
-      !canConvertMeasurementUnits(CONSUMPTION_UNITS[1], form.purchaseUnit) &&
-      !canConvertMeasurementUnits(CONSUMPTION_UNITS[2], form.purchaseUnit)
-    ) {
-      nextErrors.purchaseUnit = 'A unidade do preco/compra deve ser compativel com a unidade de consumo';
-    }
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -212,14 +88,13 @@ export default function CreateMaterialScreen({ navigation, route }) {
 
     setLoading(true);
     try {
-      const isDirect = isDirectPurchaseType(form.purchaseType);
       const payload = {
         name: form.name.trim(),
-        purchaseType: form.purchaseType,
-        purchaseUnitQuantity: isDirect ? 1 : parseNumericInput(form.purchaseUnitQuantity),
-        purchaseUnit: form.purchaseUnit,
-        purchasePrice: parseNumericInput(form.purchasePrice),
         image: form.image ?? null,
+        purchaseType: '',
+        purchaseUnitQuantity: '',
+        purchaseUnit: '',
+        purchasePrice: '',
       };
 
       if (isEditing) {
@@ -249,13 +124,6 @@ export default function CreateMaterialScreen({ navigation, route }) {
     );
   }
 
-  const isDirect = isDirectPurchaseType(form.purchaseType);
-  const isPackage = form.purchaseType === PACKAGE_PURCHASE_TYPE;
-  const purchaseUnits = getSelectableUnits(
-    form.purchaseUnit,
-    isDirect ? CONSUMPTION_UNITS : PURCHASE_UNITS
-  );
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
       <KeyboardAvoidingView
@@ -284,84 +152,6 @@ export default function CreateMaterialScreen({ navigation, route }) {
               error={errors.name}
             />
           </View>
-
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="swap-horizontal-outline" size={16} color={colors.text} />
-              <Text style={styles.sectionTitle}>Tipo de compra</Text>
-            </View>
-
-            <ChoiceSelector
-              label="Tipo de compra"
-              value={form.purchaseType}
-              options={PURCHASE_TYPE_OPTIONS}
-              onSelect={(value) => setField('purchaseType', value)}
-              error={errors.purchaseType}
-            />
-          </View>
-
-          {!!form.purchaseType && (
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Ionicons
-                  name={isDirect ? 'cash-outline' : 'cart-outline'}
-                  size={16}
-                  color={colors.text}
-                />
-                <Text style={styles.sectionTitle}>
-                  {getPurchaseTypeLabel(form.purchaseType)}
-                </Text>
-              </View>
-
-              {isPackage ? (
-                <Input
-                  label="Quantidade por unidade de compra"
-                  value={form.purchaseUnitQuantity}
-                  onChangeText={(value) => setField('purchaseUnitQuantity', value)}
-                  placeholder="Ex: 25"
-                  keyboardType="decimal-pad"
-                  required
-                  error={errors.purchaseUnitQuantity}
-                />
-              ) : null}
-
-              <ChoiceSelector
-                label={isDirect ? 'Unidade do preco' : 'Unidade da compra'}
-                value={form.purchaseUnit}
-                options={purchaseUnits}
-                onSelect={(value) => setField('purchaseUnit', value)}
-                error={errors.purchaseUnit}
-              />
-
-              <Input
-                label={isDirect ? 'Preco por unidade de medida (€)' : 'Preco por unidade de compra (€)'}
-                value={form.purchasePrice}
-                onChangeText={(value) => setField('purchasePrice', value)}
-                placeholder={isDirect ? 'Ex: 6,70' : 'Ex: 150'}
-                keyboardType="decimal-pad"
-                required
-                error={errors.purchasePrice}
-              />
-
-              {isDirect && form.purchaseUnit ? (
-                <Text style={styles.helperText}>
-                  {`O custo sera calculado diretamente por ${getUnitShortLabel(form.purchaseUnit)}.`}
-                </Text>
-              ) : null}
-
-              {isPackage && form.purchaseUnitQuantity && form.purchaseUnit ? (
-                <Text style={styles.helperText}>
-                  {isCountUnit(form.purchaseUnit)
-                    ? 'O conteudo tecnico da embalagem sera definido dentro de cada obra.'
-                    : `Cada unidade comprada contem ${formatPurchasePackageContent(
-                      form.purchaseUnitQuantity,
-                      form.purchaseUnit,
-                      form.purchaseUnit
-                    )}.`}
-                </Text>
-              ) : null}
-            </View>
-          )}
 
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -445,26 +235,6 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 14 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   optionalLabel: { fontSize: 12, color: colors.textSecondary, marginLeft: 2 },
-  fieldWrap: { marginBottom: 16 },
-  fieldLabel: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: 8 },
-  required: { color: colors.danger },
-  unitsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  unitBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  unitBtnActive: {
-    borderColor: colors.secondary,
-    backgroundColor: colors.secondary + '18',
-  },
-  unitTxt: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
-  unitTxtActive: { color: colors.secondary, fontWeight: '700' },
-  errorTxt: { fontSize: 12, color: colors.danger, marginTop: 4 },
-  helperText: { fontSize: 12, color: colors.textSecondary, marginTop: -4 },
   photoRow: { flexDirection: 'row', gap: 12 },
   photoBtn: {
     flex: 1,

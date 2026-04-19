@@ -6,32 +6,13 @@ import {
   StyleSheet,
   TouchableOpacity,
   Alert,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useMaterials } from '../../context/MaterialContext';
 import { colors } from '../../styles/globalStyles';
 import { formatDate } from '../../utils/helpers';
-import {
-  formatPurchasePackageDetails,
-  getPurchaseTypeLabel,
-  getUnitShortLabel,
-  isCountUnit,
-  isDirectPurchaseType,
-} from '../../utils/materials';
-
-const formatEur = (price) => {
-  const value = parseFloat(price) || 0;
-  return `EUR ${value.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
-};
-
-const getPriceLabel = (material) => {
-  if (isDirectPurchaseType(material.purchaseType)) {
-    return `${formatEur(material.purchasePrice)}/${getUnitShortLabel(material.purchaseUnit)}`;
-  }
-
-  return `${formatEur(material.purchasePrice)} por unidade`;
-};
 
 export default function MaterialsListScreen({ navigation }) {
   const { materials, deleteMaterial } = useMaterials();
@@ -66,45 +47,19 @@ export default function MaterialsListScreen({ navigation }) {
         )}
         renderItem={({ item }) => (
           <View style={styles.card}>
-            <View style={styles.iconWrap}>
-              <Ionicons name="cube-outline" size={24} color={colors.secondary} />
-            </View>
+            {item.image ? (
+              <Image source={{ uri: item.image }} style={styles.preview} resizeMode="cover" />
+            ) : (
+              <View style={styles.iconWrap}>
+                <Ionicons name="cube-outline" size={24} color={colors.secondary} />
+              </View>
+            )}
 
             <View style={styles.info}>
               <Text style={styles.name}>{item.name}</Text>
-
-              <View style={styles.metaRow}>
-                <View style={[styles.pill, styles.typePill]}>
-                  <Text style={styles.typePillText}>{getPurchaseTypeLabel(item.purchaseType)}</Text>
-                </View>
-              </View>
-
-              {isDirectPurchaseType(item.purchaseType) ? (
-                <View style={styles.purchaseRow}>
-                  <Ionicons name="cash-outline" size={11} color={colors.textSecondary} />
-                  <Text style={styles.purchaseText}>
-                    {`Preco direto por ${getUnitShortLabel(item.purchaseUnit)}`}
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.purchaseRow}>
-                  <Ionicons name="cube-outline" size={11} color={colors.textSecondary} />
-                  <Text style={styles.purchaseText}>
-                    {isCountUnit(item.purchaseUnit)
-                      ? 'Conteudo tecnico definido na obra'
-                      : formatPurchasePackageDetails(
-                        item.purchaseUnitQuantity,
-                        item.purchaseUnit,
-                        item.purchaseUnit
-                      )}
-                  </Text>
-                </View>
-              )}
-
-              <View style={styles.priceRow}>
-                <Ionicons name="cash-outline" size={11} color={colors.textSecondary} />
-                <Text style={styles.price}>{getPriceLabel(item)}</Text>
-              </View>
+              <Text style={styles.helper}>
+                Configuracao comercial definida dentro de cada obra.
+              </Text>
 
               <View style={styles.dateRow}>
                 <Ionicons name="calendar-outline" size={11} color={colors.textSecondary} />
@@ -165,27 +120,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 12,
   },
+  preview: {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    marginRight: 12,
+  },
   info: { flex: 1 },
   name: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 6 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.border,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  pillTxt: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
-  typePill: {
-    backgroundColor: colors.secondary + '14',
-  },
-  typePillText: { fontSize: 11, fontWeight: '700', color: colors.secondary },
-  purchaseRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
-  purchaseText: { fontSize: 11, color: colors.textSecondary },
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
-  price: { fontSize: 14, fontWeight: '700', color: colors.success },
+  helper: { fontSize: 12, color: colors.textSecondary, marginBottom: 6 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   date: { fontSize: 11, color: colors.textSecondary },
   editBtn: { padding: 6, marginRight: 2 },
