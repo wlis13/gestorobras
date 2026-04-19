@@ -1,15 +1,109 @@
-// src/screens/CreateActivityScreen.js
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet,
-  Alert, KeyboardAvoidingView, Platform,
+  Alert, KeyboardAvoidingView, Platform, TouchableOpacity, Modal,
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
+
+function timeStringToDate(value) {
+  const date = new Date();
+
+  if (!value) {
+    date.setSeconds(0, 0);
+    return date;
+  }
+
+  const [hours, minutes] = value.split(':').map(Number);
+  date.setHours(hours || 0, minutes || 0, 0, 0);
+  return date;
+}
+
+function dateToTimeString(date) {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+function TimeField({
+  label,
+  optional,
+  value,
+  onOpen,
+  onClear,
+  iosTitle,
+  showPicker,
+  onPickerChange,
+  onPickerClose,
+}) {
+  return (
+    <View style={styles.timeField}>
+      <Text style={styles.timeLabel}>
+        {label}
+        {optional && <Text style={styles.timeLabelOpt}> (opcional)</Text>}
+      </Text>
+
+      <TouchableOpacity style={styles.timeTouchable} onPress={onOpen} activeOpacity={0.7}>
+        <Ionicons
+          name="time-outline"
+          size={18}
+          color={value ? colors.text : colors.textSecondary}
+        />
+        <Text style={[styles.timeTxt, !value && styles.timePlaceholder]}>
+          {value || 'Selecionar horário'}
+        </Text>
+        {optional && value ? (
+          <TouchableOpacity
+            onPress={onClear}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+        ) : (
+          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+        )}
+      </TouchableOpacity>
+
+      {showPicker && Platform.OS === 'android' && (
+        <DateTimePicker
+          value={timeStringToDate(value)}
+          mode="time"
+          display="default"
+          onChange={onPickerChange}
+        />
+      )}
+
+      {Platform.OS === 'ios' && (
+        <Modal visible={showPicker} transparent animationType="slide">
+          <View style={styles.iosPickerOverlay}>
+            <View style={styles.iosPickerContainer}>
+              <View style={styles.iosPickerHeader}>
+                <TouchableOpacity onPress={onPickerClose}>
+                  <Text style={styles.iosPickerCancel}>Cancelar</Text>
+                </TouchableOpacity>
+                <Text style={styles.iosPickerTitle}>{iosTitle}</Text>
+                <TouchableOpacity onPress={onPickerClose}>
+                  <Text style={styles.iosPickerConfirm}>Confirmar</Text>
+                </TouchableOpacity>
+              </View>
+              <DateTimePicker
+                value={timeStringToDate(value)}
+                mode="time"
+                display="spinner"
+                onChange={onPickerChange}
+              />
+            </View>
+          </View>
+        </Modal>
+      )}
+    </View>
+  );
+}
 
 export default function CreateActivityScreen({ route, navigation }) {
   const { obraId, activity } = route.params;
@@ -18,16 +112,32 @@ export default function CreateActivityScreen({ route, navigation }) {
   const { addActivityToObra, updateActivityInObra } = useObras();
 
   const [form, setForm] = useState({
-    title:       activity?.title       || '',
+    title: activity?.title || '',
     description: activity?.description || '',
-    notes:       activity?.notes       || activity?.observations || '',
+    notes: activity?.notes || activity?.observations || '',
+    entryTime: activity?.entryTime || '',
+    exitTime: activity?.exitTime || '',
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [showEntryTimePicker, setShowEntryTimePicker] = useState(false);
+  const [showExitTimePicker, setShowExitTimePicker] = useState(false);
 
   const set = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }));
+  };
+
+  const onEntryTimeChange = (event, selectedDate) => {
+    if (Platform.OS === 'android') setShowEntryTimePicker(false);
+    if (event.type === 'dismissed' || !selectedDate) return;
+    set('entryTime', dateToTimeString(selectedDate));
+  };
+
+  const onExitTimeChange = (event, selectedDate) => {
+    if (Platform.OS === 'android') setShowExitTimePicker(false);
+    if (event.type === 'dismissed' || !selectedDate) return;
+    set('exitTime', dateToTimeString(selectedDate));
   };
 
   const validate = () => {
@@ -41,20 +151,19 @@ export default function CreateActivityScreen({ route, navigation }) {
     if (!validate()) return;
     setLoading(true);
     try {
+      const payload = {
+        title: form.title.trim(),
+        description: form.description.trim(),
+        notes: form.notes.trim(),
+        observations: form.notes.trim(),
+        entryTime: form.entryTime || null,
+        exitTime: form.exitTime || null,
+      };
+
       if (isEditing) {
-        await updateActivityInObra(obraId, activity.id, {
-          title:       form.title.trim(),
-          description: form.description.trim(),
-          notes:       form.notes.trim(),
-          observations: form.notes.trim(), // compatibilidade com dados antigos
-        });
+        await updateActivityInObra(obraId, activity.id, payload);
       } else {
-        await addActivityToObra(obraId, {
-          title:       form.title.trim(),
-          description: form.description.trim(),
-          notes:       form.notes.trim(),
-          observations: form.notes.trim(),
-        });
+        await addActivityToObra(obraId, payload);
       }
       navigation.goBack();
     } catch {
@@ -107,6 +216,36 @@ export default function CreateActivityScreen({ route, navigation }) {
               multiline
               numberOfLines={3}
             />
+
+            <View style={styles.timesRow}>
+              <View style={styles.timeCol}>
+                <TimeField
+                  label="Hora de entrada"
+                  optional
+                  value={form.entryTime}
+                  onOpen={() => setShowEntryTimePicker(true)}
+                  onClear={() => set('entryTime', '')}
+                  iosTitle="Hora de entrada"
+                  showPicker={showEntryTimePicker}
+                  onPickerChange={onEntryTimeChange}
+                  onPickerClose={() => setShowEntryTimePicker(false)}
+                />
+              </View>
+
+              <View style={styles.timeCol}>
+                <TimeField
+                  label="Hora de saída"
+                  optional
+                  value={form.exitTime}
+                  onOpen={() => setShowExitTimePicker(true)}
+                  onClear={() => set('exitTime', '')}
+                  iosTitle="Hora de saída"
+                  showPicker={showExitTimePicker}
+                  onPickerChange={onExitTimeChange}
+                  onPickerClose={() => setShowExitTimePicker(false)}
+                />
+              </View>
+            </View>
           </View>
 
           <View style={styles.btnGroup}>
@@ -114,13 +253,13 @@ export default function CreateActivityScreen({ route, navigation }) {
               title={isEditing ? 'Salvar Alterações' : 'Registrar Atividade'}
               onPress={handleSubmit}
               loading={loading}
-              icon={
+              icon={(
                 <Ionicons
                   name={isEditing ? 'save-outline' : 'checkmark-circle-outline'}
                   size={20}
                   color="#fff"
                 />
-              }
+              )}
             />
             <Button
               title="Cancelar"
@@ -156,5 +295,46 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  timesRow: { flexDirection: 'row', gap: 12 },
+  timeCol: { flex: 1 },
+  timeField: { marginBottom: 4 },
+  timeLabel: { fontSize: 14, fontWeight: '500', color: colors.text, marginBottom: 6 },
+  timeLabelOpt: { fontWeight: '400', color: colors.textSecondary },
+  timeTouchable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    backgroundColor: colors.background,
+  },
+  timeTxt: { flex: 1, fontSize: 15, color: colors.text },
+  timePlaceholder: { color: colors.textSecondary },
+  iosPickerOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  iosPickerContainer: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingBottom: 20,
+  },
+  iosPickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  iosPickerTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  iosPickerCancel: { fontSize: 15, color: colors.textSecondary },
+  iosPickerConfirm: { fontSize: 15, fontWeight: '700', color: colors.primary },
   btnGroup: { paddingHorizontal: 16, marginTop: 24, gap: 12 },
 });
