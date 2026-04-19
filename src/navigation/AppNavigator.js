@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import HomeScreen from '../screens/HomeScreen';
 import NovaObraScreen from '../screens/NovaObraScreen';
+import EditObraScreen from '../screens/EditObraScreen';
 import ObraDetalhesScreen from '../screens/ObraDetalhesScreen';
 import AtividadesScreen from '../screens/AtividadesScreen';
 import CreateActivityScreen from '../screens/CreateActivityScreen';
@@ -72,6 +73,11 @@ export default function AppNavigator() {
           name="NovaObra"
           component={NovaObraScreen}
           options={{ title: 'Nova Obra' }}
+        />
+        <Stack.Screen
+          name="EditObra"
+          component={EditObraScreen}
+          options={{ title: 'Editar Obra' }}
         />
 
         {/* Detalhes da obra com abas */}
