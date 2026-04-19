@@ -1,7 +1,12 @@
 // src/services/obraService.js
 import { storageService } from './storage';
 import { materialService } from './materialService';
-import { generateId, resolveStatus } from '../utils/helpers';
+import {
+  generateId,
+  normalizeStatus,
+  resolveLegacyManualStatus,
+  resolveStatus,
+} from '../utils/helpers';
 import {
   calculateMaterialQuantity,
   calculatePurchaseMetrics,
@@ -199,6 +204,12 @@ const normalizeObra = (obra, catalogMaterials) => {
   const photos = ensureArray(obra.photos);
   const originalMaterials = ensureArray(obra.materials);
   const totalAreaM2 = normalizeAreaValue(obra.totalAreaM2);
+  const manualStatus = resolveLegacyManualStatus(
+    obra.manualStatus,
+    obra.status,
+    obra.startDate,
+    obra.endDate
+  );
 
   let materialsChanged = !Array.isArray(obra.materials);
   const materials = [];
@@ -218,7 +229,7 @@ const normalizeObra = (obra, catalogMaterials) => {
     materials.push(syncedMaterial);
   });
 
-  const status = resolveStatus(obra.startDate, obra.status);
+  const status = resolveStatus(obra.startDate, obra.endDate, manualStatus);
   const changed = (
     documents !== obra.documents ||
     activities !== obra.activities ||
@@ -226,6 +237,7 @@ const normalizeObra = (obra, catalogMaterials) => {
     totalAreaM2 !== obra.totalAreaM2 ||
     materialsChanged ||
     materials.length !== originalMaterials.length ||
+    manualStatus !== (obra.manualStatus ?? null) ||
     status !== obra.status
   );
 
@@ -233,6 +245,7 @@ const normalizeObra = (obra, catalogMaterials) => {
 
   return {
     ...obra,
+    manualStatus,
     status,
     totalAreaM2,
     documents,
@@ -273,6 +286,9 @@ export const obraService = {
   /** Cria uma nova obra e salva no storage */
   createObra: async (obraData) => {
     const { obras } = await loadNormalizedData();
+    const startDate = obraData.startDate || new Date().toISOString();
+    const endDate = obraData.endDate || null;
+    const manualStatus = normalizeStatus(obraData.manualStatus);
     const newObra = {
       id: generateId(),
       name: obraData.name?.trim() || '',
@@ -280,9 +296,10 @@ export const obraService = {
       description: obraData.description?.trim() || '',
       address: obraData.address?.trim() || '',
       totalAreaM2: normalizeAreaValue(obraData.totalAreaM2),
-      status: resolveStatus(obraData.startDate, obraData.status),
-      startDate: obraData.startDate || new Date().toISOString(),
-      endDate: obraData.endDate || null,
+      manualStatus,
+      status: resolveStatus(startDate, endDate, manualStatus),
+      startDate,
+      endDate,
       documents: [],
       activities: [],
       photos: [],

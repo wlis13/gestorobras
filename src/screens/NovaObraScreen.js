@@ -10,8 +10,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
+import StatusSelector from '../components/StatusSelector';
 import { colors } from '../styles/globalStyles';
-import { resolveStatus, getStatusColor, getStatusIconName } from '../utils/helpers';
+import { resolveAutomaticStatus, resolveStatus } from '../utils/helpers';
 import { parseNumericInput } from '../utils/materials';
 
 const initialForm = {
@@ -22,6 +23,7 @@ const initialForm = {
   totalAreaM2: '',
   startDate: new Date().toISOString().split('T')[0],
   endDate: '',
+  manualStatus: null,
 };
 
 // ─── Componente interno reutilizável para campos de data ──────────────────────
@@ -103,8 +105,8 @@ export default function NovaObraScreen({ navigation }) {
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
 
-  // Status calculado automaticamente pela data de início
-  const computedStatus = resolveStatus(form.startDate);
+  const automaticStatus = resolveAutomaticStatus(form.startDate, form.endDate);
+  const effectiveStatus = resolveStatus(form.startDate, form.endDate, form.manualStatus);
 
   const set = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -150,7 +152,7 @@ export default function NovaObraScreen({ navigation }) {
       const obra = await addObra({
         ...form,
         totalAreaM2: parseNumericInput(form.totalAreaM2),
-        status: computedStatus,
+        manualStatus: form.manualStatus,
         startDate: form.startDate
           ? new Date(form.startDate + 'T00:00:00').toISOString()
           : new Date().toISOString(),
@@ -231,21 +233,18 @@ export default function NovaObraScreen({ navigation }) {
             />
           </View>
 
-          {/* Seção: Status (automático) */}
+          {/* Seção: Status */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="flash-outline" size={16} color={colors.text} />
               <Text style={styles.sectionTitle}>Status</Text>
             </View>
-            <View style={[styles.statusBadge, { backgroundColor: getStatusColor(computedStatus) + '18', borderColor: getStatusColor(computedStatus) + '40' }]}>
-              <Ionicons name={getStatusIconName(computedStatus)} size={18} color={getStatusColor(computedStatus)} />
-              <Text style={[styles.statusBadgeTxt, { color: getStatusColor(computedStatus) }]}>
-                {computedStatus}
-              </Text>
-            </View>
-            <Text style={styles.statusHint}>
-              Definido automaticamente pela data de início
-            </Text>
+            <StatusSelector
+              manualStatus={form.manualStatus}
+              automaticStatus={automaticStatus}
+              effectiveStatus={effectiveStatus}
+              onChange={(value) => set('manualStatus', value)}
+            />
           </View>
 
           {/* Seção: Datas */}
@@ -324,14 +323,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.text,
   },
-  statusBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    paddingHorizontal: 14, paddingVertical: 10,
-    borderRadius: 10, borderWidth: 1.5,
-    alignSelf: 'flex-start',
-  },
-  statusBadgeTxt: { fontSize: 15, fontWeight: '700' },
-  statusHint: { fontSize: 12, color: colors.textSecondary, marginTop: 8 },
   btnGroup: { paddingHorizontal: 16, marginTop: 24, gap: 12 },
   // Date picker field
   dateField: { marginBottom: 16 },
