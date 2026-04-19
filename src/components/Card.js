@@ -5,6 +5,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../styles/globalStyles';
 import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
 
+const formatAreaValue = (value) => {
+  const parsed = Number.parseFloat(value);
+
+  if (!Number.isFinite(parsed)) return '0';
+
+  return parsed
+    .toFixed(parsed % 1 === 0 ? 0 : 2)
+    .replace('.', ',');
+};
+
 /**
  * Card de obra para exibição na lista da HomeScreen
  * Suporta onPress (abrir) e onLongPress (ações)
@@ -49,6 +59,13 @@ export default function Card({ obra, onPress, onLongPress }) {
             <Text style={styles.infoTxt} numberOfLines={1}>{obra.address}</Text>
           </View>
         ) : null}
+
+        <View style={styles.infoRow}>
+          <Ionicons name="square-outline" size={13} color={colors.textSecondary} />
+          <Text style={styles.infoTxt}>
+            {`Total em M²: ${formatAreaValue(obra.totalAreaM2)}`}
+          </Text>
+        </View>
 
         {/* Rodapé: data + contadores */}
         <View style={styles.footer}>

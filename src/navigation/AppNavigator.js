@@ -139,7 +139,9 @@ export default function AppNavigator() {
         <Stack.Screen
           name="CreateMaterial"
           component={CreateMaterialScreen}
-          options={{ title: 'Novo Material' }}
+          options={({ route }) => ({
+            title: route.params?.materialId ? 'Editar Material' : 'Novo Material',
+          })}
         />
       </Stack.Navigator>
     </NavigationContainer>

@@ -1,33 +1,74 @@
 // src/services/materialService.js
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateId } from '../utils/helpers';
+import {
+  DIRECT_PURCHASE_TYPE,
+  ensurePositiveNumber,
+  inferPurchaseType,
+  normalizeMaterialUnit,
+  normalizePurchaseType,
+  parseNumericInput,
+} from '../utils/materials';
 
 const MATERIALS_KEY = '@gestor_obras:materials';
 
+const normalizeStoredMaterial = (material) => {
+  const legacyUnit = normalizeMaterialUnit(material?.unit);
+  const purchaseUnit = normalizeMaterialUnit(
+    material?.purchaseUnit || legacyUnit
+  );
+  const purchaseType = inferPurchaseType({
+    purchaseType: material?.purchaseType,
+    purchaseUnit,
+    purchaseUnitQuantity: material?.purchaseUnitQuantity,
+  });
+  const normalizedPurchaseType = normalizePurchaseType(purchaseType) || DIRECT_PURCHASE_TYPE;
+
+  return {
+    id: material?.id || generateId(),
+    name: material?.name?.trim() || '',
+    consumptionPerSquareMeter: 0,
+    consumptionUnit: '',
+    purchaseType: normalizedPurchaseType,
+    purchaseUnitQuantity: ensurePositiveNumber(material?.purchaseUnitQuantity, 1),
+    purchaseUnit,
+    purchasePrice: parseNumericInput(
+      material?.purchasePrice ?? material?.price
+    ),
+    image: material?.image ?? null,
+    createdAt: material?.createdAt || new Date().toISOString(),
+    updatedAt: material?.updatedAt || material?.createdAt || new Date().toISOString(),
+  };
+};
+
 export const materialService = {
-  /** Carrega todos os materiais */
   getMaterials: async () => {
     try {
       const data = await AsyncStorage.getItem(MATERIALS_KEY);
-      return data ? JSON.parse(data) : [];
+      const materials = data ? JSON.parse(data) : [];
+      const normalizedMaterials = materials.map(normalizeStoredMaterial);
+
+      if (JSON.stringify(materials) !== JSON.stringify(normalizedMaterials)) {
+        await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify(normalizedMaterials));
+      }
+
+      return normalizedMaterials;
     } catch (error) {
       console.error('[MaterialService] Erro ao carregar materiais:', error);
       return [];
     }
   },
 
-  /** Salva um novo material */
   saveMaterial: async (materialData) => {
     try {
       const materials = await materialService.getMaterials();
-      const newMaterial = {
+      const newMaterial = normalizeStoredMaterial({
+        ...materialData,
         id: generateId(),
-        name:  materialData.name?.trim() || '',
-        unit:  materialData.unit?.trim() || '',
-        price: parseFloat(materialData.price) || 0,
-        image: materialData.image ?? null,
         createdAt: new Date().toISOString(),
-      };
+        updatedAt: new Date().toISOString(),
+      });
+
       await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify([...materials, newMaterial]));
       return newMaterial;
     } catch (error) {
@@ -36,13 +77,37 @@ export const materialService = {
     }
   },
 
-  /** Remove um material pelo id */
+  updateMaterial: async (id, updates) => {
+    try {
+      const materials = await materialService.getMaterials();
+      let updatedMaterial = null;
+
+      const updatedMaterials = materials.map((material) => {
+        if (material.id !== id) return material;
+
+        updatedMaterial = normalizeStoredMaterial({
+          ...material,
+          ...updates,
+          updatedAt: new Date().toISOString(),
+        });
+
+        return updatedMaterial;
+      });
+
+      await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify(updatedMaterials));
+      return updatedMaterial;
+    } catch (error) {
+      console.error('[MaterialService] Erro ao atualizar material:', error);
+      throw error;
+    }
+  },
+
   deleteMaterial: async (id) => {
     try {
       const materials = await materialService.getMaterials();
       await AsyncStorage.setItem(
         MATERIALS_KEY,
-        JSON.stringify(materials.filter((m) => m.id !== id))
+        JSON.stringify(materials.filter((material) => material.id !== id))
       );
       return true;
     } catch (error) {

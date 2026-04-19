@@ -33,15 +33,37 @@ export function MaterialProvider({ children }) {
     return newMaterial;
   };
 
+  const updateMaterial = async (id, updates) => {
+    const updatedMaterial = await materialService.updateMaterial(id, updates);
+    setMaterials((prev) =>
+      prev.map((material) => (material.id === id ? updatedMaterial : material))
+    );
+    await loadObras();
+    return updatedMaterial;
+  };
+
   const deleteMaterial = async (id) => {
     await materialService.deleteMaterial(id);
     setMaterials((prev) => prev.filter((m) => m.id !== id));
     await loadObras();
   };
 
+  const getMaterial = useCallback(
+    (id) => materials.find((material) => material.id === id) || null,
+    [materials]
+  );
+
   return (
     <MaterialContext.Provider
-      value={{ materials, loading, loadMaterials, addMaterial, deleteMaterial }}
+      value={{
+        materials,
+        loading,
+        loadMaterials,
+        addMaterial,
+        updateMaterial,
+        deleteMaterial,
+        getMaterial,
+      }}
     >
       {children}
     </MaterialContext.Provider>

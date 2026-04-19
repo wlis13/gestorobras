@@ -2,10 +2,56 @@
 import { storageService } from './storage';
 import { materialService } from './materialService';
 import { generateId, resolveStatus } from '../utils/helpers';
+import {
+  calculateMaterialQuantity,
+  calculatePurchaseMetrics,
+  CONSUMPTION_UNITS,
+  inferPurchaseType,
+  ensurePositiveNumber,
+  normalizeMaterialUnit,
+  normalizePurchaseType,
+  parseNumericInput,
+  resolveQuantityDisplayUnit,
+} from '../utils/materials';
 
 const normalizeText = (value) => (value ?? '').toString().trim().toLowerCase();
 
 const ensureArray = (value) => (Array.isArray(value) ? value : []);
+
+const hasValue = (value) => value !== null && value !== undefined;
+
+const normalizeAreaValue = (value) => parseNumericInput(value);
+
+const getConsumptionUnit = (material) =>
+  normalizeMaterialUnit(material?.consumptionUnit ?? material?.unit);
+
+const getPurchaseUnit = (material) =>
+  normalizeMaterialUnit(material?.purchaseUnit ?? material?.unit);
+
+const getPurchaseType = (material) =>
+  inferPurchaseType({
+    purchaseType: material?.purchaseType,
+    purchaseUnit: material?.purchaseUnit ?? material?.unit,
+    purchaseUnitQuantity: material?.purchaseUnitQuantity,
+  });
+
+const normalizeObraMaterialShape = (material) => ({
+  id: material?.id,
+  materialId: material?.materialId ?? null,
+  name: material?.name?.trim() || '',
+  consumptionPerSquareMeter: parseNumericInput(material?.consumptionPerSquareMeter),
+  consumptionUnit: getConsumptionUnit(material),
+  purchaseType: getPurchaseType(material),
+  purchaseUnitQuantity: ensurePositiveNumber(material?.purchaseUnitQuantity, 1),
+  purchaseUnit: getPurchaseUnit(material),
+  purchasePrice: parseNumericInput(material?.purchasePrice ?? material?.price),
+  requiredQuantity: parseNumericInput(material?.requiredQuantity ?? material?.quantity),
+  quantityDisplayUnit: material?.quantityDisplayUnit ?? null,
+  calculatedAreaM2: hasValue(material?.calculatedAreaM2)
+    ? normalizeAreaValue(material.calculatedAreaM2)
+    : null,
+  image: material?.image ?? null,
+});
 
 const matchCatalogMaterial = (obraMaterial, catalogMaterials) => {
   if (obraMaterial?.materialId) {
@@ -13,38 +59,127 @@ const matchCatalogMaterial = (obraMaterial, catalogMaterials) => {
   }
 
   const name = normalizeText(obraMaterial?.name);
-  const unit = normalizeText(obraMaterial?.unit);
+  const purchaseUnit = normalizeText(getPurchaseUnit(obraMaterial));
+  const purchaseType = normalizeText(getPurchaseType(obraMaterial));
 
-  if (!name || !unit) return null;
+  if (!name) return null;
+
+  const matchingByName = catalogMaterials.filter(
+    (item) => normalizeText(item.name) === name
+  );
+
+  if (matchingByName.length === 0) return null;
 
   return (
-    catalogMaterials.find(
+    matchingByName.find(
       (item) =>
-        normalizeText(item.name) === name &&
-        normalizeText(item.unit) === unit
-    ) || null
+        normalizeText(item.purchaseType) === purchaseType &&
+        normalizeText(item.purchaseUnit) === purchaseUnit
+    ) ||
+    matchingByName.find((item) => normalizeText(item.purchaseType) === purchaseType) ||
+    matchingByName[0]
   );
 };
 
-const syncObraMaterialWithCatalog = (obraMaterial, catalogMaterials) => {
+const syncObraMaterialWithCatalog = (
+  obraMaterial,
+  catalogMaterials,
+  totalAreaM2,
+  options = {}
+) => {
   const catalogMaterial = matchCatalogMaterial(obraMaterial, catalogMaterials);
   if (!catalogMaterial) return null;
 
+  const currentMaterial = normalizeObraMaterialShape(obraMaterial);
+  const normalizedArea = normalizeAreaValue(totalAreaM2);
+  const fallbackConsumptionUnit = normalizeMaterialUnit(
+    (!['UN', 'sacos'].includes(normalizeMaterialUnit(catalogMaterial?.purchaseUnit))
+      ? catalogMaterial?.purchaseUnit
+      : CONSUMPTION_UNITS[0])
+  );
+  const normalizedConsumption = parseNumericInput(currentMaterial.consumptionPerSquareMeter);
+  const normalizedConsumptionUnit = currentMaterial.consumptionUnit || fallbackConsumptionUnit;
+  const normalizedRequiredQuantity = parseNumericInput(currentMaterial.requiredQuantity);
+  const hasCalculationSnapshot = hasValue(currentMaterial.calculatedAreaM2);
+  const previousArea = normalizeAreaValue(currentMaterial.calculatedAreaM2);
+  const previousPurchaseType = normalizePurchaseType(currentMaterial.purchaseType);
+  const isRequiredQuantityMissing =
+    !hasValue(obraMaterial?.requiredQuantity) &&
+    !hasValue(obraMaterial?.quantity);
+  const purchaseFieldsChanged =
+    previousPurchaseType !== normalizePurchaseType(catalogMaterial.purchaseType) ||
+    normalizeMaterialUnit(currentMaterial.purchaseUnit) !== normalizeMaterialUnit(catalogMaterial.purchaseUnit) ||
+    parseNumericInput(currentMaterial.purchaseUnitQuantity) !== parseNumericInput(catalogMaterial.purchaseUnitQuantity) ||
+    parseNumericInput(currentMaterial.purchasePrice) !== parseNumericInput(catalogMaterial.purchasePrice);
+
+  const shouldRecalculate =
+    options.forceRecalculate ||
+    (hasCalculationSnapshot && (
+      previousArea !== normalizedArea ||
+      purchaseFieldsChanged
+    ));
+
+  const shouldUseCalculatedRequiredQuantity =
+    shouldRecalculate ||
+    isRequiredQuantityMissing ||
+    (
+      options.useCalculatedQuantityWhenMissing &&
+      isRequiredQuantityMissing
+    );
+
+  const requiredQuantity = shouldUseCalculatedRequiredQuantity
+    ? calculateMaterialQuantity(normalizedArea, normalizedConsumption)
+    : normalizedRequiredQuantity;
+  const metrics = calculatePurchaseMetrics({
+    totalAreaM2: normalizedArea,
+    consumptionPerSquareMeter: normalizedConsumption,
+    consumptionUnit: normalizedConsumptionUnit,
+    purchaseType: catalogMaterial.purchaseType,
+    purchaseUnitQuantity: catalogMaterial.purchaseUnitQuantity,
+    purchaseUnit: catalogMaterial.purchaseUnit,
+    purchasePrice: catalogMaterial.purchasePrice,
+    requiredQuantityOverride: requiredQuantity,
+  });
+
   return {
-    ...obraMaterial,
+    ...currentMaterial,
     materialId: catalogMaterial.id,
     name: catalogMaterial.name,
-    unit: catalogMaterial.unit,
-    price: catalogMaterial.price,
+    consumptionPerSquareMeter: normalizedConsumption,
+    consumptionUnit: normalizedConsumptionUnit,
+    purchaseType: getPurchaseType(catalogMaterial),
+    purchaseUnitQuantity: ensurePositiveNumber(catalogMaterial.purchaseUnitQuantity, 1),
+    purchaseUnit: catalogMaterial.purchaseUnit,
+    purchasePrice: parseNumericInput(catalogMaterial.purchasePrice),
     image: catalogMaterial.image ?? null,
+    requiredQuantity: metrics.requiredQuantity,
+    requiredQuantityInPurchaseUnit: metrics.requiredQuantityInPurchaseUnit,
+    purchaseUnitsNeeded: metrics.purchaseUnitsNeeded,
+    totalCost: metrics.totalCost,
+    calculatedAreaM2: normalizedArea,
+    quantityDisplayUnit: resolveQuantityDisplayUnit(
+      normalizedConsumptionUnit,
+      catalogMaterial.purchaseUnit,
+      obraMaterial.quantityDisplayUnit
+    ),
   };
 };
 
 const hasMaterialSnapshotChanged = (currentMaterial, syncedMaterial) => (
-  (currentMaterial.materialId ?? null) !== (syncedMaterial.materialId ?? null) ||
+  normalizeText(currentMaterial.materialId) !== normalizeText(syncedMaterial.materialId) ||
   (currentMaterial.name ?? '') !== (syncedMaterial.name ?? '') ||
-  (currentMaterial.unit ?? '') !== (syncedMaterial.unit ?? '') ||
-  (currentMaterial.price ?? 0) !== (syncedMaterial.price ?? 0) ||
+  normalizePurchaseType(currentMaterial.purchaseType) !== normalizePurchaseType(syncedMaterial.purchaseType) ||
+  normalizeMaterialUnit(currentMaterial.consumptionUnit) !== normalizeMaterialUnit(syncedMaterial.consumptionUnit) ||
+  normalizeMaterialUnit(currentMaterial.purchaseUnit) !== normalizeMaterialUnit(syncedMaterial.purchaseUnit) ||
+  parseNumericInput(currentMaterial.purchaseUnitQuantity) !== parseNumericInput(syncedMaterial.purchaseUnitQuantity) ||
+  parseNumericInput(currentMaterial.purchasePrice) !== parseNumericInput(syncedMaterial.purchasePrice) ||
+  parseNumericInput(currentMaterial.requiredQuantity) !== parseNumericInput(syncedMaterial.requiredQuantity) ||
+  parseNumericInput(currentMaterial.requiredQuantityInPurchaseUnit) !== parseNumericInput(syncedMaterial.requiredQuantityInPurchaseUnit) ||
+  parseNumericInput(currentMaterial.purchaseUnitsNeeded) !== parseNumericInput(syncedMaterial.purchaseUnitsNeeded) ||
+  parseNumericInput(currentMaterial.totalCost) !== parseNumericInput(syncedMaterial.totalCost) ||
+  parseNumericInput(currentMaterial.consumptionPerSquareMeter) !== parseNumericInput(syncedMaterial.consumptionPerSquareMeter) ||
+  normalizeAreaValue(currentMaterial.calculatedAreaM2) !== normalizeAreaValue(syncedMaterial.calculatedAreaM2) ||
+  (currentMaterial.quantityDisplayUnit ?? '') !== (syncedMaterial.quantityDisplayUnit ?? '') ||
   (currentMaterial.image ?? null) !== (syncedMaterial.image ?? null)
 );
 
@@ -53,12 +188,13 @@ const normalizeObra = (obra, catalogMaterials) => {
   const activities = ensureArray(obra.activities);
   const photos = ensureArray(obra.photos);
   const originalMaterials = ensureArray(obra.materials);
+  const totalAreaM2 = normalizeAreaValue(obra.totalAreaM2);
 
   let materialsChanged = !Array.isArray(obra.materials);
   const materials = [];
 
   originalMaterials.forEach((material) => {
-    const syncedMaterial = syncObraMaterialWithCatalog(material, catalogMaterials);
+    const syncedMaterial = syncObraMaterialWithCatalog(material, catalogMaterials, totalAreaM2);
 
     if (!syncedMaterial) {
       materialsChanged = true;
@@ -77,6 +213,7 @@ const normalizeObra = (obra, catalogMaterials) => {
     documents !== obra.documents ||
     activities !== obra.activities ||
     photos !== obra.photos ||
+    totalAreaM2 !== obra.totalAreaM2 ||
     materialsChanged ||
     materials.length !== originalMaterials.length ||
     status !== obra.status
@@ -87,6 +224,7 @@ const normalizeObra = (obra, catalogMaterials) => {
   return {
     ...obra,
     status,
+    totalAreaM2,
     documents,
     activities,
     photos,
@@ -131,6 +269,7 @@ export const obraService = {
       client: obraData.client?.trim() || '',
       description: obraData.description?.trim() || '',
       address: obraData.address?.trim() || '',
+      totalAreaM2: normalizeAreaValue(obraData.totalAreaM2),
       status: resolveStatus(obraData.startDate, obraData.status),
       startDate: obraData.startDate || new Date().toISOString(),
       endDate: obraData.endDate || null,
@@ -334,8 +473,42 @@ export const obraService = {
             ...obra.materials,
             syncObraMaterialWithCatalog(
               { ...material, id: materialId, image: material.image ?? null },
-              catalogMaterials
-            ) ?? { ...material, id: materialId, image: material.image ?? null },
+              catalogMaterials,
+              obra.totalAreaM2,
+              { useCalculatedQuantityWhenMissing: true }
+            ) ?? (() => {
+              const fallbackMaterial = normalizeObraMaterialShape({
+                ...material,
+                id: materialId,
+                image: material.image ?? null,
+              });
+              const metrics = calculatePurchaseMetrics({
+                totalAreaM2: obra.totalAreaM2,
+                consumptionPerSquareMeter: fallbackMaterial.consumptionPerSquareMeter,
+                consumptionUnit: fallbackMaterial.consumptionUnit,
+                purchaseType: fallbackMaterial.purchaseType,
+                purchaseUnitQuantity: fallbackMaterial.purchaseUnitQuantity,
+                purchaseUnit: fallbackMaterial.purchaseUnit,
+                purchasePrice: fallbackMaterial.purchasePrice,
+                requiredQuantityOverride: hasValue(material.requiredQuantity) || hasValue(material.quantity)
+                  ? (material.requiredQuantity ?? material.quantity)
+                  : null,
+              });
+
+              return {
+                ...fallbackMaterial,
+                requiredQuantity: metrics.requiredQuantity,
+                requiredQuantityInPurchaseUnit: metrics.requiredQuantityInPurchaseUnit,
+                purchaseUnitsNeeded: metrics.purchaseUnitsNeeded,
+                totalCost: metrics.totalCost,
+                calculatedAreaM2: normalizeAreaValue(obra.totalAreaM2),
+                quantityDisplayUnit: resolveQuantityDisplayUnit(
+                  fallbackMaterial.consumptionUnit,
+                  fallbackMaterial.purchaseUnit,
+                  fallbackMaterial.quantityDisplayUnit
+                ),
+              };
+            })(),
           ],
           updatedAt: new Date().toISOString(),
         }
@@ -356,8 +529,46 @@ export const obraService = {
               ? (
                 syncObraMaterialWithCatalog(
                   { ...m, ...updates, image: m.image ?? null },
-                  catalogMaterials
-                ) ?? { ...m, ...updates, image: m.image ?? null }
+                  catalogMaterials,
+                  obra.totalAreaM2
+                ) ?? (() => {
+                  const mergedMaterial = normalizeObraMaterialShape({
+                    ...m,
+                    ...updates,
+                    image: m.image ?? null,
+                  });
+                  const metrics = calculatePurchaseMetrics({
+                    totalAreaM2: obra.totalAreaM2,
+                    consumptionPerSquareMeter: mergedMaterial.consumptionPerSquareMeter,
+                    consumptionUnit: mergedMaterial.consumptionUnit,
+                    purchaseType: mergedMaterial.purchaseType,
+                    purchaseUnitQuantity: mergedMaterial.purchaseUnitQuantity,
+                    purchaseUnit: mergedMaterial.purchaseUnit,
+                    purchasePrice: mergedMaterial.purchasePrice,
+                    requiredQuantityOverride: hasValue(updates.requiredQuantity) || hasValue(updates.quantity)
+                      ? (updates.requiredQuantity ?? updates.quantity)
+                      : mergedMaterial.requiredQuantity,
+                  });
+
+                  return {
+                    ...mergedMaterial,
+                    requiredQuantity: metrics.requiredQuantity,
+                    requiredQuantityInPurchaseUnit: metrics.requiredQuantityInPurchaseUnit,
+                    purchaseUnitsNeeded: metrics.purchaseUnitsNeeded,
+                    totalCost: metrics.totalCost,
+                    calculatedAreaM2: hasValue(updates.calculatedAreaM2)
+                      ? normalizeAreaValue(updates.calculatedAreaM2)
+                      : normalizeAreaValue(m.calculatedAreaM2),
+                    quantityDisplayUnit: resolveQuantityDisplayUnit(
+                      mergedMaterial.consumptionUnit,
+                      mergedMaterial.purchaseUnit,
+                      hasValue(updates.quantityDisplayUnit)
+                        ? updates.quantityDisplayUnit
+                        : m.quantityDisplayUnit
+                    ),
+                    image: m.image ?? null,
+                  };
+                })()
               )
               : m
           ),
