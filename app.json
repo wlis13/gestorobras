@@ -23,12 +23,14 @@
       "permissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1E3A5F"
-      }
+      },
+      "package": "com.wlissesdevjr.gestorobras"
     },
     "plugins": [
       [
@@ -39,6 +41,11 @@
         }
       ],
       "@react-native-community/datetimepicker"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "96975864-0eea-41f9-9669-903edc5b53fc"
+      }
+    }
   }
 }
