@@ -1,6 +1,6 @@
 // src/context/ObraContext.js
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { storageService } from '../services/storage';
+import { AppState } from 'react-native';
 import { obraService } from '../services/obraService';
 
 // 1. Cria o contexto
@@ -15,7 +15,7 @@ export function ObraProvider({ children }) {
   const loadObras = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await storageService.getObras();
+      const data = await obraService.getObras();
       setObras(data);
     } catch (error) {
       console.error('[Context] Erro ao carregar obras:', error);
@@ -28,24 +28,34 @@ export function ObraProvider({ children }) {
     loadObras();
   }, [loadObras]);
 
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        loadObras();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [loadObras]);
+
   // Adiciona uma nova obra
   const addObra = async (obraData) => {
     const newObra = await obraService.createObra(obraData);
-    setObras((prev) => [...prev, newObra]);
+    await loadObras();
     return newObra;
   };
 
   // Atualiza uma obra existente
   const updateObra = async (id, updates) => {
     const updated = await obraService.updateObra(id, updates);
-    setObras((prev) => prev.map((o) => (o.id === id ? updated : o)));
+    await loadObras();
     return updated;
   };
 
   // Remove uma obra
   const removeObra = async (id) => {
     await obraService.deleteObra(id);
-    setObras((prev) => prev.filter((o) => o.id !== id));
+    await loadObras();
   };
 
   // Busca uma obra pelo id (memória local, sem async)
