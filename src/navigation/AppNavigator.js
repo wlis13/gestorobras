@@ -1,4 +1,3 @@
-// src/navigation/AppNavigator.js
 import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -23,7 +22,6 @@ import { colors } from '../styles/globalStyles';
 
 const Stack = createNativeStackNavigator();
 
-// Opções de cabeçalho padrão — aplicadas em todas as telas
 const defaultScreenOptions = {
   headerStyle: {
     backgroundColor: colors.primary,
@@ -43,7 +41,6 @@ export default function AppNavigator() {
   return (
     <NavigationContainer>
       <Stack.Navigator screenOptions={defaultScreenOptions}>
-        {/* Tela inicial — lista de obras */}
         <Stack.Screen
           name="Home"
           component={HomeScreen}
@@ -68,7 +65,6 @@ export default function AppNavigator() {
           })}
         />
 
-        {/* Formulário de criação de obra */}
         <Stack.Screen
           name="NovaObra"
           component={NovaObraScreen}
@@ -80,7 +76,6 @@ export default function AppNavigator() {
           options={{ title: 'Editar Obra' }}
         />
 
-        {/* Detalhes da obra com abas */}
         <Stack.Screen
           name="ObraDetalhes"
           component={ObraDetalhesScreen}
@@ -89,7 +84,6 @@ export default function AppNavigator() {
           })}
         />
 
-        {/* Sub-telas de cada obra */}
         <Stack.Screen
           name="Atividades"
           component={AtividadesScreen}
@@ -98,9 +92,9 @@ export default function AppNavigator() {
         <Stack.Screen
           name="CreateActivity"
           component={CreateActivityScreen}
-          options={({ route }) =>
-            ({ title: route.params?.activity ? 'Editar Atividade' : 'Nova Atividade' })
-          }
+          options={({ route }) => ({
+            title: route.params?.activity ? 'Editar Atividade' : 'Nova Atividade',
+          })}
         />
         <Stack.Screen
           name="Fotos"
@@ -123,18 +117,16 @@ export default function AppNavigator() {
           options={{ title: 'Editar Documento' }}
         />
 
-        {/* Materiais da obra */}
         <Stack.Screen
           name="Materiais"
           component={ObraMateriaisScreen}
           options={{ title: 'Materiais' }}
         />
 
-        {/* Catálogo global de materiais */}
         <Stack.Screen
           name="MaterialsList"
           component={MaterialsListScreen}
-          options={{ title: 'Catálogo de Materiais' }}
+          options={{ title: 'Catalogo de Materiais' }}
         />
         <Stack.Screen
           name="CreateMaterial"

@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import { useMaterials } from '../../context/MaterialContext';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
@@ -21,6 +22,8 @@ import { colors } from '../../styles/globalStyles';
 const createInitialState = (material) => ({
   name: material?.name ?? '',
   image: material?.image ?? null,
+  technicalSheetFile: material?.technicalSheetFile ?? null,
+  technicalSheetLink: material?.technicalSheetLink ?? '',
 });
 
 export default function CreateMaterialScreen({ navigation, route }) {
@@ -74,6 +77,27 @@ export default function CreateMaterialScreen({ navigation, route }) {
     }
   };
 
+  const pickTechnicalSheet = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf'],
+        copyToCacheDirectory: true,
+      });
+
+      if (result.canceled || !result.assets?.length) return;
+
+      const asset = result.assets[0];
+      setField('technicalSheetFile', {
+        uri: asset.uri,
+        name: asset.name || 'Ficha tecnica.pdf',
+        mimeType: asset.mimeType || 'application/pdf',
+        size: asset.size || 0,
+      });
+    } catch {
+      Alert.alert('Erro', 'Nao foi possivel selecionar o PDF da ficha tecnica.');
+    }
+  };
+
   const validate = () => {
     const nextErrors = {};
 
@@ -91,6 +115,8 @@ export default function CreateMaterialScreen({ navigation, route }) {
       const payload = {
         name: form.name.trim(),
         image: form.image ?? null,
+        technicalSheetFile: form.technicalSheetFile ?? null,
+        technicalSheetLink: form.technicalSheetLink.trim(),
         purchaseType: '',
         purchaseUnitQuantity: '',
         purchaseUnit: '',
@@ -150,6 +176,54 @@ export default function CreateMaterialScreen({ navigation, route }) {
               placeholder="Ex: Resina epoxi"
               required
               error={errors.name}
+            />
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="document-text-outline" size={16} color={colors.text} />
+              <Text style={styles.sectionTitle}>Ficha tecnica</Text>
+              <Text style={styles.optionalLabel}>(opcional)</Text>
+            </View>
+
+            <TouchableOpacity style={styles.docBtn} onPress={pickTechnicalSheet} activeOpacity={0.8}>
+              <Ionicons name="document-attach-outline" size={22} color={colors.secondary} />
+              <View style={styles.docBtnTextWrap}>
+                <Text style={styles.docBtnTitle}>
+                  {form.technicalSheetFile ? 'Trocar PDF da ficha tecnica' : 'Selecionar PDF da ficha tecnica'}
+                </Text>
+                <Text style={styles.docBtnSubtitle}>
+                  Apenas arquivos PDF
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {form.technicalSheetFile ? (
+              <View style={styles.fileCard}>
+                <View style={styles.fileInfo}>
+                  <Ionicons name="document-text-outline" size={18} color={colors.secondary} />
+                  <Text style={styles.fileName} numberOfLines={2}>
+                    {form.technicalSheetFile.name}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setField('technicalSheetFile', null)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <Text style={styles.helperText}>Nenhum PDF selecionado.</Text>
+            )}
+
+            <Input
+              label="Link da ficha tecnica online"
+              value={form.technicalSheetLink}
+              onChangeText={(value) => setField('technicalSheetLink', value)}
+              placeholder="Ex: https://site.com/ficha-tecnica"
+              keyboardType="url"
+              autoCapitalize="none"
             />
           </View>
 
@@ -235,6 +309,38 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 14 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   optionalLabel: { fontSize: 12, color: colors.textSecondary, marginLeft: 2 },
+  docBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderStyle: 'dashed',
+    backgroundColor: colors.background,
+    marginBottom: 10,
+  },
+  docBtnTextWrap: { flex: 1 },
+  docBtnTitle: { fontSize: 13, fontWeight: '700', color: colors.secondary },
+  docBtnSubtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  fileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  fileInfo: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  fileName: { flex: 1, fontSize: 12, color: colors.text },
+  helperText: { fontSize: 12, color: colors.textSecondary, marginBottom: 12 },
   photoRow: { flexDirection: 'row', gap: 12 },
   photoBtn: {
     flex: 1,

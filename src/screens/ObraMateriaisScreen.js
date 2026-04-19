@@ -11,6 +11,7 @@ import {
   ScrollView,
   Image,
   TextInput,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,6 +43,7 @@ import {
   PURCHASE_UNITS,
   resolveQuantityDisplayUnit,
 } from '../utils/materials';
+import { openPdfExternally } from '../utils/openPdfExternally';
 
 const formatEur = (value) => {
   const number = parseFloat(value) || 0;
@@ -49,6 +51,17 @@ const formatEur = (value) => {
     .replace('.', ',')
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return `EUR ${formatted}`;
+};
+
+const normalizeLinkUrl = (value) => {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed) return '';
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  return `https://${trimmed}`;
 };
 
 const isDirectMaterial = (material) => isDirectPurchaseType(material?.purchaseType);
@@ -953,6 +966,39 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     }
   };
 
+  const openExternalResource = async (uri, failureMessage) => {
+    try {
+      await Linking.openURL(uri);
+    } catch {
+      Alert.alert('Erro', failureMessage);
+    }
+  };
+
+  const handleOpenSheetPdf = async (uri) => {
+    if (!uri) {
+      Alert.alert('Aviso', 'O PDF da ficha tecnica nao esta disponivel.');
+      return;
+    }
+
+    try {
+      await openPdfExternally(uri);
+    } catch {
+      Alert.alert('Erro', 'Nao foi possivel abrir o PDF da ficha tecnica.');
+    }
+  };
+
+  const handleOpenSheetLink = async (value) => {
+    if (!value?.trim()) {
+      Alert.alert('Aviso', 'O link da ficha tecnica nao esta disponivel.');
+      return;
+    }
+
+    await openExternalResource(
+      normalizeLinkUrl(value),
+      'Nao foi possivel abrir o link da ficha tecnica.'
+    );
+  };
+
   const handleDelete = (material) => {
     setMenuMaterial(null);
     Alert.alert(
@@ -985,6 +1031,8 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         renderItem={({ item }) => {
           const { displayQuantity, displayUnitShort } = getDisplayData(item);
           const buySummary = getBuySummary(item);
+          const hasPdf = Boolean(item.technicalSheetFile?.uri);
+          const hasLink = Boolean(item.technicalSheetLink?.trim());
 
           return (
             <View style={styles.card}>
@@ -1012,6 +1060,36 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 <Text style={styles.secondaryLine}>
                   {`Custo total: ${formatEur(item.totalCost)}`}
                 </Text>
+
+                <View style={styles.sheetBlock}>
+                  <Text style={styles.sheetTitle}>Ficha tecnica</Text>
+
+                  {hasPdf || hasLink ? (
+                    <View style={styles.sheetActions}>
+                      {hasPdf ? (
+                        <TouchableOpacity
+                          style={styles.sheetButton}
+                          onPress={() => handleOpenSheetPdf(item.technicalSheetFile.uri)}
+                        >
+                          <Ionicons name="document-text-outline" size={15} color={colors.secondary} />
+                          <Text style={styles.sheetButtonText}>Abrir PDF</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {hasLink ? (
+                        <TouchableOpacity
+                          style={styles.sheetButton}
+                          onPress={() => handleOpenSheetLink(item.technicalSheetLink)}
+                        >
+                          <Ionicons name="globe-outline" size={15} color={colors.secondary} />
+                          <Text style={styles.sheetButtonText}>Abrir Link</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ) : (
+                    <Text style={styles.sheetEmpty}>Ficha tecnica nao adicionada.</Text>
+                  )}
+                </View>
               </View>
 
               {item.image ? (
@@ -1558,6 +1636,22 @@ const styles = StyleSheet.create({
   primaryLine: { fontSize: 13, fontWeight: '700', color: colors.primary, marginBottom: 3 },
   secondaryLine: { fontSize: 12, color: colors.textSecondary, marginBottom: 3 },
   secondaryLineStrong: { fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 12 },
+  sheetBlock: { marginTop: 6 },
+  sheetTitle: { fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 6 },
+  sheetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sheetButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  sheetButtonText: { fontSize: 12, fontWeight: '600', color: colors.secondary },
+  sheetEmpty: { fontSize: 12, color: colors.textSecondary },
   menuBtn: { padding: 6 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   emptyTxt: { fontSize: 16, fontWeight: '700', color: colors.text },

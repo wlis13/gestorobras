@@ -7,12 +7,25 @@ import {
   TouchableOpacity,
   Alert,
   Image,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useMaterials } from '../../context/MaterialContext';
 import { colors } from '../../styles/globalStyles';
 import { formatDate } from '../../utils/helpers';
+import { openPdfExternally } from '../../utils/openPdfExternally';
+
+const normalizeLinkUrl = (value) => {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed) return '';
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  return `https://${trimmed}`;
+};
 
 export default function MaterialsListScreen({ navigation }) {
   const { materials, deleteMaterial } = useMaterials();
@@ -32,6 +45,39 @@ export default function MaterialsListScreen({ navigation }) {
     );
   };
 
+  const openUri = async (uri, failureMessage) => {
+    try {
+      await Linking.openURL(uri);
+    } catch {
+      Alert.alert('Erro', failureMessage);
+    }
+  };
+
+  const handleOpenPdf = async (uri) => {
+    if (!uri) {
+      Alert.alert('Aviso', 'O PDF da ficha tecnica nao esta disponivel.');
+      return;
+    }
+
+    try {
+      await openPdfExternally(uri);
+    } catch {
+      Alert.alert('Erro', 'Nao foi possivel abrir o PDF da ficha tecnica.');
+    }
+  };
+
+  const handleOpenLink = async (value) => {
+    if (!value?.trim()) {
+      Alert.alert('Aviso', 'O link da ficha tecnica nao esta disponivel.');
+      return;
+    }
+
+    await openUri(
+      normalizeLinkUrl(value),
+      'Nao foi possivel abrir o link da ficha tecnica.'
+    );
+  };
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
       <FlatList
@@ -45,45 +91,80 @@ export default function MaterialsListScreen({ navigation }) {
             <Text style={styles.emptyHint}>Toque em + para adicionar o primeiro</Text>
           </View>
         )}
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            {item.image ? (
-              <Image source={{ uri: item.image }} style={styles.preview} resizeMode="cover" />
-            ) : (
-              <View style={styles.iconWrap}>
-                <Ionicons name="cube-outline" size={24} color={colors.secondary} />
-              </View>
-            )}
+        renderItem={({ item }) => {
+          const hasPdf = Boolean(item.technicalSheetFile?.uri);
+          const hasLink = Boolean(item.technicalSheetLink?.trim());
 
-            <View style={styles.info}>
-              <Text style={styles.name}>{item.name}</Text>
-              <Text style={styles.helper}>
-                Configuracao comercial definida dentro de cada obra.
-              </Text>
+          return (
+            <View style={styles.card}>
+              {item.image ? (
+                <Image source={{ uri: item.image }} style={styles.preview} resizeMode="cover" />
+              ) : (
+                <View style={styles.iconWrap}>
+                  <Ionicons name="cube-outline" size={24} color={colors.secondary} />
+                </View>
+              )}
 
-              <View style={styles.dateRow}>
-                <Ionicons name="calendar-outline" size={11} color={colors.textSecondary} />
-                <Text style={styles.date}>{formatDate(item.createdAt)}</Text>
+              <View style={styles.info}>
+                <Text style={styles.name}>{item.name}</Text>
+                <Text style={styles.helper}>
+                  Configuracao comercial definida dentro de cada obra.
+                </Text>
+
+                <View style={styles.sheetBlock}>
+                  <Text style={styles.sheetTitle}>Ficha tecnica</Text>
+
+                  {hasPdf || hasLink ? (
+                    <View style={styles.sheetActions}>
+                      {hasPdf ? (
+                        <TouchableOpacity
+                          style={styles.sheetButton}
+                          onPress={() => handleOpenPdf(item.technicalSheetFile.uri)}
+                        >
+                          <Ionicons name="document-text-outline" size={15} color={colors.secondary} />
+                          <Text style={styles.sheetButtonText}>Abrir PDF</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {hasLink ? (
+                        <TouchableOpacity
+                          style={styles.sheetButton}
+                          onPress={() => handleOpenLink(item.technicalSheetLink)}
+                        >
+                          <Ionicons name="globe-outline" size={15} color={colors.secondary} />
+                          <Text style={styles.sheetButtonText}>Abrir Link</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ) : (
+                    <Text style={styles.sheetEmpty}>Ficha tecnica nao adicionada.</Text>
+                  )}
+                </View>
+
+                <View style={styles.dateRow}>
+                  <Ionicons name="calendar-outline" size={11} color={colors.textSecondary} />
+                  <Text style={styles.date}>{formatDate(item.createdAt)}</Text>
+                </View>
               </View>
+
+              <TouchableOpacity
+                style={styles.editBtn}
+                onPress={() => navigation.navigate('CreateMaterial', { materialId: item.id })}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="pencil-outline" size={20} color={colors.primary} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.deleteBtn}
+                onPress={() => confirmDelete(item)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="trash-outline" size={20} color={colors.danger} />
+              </TouchableOpacity>
             </View>
-
-            <TouchableOpacity
-              style={styles.editBtn}
-              onPress={() => navigation.navigate('CreateMaterial', { materialId: item.id })}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="pencil-outline" size={20} color={colors.primary} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.deleteBtn}
-              onPress={() => confirmDelete(item)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="trash-outline" size={20} color={colors.danger} />
-            </TouchableOpacity>
-          </View>
-        )}
+          );
+        }}
       />
 
       <TouchableOpacity
@@ -128,7 +209,23 @@ const styles = StyleSheet.create({
   },
   info: { flex: 1 },
   name: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 6 },
-  helper: { fontSize: 12, color: colors.textSecondary, marginBottom: 6 },
+  helper: { fontSize: 12, color: colors.textSecondary, marginBottom: 8 },
+  sheetBlock: { marginBottom: 8 },
+  sheetTitle: { fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 6 },
+  sheetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sheetButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  sheetButtonText: { fontSize: 12, fontWeight: '600', color: colors.secondary },
+  sheetEmpty: { fontSize: 12, color: colors.textSecondary },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   date: { fontSize: 11, color: colors.textSecondary },
   editBtn: { padding: 6, marginRight: 2 },
