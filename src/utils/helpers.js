@@ -51,6 +51,17 @@ export const getStatusIconName = (status) => {
   return map[status] || 'ellipse-outline';
 };
 
+export const STATUS_OPTIONS = [
+  'A iniciar',
+  'Em andamento',
+  'Pausada',
+  'Concluída',
+];
+
+export const normalizeStatus = (status) => (
+  STATUS_OPTIONS.includes(status) ? status : null
+);
+
 const toDayDate = (dateString) => {
   if (!dateString) return null;
 
@@ -72,22 +83,64 @@ const toDayDate = (dateString) => {
   return date;
 };
 
-/**
- * Resolve o status automático de uma obra com base na data de início.
- * Mantém estados manuais finais quando existirem.
- */
-export const resolveStatus = (startDateString, currentStatus = null) => {
-  if (currentStatus === 'Pausada' || currentStatus === 'Concluída') {
-    return currentStatus;
+export const resolveAutomaticStatus = (startDateString, endDateString = null) => {
+  const end = toDayDate(endDateString);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (end && end <= today) {
+    return 'Concluída';
   }
 
   const start = toDayDate(startDateString);
   if (!start) return 'Em andamento';
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
   return start > today ? 'A iniciar' : 'Em andamento';
+};
+
+/**
+ * Resolve o status final de uma obra.
+ * Quando houver status manual, ele tem prioridade sobre o cálculo automático.
+ */
+export const resolveStatus = (startDateString, endDateString = null, manualStatus = null) => {
+  const normalizedManualStatus = normalizeStatus(manualStatus);
+
+  if (normalizedManualStatus) {
+    return normalizedManualStatus;
+  }
+
+  return resolveAutomaticStatus(startDateString, endDateString);
+};
+
+/**
+ * Migra estados legados para o novo campo manualStatus quando necessário.
+ */
+export const resolveLegacyManualStatus = (
+  manualStatus,
+  legacyStatus,
+  startDateString,
+  endDateString
+) => {
+  const normalizedManualStatus = normalizeStatus(manualStatus);
+  if (normalizedManualStatus) return normalizedManualStatus;
+
+  const normalizedLegacyStatus = normalizeStatus(legacyStatus);
+  if (!normalizedLegacyStatus) return null;
+
+  const automaticStatus = resolveAutomaticStatus(startDateString, endDateString);
+
+  if (normalizedLegacyStatus === 'Pausada') {
+    return normalizedLegacyStatus;
+  }
+
+  if (
+    normalizedLegacyStatus === 'Concluída' &&
+    automaticStatus !== 'Concluída'
+  ) {
+    return normalizedLegacyStatus;
+  }
+
+  return null;
 };
 
 /**
