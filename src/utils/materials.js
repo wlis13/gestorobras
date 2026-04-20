@@ -31,7 +31,6 @@ export const PURCHASE_UNITS = [
   'gramas (g)',
   'quilos (kg)',
   'litros (L)',
-  'sacos',
   'UN',
 ];
 
@@ -131,11 +130,25 @@ export const getUnitShortLabel = (unit) => {
 
 export const isCountUnit = (unit) => getUnitFamily(unit) === 'count';
 
-export const getPurchaseContentUnit = (purchaseType, purchaseUnit, consumptionUnit) => {
+export const isUnPurchaseUnit = (unit) => normalizeMaterialUnit(unit) === 'UN';
+
+export const getPurchaseContentUnit = (
+  purchaseType,
+  purchaseUnit,
+  consumptionUnit,
+  purchaseUnitKgQuantity = null
+) => {
   const normalizedPurchaseUnit = normalizeMaterialUnit(purchaseUnit);
 
   if (isDirectPurchaseType(purchaseType)) {
     return normalizedPurchaseUnit || normalizeMaterialUnit(consumptionUnit);
+  }
+
+  if (
+    isUnPurchaseUnit(normalizedPurchaseUnit) &&
+    parseNumericInput(purchaseUnitKgQuantity) > 0
+  ) {
+    return 'quilos (kg)';
   }
 
   if (isCountUnit(normalizedPurchaseUnit)) {
@@ -143,6 +156,21 @@ export const getPurchaseContentUnit = (purchaseType, purchaseUnit, consumptionUn
   }
 
   return normalizedPurchaseUnit || normalizeMaterialUnit(consumptionUnit);
+};
+
+const resolvePackageContentQuantity = (
+  purchaseUnit,
+  purchaseUnitQuantity,
+  purchaseUnitKgQuantity = null
+) => {
+  if (
+    isUnPurchaseUnit(purchaseUnit) &&
+    parseNumericInput(purchaseUnitKgQuantity) > 0
+  ) {
+    return parseNumericInput(purchaseUnitKgQuantity);
+  }
+
+  return parseNumericInput(purchaseUnitQuantity);
 };
 
 export const getPurchaseContainerLabel = (purchaseUnit, count = 2) => {
@@ -304,13 +332,19 @@ export const convertQuantityToBase = (quantity, baseUnit, displayUnit) => {
 export const formatPurchasePackageContent = (
   purchaseUnitQuantity,
   purchaseUnit,
-  consumptionUnit
+  consumptionUnit,
+  purchaseUnitKgQuantity = null
 ) => {
-  const quantity = parseNumericInput(purchaseUnitQuantity);
+  const quantity = resolvePackageContentQuantity(
+    purchaseUnit,
+    purchaseUnitQuantity,
+    purchaseUnitKgQuantity
+  );
   const contentUnit = getPurchaseContentUnit(
     PACKAGE_PURCHASE_TYPE,
     purchaseUnit,
-    consumptionUnit
+    consumptionUnit,
+    purchaseUnitKgQuantity
   );
 
   return `${formatNumber(quantity)} ${getUnitShortLabel(contentUnit)}`;
@@ -319,12 +353,14 @@ export const formatPurchasePackageContent = (
 export const formatPurchasePackageDetails = (
   purchaseUnitQuantity,
   purchaseUnit,
-  consumptionUnit
+  consumptionUnit,
+  purchaseUnitKgQuantity = null
 ) => {
   const content = formatPurchasePackageContent(
     purchaseUnitQuantity,
     purchaseUnit,
-    consumptionUnit
+    consumptionUnit,
+    purchaseUnitKgQuantity
   );
 
   if (isCountUnit(purchaseUnit)) {
@@ -340,6 +376,7 @@ export const calculatePurchaseMetrics = ({
   consumptionUnit,
   purchaseType,
   purchaseUnitQuantity,
+  purchaseUnitKgQuantity = null,
   purchaseUnit,
   purchasePrice,
   requiredQuantityOverride = null,
@@ -357,9 +394,17 @@ export const calculatePurchaseMetrics = ({
   const pricingUnit = getPurchaseContentUnit(
     normalizedPurchaseType,
     normalizedPurchaseUnit,
-    normalizedConsumptionUnit
+    normalizedConsumptionUnit,
+    purchaseUnitKgQuantity
   );
-  const normalizedPurchaseUnitQuantity = ensurePositiveNumber(purchaseUnitQuantity, 1);
+  const normalizedPurchaseUnitQuantity = ensurePositiveNumber(
+    resolvePackageContentQuantity(
+      normalizedPurchaseUnit,
+      purchaseUnitQuantity,
+      purchaseUnitKgQuantity
+    ),
+    1
+  );
   const normalizedPurchasePrice = parseNumericInput(purchasePrice);
   const requiredQuantityInPricingUnit = convertMeasurement(
     requiredQuantity,
@@ -394,13 +439,15 @@ export const formatPurchaseUnitSummary = (
   purchaseUnitsNeeded,
   purchaseUnitQuantity,
   purchaseUnit,
-  consumptionUnit = null
+  consumptionUnit = null,
+  purchaseUnitKgQuantity = null
 ) => {
   const count = parseNumericInput(purchaseUnitsNeeded);
   const content = formatPurchasePackageContent(
     purchaseUnitQuantity,
     purchaseUnit,
-    consumptionUnit
+    consumptionUnit,
+    purchaseUnitKgQuantity
   );
   const packageLabel = getPurchaseContainerLabel(
     purchaseUnit,
