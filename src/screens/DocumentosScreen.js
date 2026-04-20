@@ -16,25 +16,25 @@ import { formatDate, formatFileSize } from '../utils/helpers';
 
 const CATS = ['orçamento', 'proposta', 'contrato', 'outros'];
 const CAT_CFG = {
-  'orçamento': { iconName: 'cash-outline',    color: '#4CAF50' },
-  'proposta':  { iconName: 'pencil-outline',   color: '#2196F3' },
-  'contrato':  { iconName: 'ribbon-outline',   color: '#9C27B0' },
-  'outros':    { iconName: 'document-outline', color: '#607D8B' },
+  'orçamento': { iconName: 'cash-outline', color: '#4CAF50' },
+  'proposta': { iconName: 'pencil-outline', color: '#2196F3' },
+  'contrato': { iconName: 'ribbon-outline', color: '#9C27B0' },
+  'outros': { iconName: 'document-outline', color: '#607D8B' },
 };
 
 export default function DocumentosScreen({ route, navigation }) {
   const { obraId } = route.params;
   const { getObra, addDocumentToObra, removeDocumentFromObra } = useObras();
 
-  const [modal, setModal]       = useState(false);
-  const [selCat, setSelCat]     = useState('outros');
-  const [filter, setFilter]     = useState('Todos');
-  const [docName, setDocName]   = useState('');
-  const [loading, setLoading]   = useState(false);
-  const [menuDoc, setMenuDoc]   = useState(null); // documento com menu aberto
+  const [modal, setModal] = useState(false);
+  const [selCat, setSelCat] = useState('outros');
+  const [filter, setFilter] = useState('Todos');
+  const [docName, setDocName] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [menuDoc, setMenuDoc] = useState(null); // documento com menu aberto
 
-  const obra     = getObra(obraId);
-  const docs     = obra?.documents ?? [];
+  const obra = getObra(obraId);
+  const docs = obra?.documents ?? [];
   const filtered = filter === 'Todos' ? docs : docs.filter((d) => d.category === filter);
 
   // ─── Adicionar documento ──────────────────────────────────────────────────
