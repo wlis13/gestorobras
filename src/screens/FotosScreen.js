@@ -15,6 +15,21 @@ import { formatDate } from '../utils/helpers';
 
 const CATS = ['Antes', 'Durante', 'Depois'];
 const CAT_COLOR = { Antes: '#E91E63', Durante: '#2196F3', Depois: '#4CAF50' };
+const CAT_ORDER = { Antes: 0, Durante: 1, Depois: 2 };
+
+const sortPhotosByCategory = (photos = []) => (
+  photos
+    .map((photo, index) => ({ photo, index }))
+    .sort((a, b) => {
+      const categoryDiff =
+        (CAT_ORDER[a.photo.category] ?? Number.MAX_SAFE_INTEGER) -
+        (CAT_ORDER[b.photo.category] ?? Number.MAX_SAFE_INTEGER);
+
+      if (categoryDiff !== 0) return categoryDiff;
+      return a.index - b.index;
+    })
+    .map(({ photo }) => photo)
+);
 
 export default function FotosScreen({ route, navigation }) {
   const { obraId } = route.params;
@@ -32,7 +47,7 @@ export default function FotosScreen({ route, navigation }) {
   const [selectedIds, setSelectedIds]     = useState(new Set());
 
   const obra     = getObra(obraId);
-  const photos   = obra?.photos ?? [];
+  const photos   = sortPhotosByCategory(obra?.photos ?? []);
   const filtered = filter === 'Todas' ? photos : photos.filter((p) => p.category === filter);
 
   // ─── Seleção ──────────────────────────────────────────────────────────────
