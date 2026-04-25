@@ -36,7 +36,6 @@ export default function FotosScreen({ route, navigation }) {
   const { getObra, addPhotoToObra, removePhotoFromObra } = useObras();
 
   const [addModal, setAddModal]       = useState(false);
-  const [viewPhoto, setViewPhoto]     = useState(null);
   const [menuPhoto, setMenuPhoto]     = useState(null);
   const [selCat, setSelCat]           = useState('Durante');
   const [filter, setFilter]           = useState('Todas');
@@ -74,7 +73,11 @@ export default function FotosScreen({ route, navigation }) {
     if (selectionMode) {
       toggleSelect(item.id);
     } else {
-      setViewPhoto(item);
+      const initialIndex = photos.findIndex((photo) => photo.id === item.id);
+      navigation.navigate('PhotoViewer', {
+        photos,
+        initialIndex: initialIndex >= 0 ? initialIndex : 0,
+      });
     }
   };
 
@@ -324,26 +327,6 @@ export default function FotosScreen({ route, navigation }) {
         </SafeAreaView>
       </Modal>
 
-      {/* ─── Modal: visualizar foto ────────────────────────────────────────── */}
-      <Modal visible={!!viewPhoto} animationType="fade" transparent>
-        <View style={styles.viewer}>
-          <TouchableOpacity style={styles.viewerClose} onPress={() => setViewPhoto(null)}>
-            <Ionicons name="close" size={28} color="#fff" />
-          </TouchableOpacity>
-          {viewPhoto && (
-            <>
-              <Image source={{ uri: viewPhoto.uri }} style={styles.viewerImg} resizeMode="contain" />
-              <View style={styles.viewerMeta}>
-                <View style={[styles.thumbBadge, { backgroundColor: CAT_COLOR[viewPhoto.category] }]}>
-                  <Text style={styles.thumbBadgeTxt}>{viewPhoto.category}</Text>
-                </View>
-                <Text style={styles.viewerDate}>{formatDate(viewPhoto.date)}</Text>
-              </View>
-            </>
-          )}
-        </View>
-      </Modal>
-
       {/* ─── Menu ⋮ — bottom sheet ────────────────────────────────────────── */}
       <Modal
         visible={!!menuPhoto}
@@ -498,16 +481,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', backgroundColor: colors.background,
   },
   catBtnTxt: { fontSize: 14, color: colors.textSecondary },
-
-  // ── Visualizador ──
-  viewer: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.94)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  viewerClose: { position: 'absolute', top: 52, right: 20, padding: 8, zIndex: 10 },
-  viewerImg: { width: '100%', height: '75%' },
-  viewerMeta: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 },
-  viewerDate: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
 
   // ── Menu bottom sheet ──
   overlay: {
