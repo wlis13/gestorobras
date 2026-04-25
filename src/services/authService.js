@@ -3,6 +3,21 @@ import { supabase } from './supabase'
 export async function signUp(email, password) {
   const { data, error } = await supabase.auth.signUp({ email, password })
   if (error) throw error
+
+  const user = data?.user
+  if (user?.id) {
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .insert([{ id: user.id, email: user.email, role: 'user' }])
+      // upsert implícito via onConflict: se o registro já existir não falha
+      .select()
+
+    // Ignora conflito de chave duplicada (código 23505) — usuário já tem profile
+    if (profileError && profileError.code !== '23505') {
+      console.warn('Erro ao criar profile:', profileError.message)
+    }
+  }
+
   return data
 }
 

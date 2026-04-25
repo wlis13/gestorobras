@@ -4,6 +4,25 @@ import { signUp, signIn, signOut } from '../services/authService'
 
 const AuthContext = createContext(null)
 
+async function fetchRole(userId) {
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .single()
+    if (error || !data) return 'user'
+    return data.role ?? 'user'
+  } catch {
+    return 'user'
+  }
+}
+
+function buildUser(authUser, role) {
+  if (!authUser) return null
+  return { ...authUser, role }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [session, setSession] = useState(null)
@@ -13,13 +32,27 @@ export function AuthProvider({ children }) {
     // v1: session() é síncrono
     const currentSession = supabase.auth.session()
     setSession(currentSession)
-    setUser(currentSession?.user ?? null)
-    setLoading(false)
 
-    // v1: onAuthStateChange retorna apenas a subscription diretamente
+    if (currentSession?.user) {
+      fetchRole(currentSession.user.id).then((role) => {
+        setUser(buildUser(currentSession.user, role))
+        setLoading(false)
+      })
+    } else {
+      setUser(null)
+      setLoading(false)
+    }
+
+    // v1: onAuthStateChange retorna a subscription diretamente
     const subscription = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session)
-      setUser(session?.user ?? null)
+      if (session?.user) {
+        fetchRole(session.user.id).then((role) => {
+          setUser(buildUser(session.user, role))
+        })
+      } else {
+        setUser(null)
+      }
     })
 
     return () => subscription.unsubscribe()

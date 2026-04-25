@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { useMaterials } from '../../context/MaterialContext';
+import { useAuth } from '../../context/AuthContext';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
 import { colors } from '../../styles/globalStyles';
@@ -70,6 +71,8 @@ function UnitSelector({ label, value, options, onSelect, error = null }) {
 export default function CreateMaterialScreen({ navigation, route }) {
   const { materialId } = route.params ?? {};
   const { addMaterial, updateMaterial, getMaterial } = useMaterials();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const material = getMaterial(materialId);
   const isEditing = Boolean(materialId);
 
@@ -199,6 +202,15 @@ export default function CreateMaterialScreen({ navigation, route }) {
     return (
       <View style={styles.notFound}>
         <Text style={styles.notFoundText}>Material nao encontrado.</Text>
+      </View>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <View style={styles.notFound}>
+        <Ionicons name="lock-closed-outline" size={48} color={colors.border} />
+        <Text style={styles.notFoundText}>Acesso restrito</Text>
       </View>
     );
   }
@@ -352,18 +364,20 @@ export default function CreateMaterialScreen({ navigation, route }) {
           </View>
 
           <View style={styles.btnGroup}>
-            <Button
-              title={isEditing ? 'Salvar Alteracoes' : 'Salvar Material'}
-              onPress={handleSave}
-              loading={loading}
-              icon={
-                <Ionicons
-                  name={isEditing ? 'save-outline' : 'checkmark-circle-outline'}
-                  size={20}
-                  color="#fff"
-                />
-              }
-            />
+            {isAdmin && (
+              <Button
+                title={isEditing ? 'Salvar Alteracoes' : 'Salvar Material'}
+                onPress={handleSave}
+                loading={loading}
+                icon={
+                  <Ionicons
+                    name={isEditing ? 'save-outline' : 'checkmark-circle-outline'}
+                    size={20}
+                    color="#fff"
+                  />
+                }
+              />
+            )}
             <Button
               title="Cancelar"
               onPress={() => navigation.goBack()}
