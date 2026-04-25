@@ -718,7 +718,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       ? formatNumberForInput(item.purchasePrice, 4)
       : '';
     const initialApplicationArea = getMaterialApplicationArea(item, obraArea);
-    const initialConsumption = 0;
+    const initialConsumption = parseNumericInput(item.consumptionPerSquareMeter);
     const requiredQuantity = calculateMaterialQuantity(
       initialApplicationArea,
       initialConsumption
