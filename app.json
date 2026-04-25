@@ -40,6 +40,7 @@
           "cameraPermission": "Permitir acesso à câmera para fotografar obras."
         }
       ],
+      "./plugins/withMultipleImageShare",
       "@react-native-community/datetimepicker"
     ],
     "extra": {

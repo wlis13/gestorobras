@@ -1,8 +1,8 @@
 // src/screens/FotosScreen.js
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Image, Alert, Modal, ScrollView,
+  Image, Alert, Modal, NativeModules, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,6 +40,8 @@ export default function FotosScreen({ route, navigation }) {
   const [selCat, setSelCat]           = useState('Durante');
   const [filter, setFilter]           = useState('Todas');
   const [loading, setLoading]         = useState(false);
+  const [isSharing, setIsSharing]     = useState(false);
+  const isSharingRef                  = useRef(false);
 
   // ── Seleção múltipla ──────────────────────────────────────────────────────
   const [selectionMode, setSelectionMode] = useState(false);
@@ -83,7 +85,21 @@ export default function FotosScreen({ route, navigation }) {
 
   // ─── Partilha ─────────────────────────────────────────────────────────────
 
+  const beginSharing = () => {
+    if (isSharingRef.current) return false;
+    isSharingRef.current = true;
+    setIsSharing(true);
+    return true;
+  };
+
+  const finishSharing = () => {
+    isSharingRef.current = false;
+    setIsSharing(false);
+  };
+
   const shareImage = async (uri) => {
+    if (!beginSharing()) return;
+
     try {
       const available = await Sharing.isAvailableAsync();
       if (!available) {
@@ -93,12 +109,19 @@ export default function FotosScreen({ route, navigation }) {
       await Sharing.shareAsync(uri);
     } catch {
       Alert.alert('Erro', 'Não foi possível partilhar a foto.');
+    } finally {
+      finishSharing();
     }
   };
 
   const shareMultipleImages = async () => {
+    if (!beginSharing()) return;
+
     const toShare = photos.filter((p) => selectedIds.has(p.id));
-    if (toShare.length === 0) return;
+    if (toShare.length === 0) {
+      finishSharing();
+      return;
+    }
 
     try {
       const available = await Sharing.isAvailableAsync();
@@ -106,13 +129,53 @@ export default function FotosScreen({ route, navigation }) {
         Alert.alert('Indisponível', 'Partilha não disponível neste dispositivo.');
         return;
       }
-      cancelSelection();
-      for (const photo of toShare) {
-        await Sharing.shareAsync(photo.uri);
+      if (toShare.length === 1) {
+        await Sharing.shareAsync(toShare[0].uri);
+      } else if (Platform.OS !== 'android') {
+        Alert.alert('Indisponível', 'Partilha múltipla não disponível neste dispositivo.');
+        return;
+      } else if (!NativeModules.MultipleImageShare) {
+        Alert.alert(
+          'Atualização necessária',
+          'Reinstale o app Android para ativar a partilha múltipla de fotos.'
+        );
+        return;
+      } else {
+        await NativeModules.MultipleImageShare.shareImages(toShare.map((photo) => photo.uri));
       }
+      cancelSelection();
     } catch {
       Alert.alert('Erro', 'Não foi possível partilhar as fotos.');
+    } finally {
+      finishSharing();
     }
+  };
+
+  const deleteSelectedPhotos = () => {
+    const idsToDelete = Array.from(selectedIds);
+    if (idsToDelete.length === 0) return;
+
+    Alert.alert(
+      'Apagar Fotos',
+      `Tem certeza que deseja apagar ${idsToDelete.length} ${idsToDelete.length === 1 ? 'foto selecionada' : 'fotos selecionadas'}?\nEsta ação não pode ser desfeita.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Apagar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              for (const photoId of idsToDelete) {
+                await removePhotoFromObra(obraId, photoId);
+              }
+              cancelSelection();
+            } catch {
+              Alert.alert('Erro', 'Não foi possível apagar as fotos selecionadas.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   // ─── Picker ───────────────────────────────────────────────────────────────
@@ -191,12 +254,20 @@ export default function FotosScreen({ route, navigation }) {
             {selectedCount} {selectedCount === 1 ? 'selecionada' : 'selecionadas'}
           </Text>
           <TouchableOpacity
-            style={[styles.selShareBtn, selectedCount === 0 && { opacity: 0.4 }]}
-            onPress={shareMultipleImages}
+            style={[styles.selActionBtn, styles.selDeleteBtn, selectedCount === 0 && { opacity: 0.4 }]}
+            onPress={deleteSelectedPhotos}
             disabled={selectedCount === 0}
           >
-            <Ionicons name="share-outline" size={20} color="#fff" />
-            <Text style={styles.selShareTxt}>Partilhar</Text>
+            <Ionicons name="trash-outline" size={18} color="#fff" />
+            <Text style={styles.selActionTxt}>Apagar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.selActionBtn, styles.selShareBtn, (selectedCount === 0 || isSharing) && { opacity: 0.4 }]}
+            onPress={shareMultipleImages}
+            disabled={selectedCount === 0 || isSharing}
+          >
+            <Ionicons name="share-outline" size={18} color="#fff" />
+            <Text style={styles.selActionTxt}>{isSharing ? 'A preparar...' : 'Partilhar'}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -417,12 +488,13 @@ const styles = StyleSheet.create({
   },
   selCancelBtn: { padding: 4 },
   selCountTxt: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
-  selShareBtn: {
+  selActionBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: colors.primary, borderRadius: 20,
-    paddingHorizontal: 14, paddingVertical: 7,
+    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7,
   },
-  selShareTxt: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  selDeleteBtn: { backgroundColor: colors.danger },
+  selShareBtn: { backgroundColor: colors.primary },
+  selActionTxt: { fontSize: 13, fontWeight: '700', color: '#fff' },
 
   // ── Grade ──
   grid: { padding: 1, paddingBottom: 100 },
