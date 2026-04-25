@@ -15,6 +15,7 @@ import { useMaterials } from '../../context/MaterialContext';
 import { colors } from '../../styles/globalStyles';
 import { formatDate } from '../../utils/helpers';
 import { openPdfExternally } from '../../utils/openPdfExternally';
+import { formatNumber, getUnitShortLabel, parseNumericInput } from '../../utils/materials';
 
 const normalizeLinkUrl = (value) => {
   const trimmed = (value ?? '').trim();
@@ -110,6 +111,11 @@ export default function MaterialsListScreen({ navigation }) {
                 <Text style={styles.helper}>
                   Configuracao comercial definida dentro de cada obra.
                 </Text>
+                {parseNumericInput(item.consumptionPerSquareMeter) > 0 ? (
+                  <Text style={styles.consumptionLine}>
+                    {`Consumo padrao: ${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/m2`}
+                  </Text>
+                ) : null}
 
                 <View style={styles.sheetBlock}>
                   <Text style={styles.sheetTitle}>Ficha tecnica</Text>
@@ -210,6 +216,12 @@ const styles = StyleSheet.create({
   info: { flex: 1 },
   name: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 6 },
   helper: { fontSize: 12, color: colors.textSecondary, marginBottom: 8 },
+  consumptionLine: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.secondary,
+    marginBottom: 8,
+  },
   sheetBlock: { marginBottom: 8 },
   sheetTitle: { fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 6 },
   sheetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

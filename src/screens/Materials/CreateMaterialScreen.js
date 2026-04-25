@@ -18,15 +18,54 @@ import { useMaterials } from '../../context/MaterialContext';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
 import { colors } from '../../styles/globalStyles';
-import { formatNumberForInput, parseNumericInput } from '../../utils/materials';
+import {
+  CONSUMPTION_UNITS,
+  formatNumberForInput,
+  getUnitShortLabel,
+  parseNumericInput,
+} from '../../utils/materials';
 
 const createInitialState = (material) => ({
   name: material?.name ?? '',
   densityKgPerLiter: formatNumberForInput(material?.densityKgPerLiter ?? 1, 4),
+  consumptionPerSquareMeter: parseNumericInput(material?.consumptionPerSquareMeter) > 0
+    ? formatNumberForInput(material.consumptionPerSquareMeter, 4)
+    : '',
+  consumptionUnit: material?.consumptionUnit || CONSUMPTION_UNITS[0],
   image: material?.image ?? null,
   technicalSheetFile: material?.technicalSheetFile ?? null,
   technicalSheetLink: material?.technicalSheetLink ?? '',
 });
+
+function UnitSelector({ label, value, options, onSelect, error = null }) {
+  return (
+    <View style={styles.unitFieldWrap}>
+      <Text style={styles.inputLabel}>
+        {label}
+        <Text style={styles.required}> *</Text>
+      </Text>
+      <View style={styles.unitChoiceRow}>
+        {options.map((unit) => {
+          const active = value === unit;
+
+          return (
+            <TouchableOpacity
+              key={unit}
+              style={[styles.unitChoiceBtn, active && styles.unitChoiceBtnActive]}
+              onPress={() => onSelect(unit)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.unitChoiceText, active && styles.unitChoiceTextActive]}>
+                {getUnitShortLabel(unit)}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      {error ? <Text style={styles.fieldError}>{error}</Text> : null}
+    </View>
+  );
+}
 
 export default function CreateMaterialScreen({ navigation, route }) {
   const { materialId } = route.params ?? {};
@@ -107,6 +146,12 @@ export default function CreateMaterialScreen({ navigation, route }) {
     if (parseNumericInput(form.densityKgPerLiter) <= 0) {
       nextErrors.densityKgPerLiter = 'Informe uma densidade maior que zero';
     }
+    if (parseNumericInput(form.consumptionPerSquareMeter) <= 0) {
+      nextErrors.consumptionPerSquareMeter = 'Informe um consumo maior que zero';
+    }
+    if (!form.consumptionUnit) {
+      nextErrors.consumptionUnit = 'Selecione a unidade de consumo';
+    }
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -120,6 +165,8 @@ export default function CreateMaterialScreen({ navigation, route }) {
       const payload = {
         name: form.name.trim(),
         densityKgPerLiter: parseNumericInput(form.densityKgPerLiter),
+        consumptionPerSquareMeter: parseNumericInput(form.consumptionPerSquareMeter),
+        consumptionUnit: form.consumptionUnit,
         image: form.image ?? null,
         technicalSheetFile: form.technicalSheetFile ?? null,
         technicalSheetLink: form.technicalSheetLink.trim(),
@@ -193,6 +240,35 @@ export default function CreateMaterialScreen({ navigation, route }) {
               required
               error={errors.densityKgPerLiter}
             />
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="flask-outline" size={16} color={colors.text} />
+              <Text style={styles.sectionTitle}>Consumo tecnico</Text>
+            </View>
+
+            <Input
+              label="Consumo por M2"
+              value={form.consumptionPerSquareMeter}
+              onChangeText={(value) => setField('consumptionPerSquareMeter', value)}
+              placeholder="Ex: 1,5"
+              keyboardType="decimal-pad"
+              required
+              error={errors.consumptionPerSquareMeter}
+            />
+
+            <UnitSelector
+              label="Unidade de consumo"
+              value={form.consumptionUnit}
+              options={CONSUMPTION_UNITS}
+              onSelect={(value) => setField('consumptionUnit', value)}
+              error={errors.consumptionUnit}
+            />
+
+            <Text style={styles.helperText}>
+              Este valor sera usado como padrao ao adicionar o material a uma obra.
+            </Text>
           </View>
 
           <View style={styles.section}>
@@ -325,6 +401,43 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 14 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   optionalLabel: { fontSize: 12, color: colors.textSecondary, marginLeft: 2 },
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.text,
+    marginBottom: 6,
+  },
+  required: { color: colors.danger },
+  unitFieldWrap: { marginTop: 8, marginBottom: 12 },
+  unitChoiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  unitChoiceBtn: {
+    minWidth: 62,
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  unitChoiceBtnActive: {
+    borderColor: colors.secondary,
+    backgroundColor: colors.secondary + '18',
+  },
+  unitChoiceText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  unitChoiceTextActive: {
+    color: colors.secondary,
+    fontWeight: '700',
+  },
+  fieldError: {
+    fontSize: 12,
+    color: colors.danger,
+    marginTop: 4,
+  },
   docBtn: {
     flexDirection: 'row',
     alignItems: 'center',

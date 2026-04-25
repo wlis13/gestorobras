@@ -2,6 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateId } from '../utils/helpers';
 import {
+  CONSUMPTION_UNITS,
   DIRECT_PURCHASE_TYPE,
   ensurePositiveNumber,
   inferPurchaseType,
@@ -36,8 +37,8 @@ const normalizeStoredMaterial = (material) => {
     id: material?.id || generateId(),
     name: material?.name?.trim() || '',
     densityKgPerLiter: ensurePositiveNumber(material?.densityKgPerLiter, 1),
-    consumptionPerSquareMeter: 0,
-    consumptionUnit: '',
+    consumptionPerSquareMeter: parseNumericInput(material?.consumptionPerSquareMeter),
+    consumptionUnit: normalizeMaterialUnit(material?.consumptionUnit) || CONSUMPTION_UNITS[0],
     purchaseType: normalizedPurchaseType,
     purchaseUnitQuantity: ensurePositiveNumber(material?.purchaseUnitQuantity, 1),
     purchaseUnit,
