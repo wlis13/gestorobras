@@ -12,6 +12,7 @@ import AtividadesScreen from '../screens/AtividadesScreen';
 import CreateActivityScreen from '../screens/CreateActivityScreen';
 import FotosScreen from '../screens/FotosScreen';
 import EditPhotoScreen from '../screens/EditPhotoScreen';
+import PhotoViewerScreen from '../screens/PhotoViewerScreen';
 import DocumentosScreen from '../screens/DocumentosScreen';
 import EditDocumentScreen from '../screens/EditDocumentScreen';
 import MaterialsListScreen from '../screens/Materials/MaterialsListScreen';
@@ -105,6 +106,15 @@ export default function AppNavigator() {
           name="EditPhoto"
           component={EditPhotoScreen}
           options={{ title: 'Editar Foto' }}
+        />
+        <Stack.Screen
+          name="PhotoViewer"
+          component={PhotoViewerScreen}
+          options={{
+            headerShown: false,
+            animation: 'fade',
+            contentStyle: { backgroundColor: '#000000' },
+          }}
         />
         <Stack.Screen
           name="Documentos"
