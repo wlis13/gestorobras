@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useMaterials } from '../../context/MaterialContext';
+import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../styles/globalStyles';
 import { formatDate } from '../../utils/helpers';
 import { openPdfExternally } from '../../utils/openPdfExternally';
@@ -30,6 +31,8 @@ const normalizeLinkUrl = (value) => {
 
 export default function MaterialsListScreen({ navigation }) {
   const { materials, deleteMaterial } = useMaterials();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   const confirmDelete = (material) => {
     Alert.alert(
@@ -153,32 +156,38 @@ export default function MaterialsListScreen({ navigation }) {
                 </View>
               </View>
 
-              <TouchableOpacity
-                style={styles.editBtn}
-                onPress={() => navigation.navigate('CreateMaterial', { materialId: item.id })}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="pencil-outline" size={20} color={colors.primary} />
-              </TouchableOpacity>
+              {isAdmin && (
+                <TouchableOpacity
+                  style={styles.editBtn}
+                  onPress={() => navigation.navigate('CreateMaterial', { materialId: item.id })}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="pencil-outline" size={20} color={colors.primary} />
+                </TouchableOpacity>
+              )}
 
-              <TouchableOpacity
-                style={styles.deleteBtn}
-                onPress={() => confirmDelete(item)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="trash-outline" size={20} color={colors.danger} />
-              </TouchableOpacity>
+              {isAdmin && (
+                <TouchableOpacity
+                  style={styles.deleteBtn}
+                  onPress={() => confirmDelete(item)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                </TouchableOpacity>
+              )}
             </View>
           );
         }}
       />
 
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => navigation.navigate('CreateMaterial')}
-      >
-        <Ionicons name="add" size={34} color={colors.text} />
-      </TouchableOpacity>
+      {isAdmin && (
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={() => navigation.navigate('CreateMaterial')}
+        >
+          <Ionicons name="add" size={34} color={colors.text} />
+        </TouchableOpacity>
+      )}
     </SafeAreaView>
   );
 }
