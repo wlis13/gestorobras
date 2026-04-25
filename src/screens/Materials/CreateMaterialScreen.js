@@ -18,9 +18,11 @@ import { useMaterials } from '../../context/MaterialContext';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
 import { colors } from '../../styles/globalStyles';
+import { formatNumberForInput, parseNumericInput } from '../../utils/materials';
 
 const createInitialState = (material) => ({
   name: material?.name ?? '',
+  densityKgPerLiter: formatNumberForInput(material?.densityKgPerLiter ?? 1, 4),
   image: material?.image ?? null,
   technicalSheetFile: material?.technicalSheetFile ?? null,
   technicalSheetLink: material?.technicalSheetLink ?? '',
@@ -102,6 +104,9 @@ export default function CreateMaterialScreen({ navigation, route }) {
     const nextErrors = {};
 
     if (!form.name.trim()) nextErrors.name = 'O nome e obrigatorio';
+    if (parseNumericInput(form.densityKgPerLiter) <= 0) {
+      nextErrors.densityKgPerLiter = 'Informe uma densidade maior que zero';
+    }
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -114,6 +119,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
     try {
       const payload = {
         name: form.name.trim(),
+        densityKgPerLiter: parseNumericInput(form.densityKgPerLiter),
         image: form.image ?? null,
         technicalSheetFile: form.technicalSheetFile ?? null,
         technicalSheetLink: form.technicalSheetLink.trim(),
@@ -176,6 +182,16 @@ export default function CreateMaterialScreen({ navigation, route }) {
               placeholder="Ex: Resina epoxi"
               required
               error={errors.name}
+            />
+
+            <Input
+              label="Densidade (kg/L)"
+              value={form.densityKgPerLiter}
+              onChangeText={(value) => setField('densityKgPerLiter', value)}
+              placeholder="Ex: 1,0"
+              keyboardType="decimal-pad"
+              required
+              error={errors.densityKgPerLiter}
             />
           </View>
 

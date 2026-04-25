@@ -27,6 +27,10 @@ export const CONSUMPTION_UNITS = [
   'litros (L)',
 ];
 
+export const GRAM_UNIT = CONSUMPTION_UNITS[0];
+export const KG_UNIT = CONSUMPTION_UNITS[1];
+export const LITER_UNIT = CONSUMPTION_UNITS[2];
+
 export const PURCHASE_UNITS = [
   'gramas (g)',
   'quilos (kg)',
@@ -203,6 +207,18 @@ export const parseNumericInput = (value) => {
 export const ensurePositiveNumber = (value, fallback = 0) => {
   const parsed = parseNumericInput(value);
   return parsed > 0 ? parsed : fallback;
+};
+
+export const getDensityKgPerLiter = (value, fallback = 0) =>
+  ensurePositiveNumber(value, fallback);
+
+export const hasValidDensity = (value) => getDensityKgPerLiter(value) > 0;
+
+export const isLiterUnit = (unit) => normalizeMaterialUnit(unit) === LITER_UNIT;
+
+export const convertLitersToKg = (quantity, densityKgPerLiter) => {
+  const density = getDensityKgPerLiter(densityKgPerLiter);
+  return Number((parseNumericInput(quantity) * density).toFixed(4));
 };
 
 export const formatNumberForInput = (value, fractionDigits = 4) => {
@@ -432,6 +448,61 @@ export const calculatePurchaseMetrics = ({
     requiredQuantityInPurchaseUnit: requiredQuantityInPricingUnit,
     purchaseUnitsNeeded,
     totalCost: Number((purchaseUnitsNeeded * normalizedPurchasePrice).toFixed(2)),
+  };
+};
+
+export const buildPurchaseMetricsInputForCalculation = ({
+  totalAreaM2,
+  consumptionPerSquareMeter,
+  consumptionUnit,
+  densityKgPerLiter,
+  purchaseType,
+  purchaseUnitQuantity,
+  purchaseUnitKgQuantity = null,
+  purchaseUnit,
+  purchasePrice,
+  requiredQuantityOverride = null,
+}) => {
+  if (!isLiterUnit(consumptionUnit)) {
+    return {
+      totalAreaM2,
+      consumptionPerSquareMeter,
+      consumptionUnit,
+      purchaseType,
+      purchaseUnitQuantity,
+      purchaseUnitKgQuantity,
+      purchaseUnit,
+      purchasePrice,
+      requiredQuantityOverride,
+    };
+  }
+
+  const density = getDensityKgPerLiter(densityKgPerLiter);
+  const normalizedPurchaseUnit = normalizeMaterialUnit(purchaseUnit);
+  const normalizedPurchaseType = normalizePurchaseType(purchaseType);
+  const purchaseUnitUsesLiters = isLiterUnit(normalizedPurchaseUnit);
+  const directPricePerKg = (
+    isDirectPurchaseType(normalizedPurchaseType) &&
+    purchaseUnitUsesLiters &&
+    density > 0
+  )
+    ? Number((parseNumericInput(purchasePrice) / density).toFixed(6))
+    : purchasePrice;
+
+  return {
+    totalAreaM2,
+    consumptionPerSquareMeter: convertLitersToKg(consumptionPerSquareMeter, density),
+    consumptionUnit: KG_UNIT,
+    purchaseType,
+    purchaseUnitQuantity: purchaseUnitUsesLiters
+      ? convertLitersToKg(purchaseUnitQuantity, density)
+      : purchaseUnitQuantity,
+    purchaseUnitKgQuantity,
+    purchaseUnit: purchaseUnitUsesLiters ? KG_UNIT : purchaseUnit,
+    purchasePrice: directPricePerKg,
+    requiredQuantityOverride: requiredQuantityOverride === null
+      ? null
+      : convertLitersToKg(requiredQuantityOverride, density),
   };
 };
 

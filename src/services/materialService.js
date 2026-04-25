@@ -35,6 +35,7 @@ const normalizeStoredMaterial = (material) => {
   return {
     id: material?.id || generateId(),
     name: material?.name?.trim() || '',
+    densityKgPerLiter: ensurePositiveNumber(material?.densityKgPerLiter, 1),
     consumptionPerSquareMeter: 0,
     consumptionUnit: '',
     purchaseType: normalizedPurchaseType,

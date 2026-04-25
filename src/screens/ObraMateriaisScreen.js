@@ -20,11 +20,13 @@ import { useMaterials } from '../context/MaterialContext';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
 import {
+  buildPurchaseMetricsInputForCalculation,
   calculateMaterialQuantity,
   calculatePurchaseMetrics,
   canConvertMeasurementUnits,
   canConvertQuantityUnit,
   CONSUMPTION_UNITS,
+  convertLitersToKg,
   convertMeasurement,
   convertQuantityFromBase,
   convertQuantityToBase,
@@ -33,11 +35,14 @@ import {
   formatPurchasePackageContent,
   formatPurchasePackageDetails,
   formatPurchaseUnitSummary,
+  getDensityKgPerLiter,
   getPurchaseTypeLabel,
   getQuantityDisplayUnits,
   getUnitShortLabel,
+  hasValidDensity,
   isCountUnit,
   isDirectPurchaseType,
+  isLiterUnit,
   isUnPurchaseUnit,
   PACKAGE_PURCHASE_TYPE,
   parseNumericInput,
@@ -68,6 +73,16 @@ const normalizeLinkUrl = (value) => {
 
 const DEFAULT_PACKAGE_PURCHASE_UNIT = 'UN';
 const KG_UNIT = CONSUMPTION_UNITS[1];
+
+const getMaterialDensity = (material) => getDensityKgPerLiter(material?.densityKgPerLiter);
+
+const getInitialDensityInput = (material) => {
+  const density = getDensityKgPerLiter(material?.densityKgPerLiter, 1);
+  return formatNumberForInput(density, 4);
+};
+
+const getEquivalentKg = (quantity, densityKgPerLiter) =>
+  convertLitersToKg(quantity, densityKgPerLiter);
 
 const isUnitPackagePurchase = (purchaseType, purchaseUnit) => (
   purchaseType === PACKAGE_PURCHASE_TYPE && isUnPurchaseUnit(purchaseUnit)
@@ -109,6 +124,10 @@ const isDirectMaterial = (material) => isDirectPurchaseType(material?.purchaseTy
 
 const hasPurchaseConfiguration = (material) => {
   if (!material?.purchaseType || !material?.purchaseUnit) {
+    return false;
+  }
+
+  if (isLiterUnit(material.consumptionUnit) && !hasValidDensity(material.densityKgPerLiter)) {
     return false;
   }
 
@@ -332,6 +351,53 @@ function UnitSelectorModal({
   );
 }
 
+function DensityPromptModal({
+  visible,
+  value,
+  error,
+  onChangeText,
+  onCancel,
+  onConfirm,
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <View style={styles.centerOverlay}>
+        <View style={styles.densitySheet}>
+          <Text style={styles.densityTitle}>Densidade do material</Text>
+          <Text style={styles.densitySubtitle}>
+            Informe a densidade para converter Litros em kg nos calculos.
+          </Text>
+
+          <View style={styles.densityInputRow}>
+            <TextInput
+              style={styles.densityInput}
+              value={value}
+              onChangeText={onChangeText}
+              placeholder="Ex: 1,1"
+              placeholderTextColor={colors.textSecondary}
+              keyboardType="decimal-pad"
+              autoFocus
+            />
+            <View style={styles.quantityDivider} />
+            <Text style={styles.densityUnit}>kg/L</Text>
+          </View>
+
+          {error ? <Text style={styles.fieldError}>{error}</Text> : null}
+
+          <View style={styles.densityActions}>
+            <TouchableOpacity style={styles.densityCancelButton} onPress={onCancel}>
+              <Text style={styles.densityCancelText}>Cancelar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.densityConfirmButton} onPress={onConfirm}>
+              <Text style={styles.densityConfirmText}>Continuar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 const getDisplayData = (material) => {
   const displayUnit = resolveQuantityDisplayUnit(
     material.consumptionUnit,
@@ -355,22 +421,30 @@ const buildLiveMetrics = (material, totalAreaM2, requiredQuantityOverride) => {
   const requiredQuantity = requiredQuantityOverride === null
     ? calculateMaterialQuantity(totalAreaM2, material.consumptionPerSquareMeter)
     : parseNumericInput(requiredQuantityOverride);
+  const densityKgPerLiter = getMaterialDensity(material);
 
-  const purchaseMetrics = calculatePurchaseMetrics({
+  const purchaseMetrics = calculatePurchaseMetrics(buildPurchaseMetricsInputForCalculation({
     totalAreaM2,
     consumptionPerSquareMeter: material.consumptionPerSquareMeter,
     consumptionUnit: material.consumptionUnit,
+    densityKgPerLiter,
     purchaseType: material.purchaseType,
     purchaseUnitQuantity: material.purchaseUnitQuantity,
     purchaseUnitKgQuantity: material.purchaseUnitKgQuantity,
     purchaseUnit: material.purchaseUnit,
     purchasePrice: material.purchasePrice,
     requiredQuantityOverride: requiredQuantity,
-  });
+  }));
 
   return {
-    requiredQuantity,
     ...purchaseMetrics,
+    requiredQuantity,
+    requiredQuantityInKg: isLiterUnit(material.consumptionUnit)
+      ? getEquivalentKg(requiredQuantity, densityKgPerLiter)
+      : null,
+    consumptionPerSquareMeterInKg: isLiterUnit(material.consumptionUnit)
+      ? getEquivalentKg(material.consumptionPerSquareMeter, densityKgPerLiter)
+      : null,
   };
 };
 
@@ -398,6 +472,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const [pickedPurchaseUnit, setPickedPurchaseUnit] = useState('');
   const [pickedPurchasePrice, setPickedPurchasePrice] = useState('');
   const [pickedDisplayUnit, setPickedDisplayUnit] = useState('');
+  const [pickedDensityKgPerLiter, setPickedDensityKgPerLiter] = useState('');
   const [editModal, setEditModal] = useState(null);
   const [editQty, setEditQty] = useState('');
   const [editRequiredQuantity, setEditRequiredQuantity] = useState(0);
@@ -410,7 +485,11 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const [editPurchaseUnit, setEditPurchaseUnit] = useState('');
   const [editPurchasePrice, setEditPurchasePrice] = useState('');
   const [editDisplayUnit, setEditDisplayUnit] = useState('');
+  const [editDensityKgPerLiter, setEditDensityKgPerLiter] = useState('');
   const [unitSelectorTarget, setUnitSelectorTarget] = useState(null);
+  const [densityPromptTarget, setDensityPromptTarget] = useState(null);
+  const [densityDraft, setDensityDraft] = useState('');
+  const [densityError, setDensityError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const obra = getObra(obraId);
@@ -458,10 +537,13 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
   const pickedAreaValue = parseNumericInput(pickedApplicationArea);
   const editAreaValue = parseNumericInput(editApplicationArea);
+  const pickedDensityValue = parseNumericInput(pickedDensityKgPerLiter);
+  const editDensityValue = parseNumericInput(editDensityKgPerLiter);
 
   const pickedDraftMaterial = pickedItem
     ? {
       ...pickedItem,
+      densityKgPerLiter: pickedDensityValue,
       applicationAreaM2: pickedAreaValue,
       consumptionPerSquareMeter: parseNumericInput(pickedConsumption),
       consumptionUnit: pickedConsumptionUnit,
@@ -475,6 +557,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const editDraftMaterial = editModal
     ? {
       ...editModal,
+      densityKgPerLiter: editDensityValue,
       applicationAreaM2: editAreaValue,
       consumptionPerSquareMeter: parseNumericInput(editConsumption),
       consumptionUnit: editConsumptionUnit,
@@ -527,7 +610,16 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     purchaseUnitKgQuantity,
     purchasePrice,
     consumptionUnit,
+    densityKgPerLiter,
   }) => {
+    const usesLiters = isLiterUnit(consumptionUnit);
+    const effectiveConsumptionUnit = usesLiters ? KG_UNIT : consumptionUnit;
+    const effectivePurchaseUnit = isLiterUnit(purchaseUnit) ? KG_UNIT : purchaseUnit;
+
+    if (usesLiters && !hasValidDensity(densityKgPerLiter)) {
+      return 'Defina a densidade do material para usar Litros.';
+    }
+
     if (!purchaseType) {
       return 'Selecione o tipo de compra.';
     }
@@ -543,7 +635,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     if (
       purchaseType === PACKAGE_PURCHASE_TYPE &&
       isUnitPackagePurchase(purchaseType, purchaseUnit) &&
-      !canConvertMeasurementUnits(consumptionUnit, KG_UNIT)
+      !canConvertMeasurementUnits(effectiveConsumptionUnit, KG_UNIT)
     ) {
       return 'Compra em UN exige unidade de consumo em g ou kg.';
     }
@@ -570,7 +662,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
     if (
       !isCountUnit(purchaseUnit) &&
-      !canConvertMeasurementUnits(consumptionUnit, purchaseUnit)
+      !canConvertMeasurementUnits(effectiveConsumptionUnit, effectivePurchaseUnit)
     ) {
       return 'A unidade de consumo precisa ser compativel com a unidade de compra/preco do material.';
     }
@@ -591,6 +683,10 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     setPickedPurchaseUnit('');
     setPickedPurchasePrice('');
     setPickedDisplayUnit('');
+    setPickedDensityKgPerLiter('');
+    setDensityPromptTarget(null);
+    setDensityDraft('');
+    setDensityError('');
     setUnitSelectorTarget(null);
     setPickModal(true);
   };
@@ -632,6 +728,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       initialPurchaseUnit,
       item.quantityDisplayUnit
     );
+    const initialDensity = getInitialDensityInput(item);
 
     setPickedItem(item);
     setPickedConsumption(initialConsumption > 0 ? formatNumberForInput(initialConsumption, 4) : '');
@@ -646,6 +743,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     setPickedPurchaseUnitKgQuantity(initialPurchaseUnitKgQuantity);
     setPickedPurchaseUnit(initialPurchaseUnit);
     setPickedPurchasePrice(initialPurchasePrice);
+    setPickedDensityKgPerLiter(initialDensity);
     setPickedRequiredQuantity(requiredQuantity);
     setPickedDisplayUnit(displayUnit);
     setPickedQty(
@@ -715,6 +813,10 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         4
       )
     );
+
+    if (isLiterUnit(unit)) {
+      openDensityPrompt('pick');
+    }
   };
 
   const handlePickedDisplayUnitChange = (nextUnit) => {
@@ -780,6 +882,43 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     );
   };
 
+  const openDensityPrompt = (target) => {
+    const currentValue = target === 'pick'
+      ? pickedDensityKgPerLiter
+      : editDensityKgPerLiter;
+
+    setDensityDraft(currentValue || '1');
+    setDensityError('');
+    setDensityPromptTarget(target);
+  };
+
+  const closeDensityPrompt = () => {
+    setDensityPromptTarget(null);
+    setDensityDraft('');
+    setDensityError('');
+  };
+
+  const confirmDensityPrompt = () => {
+    const density = parseNumericInput(densityDraft);
+
+    if (density <= 0) {
+      setDensityError('Informe uma densidade maior que zero.');
+      return;
+    }
+
+    const formattedDensity = formatNumberForInput(density, 4);
+
+    if (densityPromptTarget === 'pick') {
+      setPickedDensityKgPerLiter(formattedDensity);
+    }
+
+    if (densityPromptTarget === 'edit') {
+      setEditDensityKgPerLiter(formattedDensity);
+    }
+
+    closeDensityPrompt();
+  };
+
   const confirmAdd = async () => {
     const applicationAreaM2 = parseNumericInput(pickedApplicationArea);
     const consumptionPerSquareMeter = parseNumericInput(pickedConsumption);
@@ -807,6 +946,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       purchaseUnitKgQuantity: pickedPurchaseUnitKgQuantity,
       purchasePrice: pickedPurchasePrice,
       consumptionUnit: pickedConsumptionUnit,
+      densityKgPerLiter: pickedDensityValue,
     });
 
     if (purchaseValidationError) {
@@ -824,6 +964,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       await addMaterialToObra(obraId, {
         materialId: pickedItem.id,
         name: pickedItem.name,
+        densityKgPerLiter: pickedDensityValue,
         applicationAreaM2,
         consumptionPerSquareMeter,
         consumptionUnit: pickedConsumptionUnit,
@@ -901,6 +1042,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         ? formatNumberForInput(material.purchasePrice, 4)
         : ''
     );
+    setEditDensityKgPerLiter(getInitialDensityInput(material));
     setEditRequiredQuantity(requiredQuantity);
     setEditDisplayUnit(displayUnit);
     setEditQty(
@@ -970,6 +1112,10 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         4
       )
     );
+
+    if (isLiterUnit(unit)) {
+      openDensityPrompt('edit');
+    }
   };
 
   const handleEditDisplayUnitChange = (nextUnit) => {
@@ -1062,6 +1208,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       purchaseUnitKgQuantity: editPurchaseUnitKgQuantity,
       purchasePrice: editPurchasePrice,
       consumptionUnit: editConsumptionUnit,
+      densityKgPerLiter: editDensityValue,
     });
 
     if (purchaseValidationError) {
@@ -1078,6 +1225,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     try {
       await updateMaterialInObra(obraId, editModal.id, {
         applicationAreaM2,
+        densityKgPerLiter: editDensityValue,
         consumptionPerSquareMeter,
         consumptionUnit: editConsumptionUnit,
         purchaseType: editPurchaseType,
@@ -1217,6 +1365,13 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   </View>
                   <Text style={styles.unitPrice}>{getPriceLabel(item)}</Text>
                 </View>
+                {isLiterUnit(item.consumptionUnit) ? (
+                  <Text style={styles.secondaryLine}>
+                    {`Equivalente tecnico: ${formatNumber(
+                      getEquivalentKg(item.consumptionPerSquareMeter, getMaterialDensity(item))
+                    )} kg/m2`}
+                  </Text>
+                ) : null}
 
                 <Text style={styles.primaryLine}>
                   {`Quantidade necessaria: ${formatNumber(displayQuantity)} ${displayUnitShort}`}
@@ -1479,6 +1634,14 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   onSelect={handlePickedConsumptionUnitChange}
                 />
 
+                {isLiterUnit(pickedConsumptionUnit) ? (
+                  <Text style={styles.sectionHint}>
+                    {hasValidDensity(pickedDensityValue)
+                      ? `Densidade: ${formatNumber(pickedDensityValue)} kg/L. O calculo interno usa kg.`
+                      : 'Defina a densidade do material para usar Litros.'}
+                  </Text>
+                ) : null}
+
                 <QuantityField
                   label="Area aplicada na obra"
                   value={pickedApplicationArea}
@@ -1516,6 +1679,11 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                       {`Conversao da compra: 1 UN = ${formatNumber(
                         pickedDraftMaterial.purchaseUnitKgQuantity
                       )} kg`}
+                    </Text>
+                  ) : null}
+                  {isLiterUnit(pickedConsumptionUnit) && pickedLiveMetrics.requiredQuantityInKg !== null ? (
+                    <Text style={styles.secondaryLine}>
+                      {`Equivalente a ${formatNumber(pickedLiveMetrics.requiredQuantityInKg)} kg`}
                     </Text>
                   ) : null}
                   {!hasPurchaseConfiguration(pickedDraftMaterial) ? (
@@ -1697,6 +1865,14 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 onSelect={handleEditConsumptionUnitChange}
               />
 
+              {isLiterUnit(editConsumptionUnit) ? (
+                <Text style={styles.sectionHint}>
+                  {hasValidDensity(editDensityValue)
+                    ? `Densidade: ${formatNumber(editDensityValue)} kg/L. O calculo interno usa kg.`
+                    : 'Defina a densidade do material para usar Litros.'}
+                </Text>
+              ) : null}
+
               <QuantityField
                 label="Area aplicada na obra"
                 value={editApplicationArea}
@@ -1734,6 +1910,11 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                     {`Conversao da compra: 1 UN = ${formatNumber(
                       editDraftMaterial.purchaseUnitKgQuantity
                     )} kg`}
+                  </Text>
+                ) : null}
+                {isLiterUnit(editConsumptionUnit) && editLiveMetrics.requiredQuantityInKg !== null ? (
+                  <Text style={styles.secondaryLine}>
+                    {`Equivalente a ${formatNumber(editLiveMetrics.requiredQuantityInKg)} kg`}
                   </Text>
                 ) : null}
                 {!hasPurchaseConfiguration(editDraftMaterial) ? (
@@ -1843,6 +2024,18 @@ export default function ObraMateriaisScreen({ route, navigation }) {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      <DensityPromptModal
+        visible={!!densityPromptTarget}
+        value={densityDraft}
+        error={densityError}
+        onChangeText={(value) => {
+          setDensityDraft(value.replace(/[^0-9.,]/g, ''));
+          setDensityError('');
+        }}
+        onCancel={closeDensityPrompt}
+        onConfirm={confirmDensityPrompt}
+      />
 
       <UnitSelectorModal
         visible={!!unitSelectorTarget}
@@ -2092,6 +2285,82 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
+  },
+  centerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  densitySheet: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: 18,
+  },
+  densityTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  densitySubtitle: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 6,
+    marginBottom: 16,
+  },
+  densityInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 10,
+  },
+  densityInput: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: colors.text,
+  },
+  densityUnit: {
+    minWidth: 74,
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    paddingHorizontal: 12,
+  },
+  densityActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 18,
+  },
+  densityCancelButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+  },
+  densityConfirmButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: colors.secondary,
+  },
+  densityCancelText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  densityConfirmText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
   },
   menuSheet: {
     backgroundColor: colors.surface,
