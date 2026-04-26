@@ -3,6 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { materialService } from '../services/materialService';
 import { useObras } from './ObraContext';
 import { useAuth } from './AuthContext';
+
 import { supabase } from '../services/supabase';
 import { CONSUMPTION_UNITS, DIRECT_PURCHASE_TYPE } from '../utils/materials';
 
@@ -70,6 +71,9 @@ export function MaterialProvider({ children }) {
   }, [loadMaterials]);
 
   const addMaterial = async (materialData) => {
+    if (user?.role !== 'admin') {
+      throw new Error('Acesso restrito');
+    }
     const newMaterial = await materialService.saveMaterial(materialData);
     setMaterials((prev) => [...prev, newMaterial]);
     await loadObras();
