@@ -33,6 +33,13 @@ export async function signOut() {
 }
 
 export async function resetPassword(email) {
-  const { error } = await supabase.auth.api.resetPasswordForEmail(email)
+  const { error } = await supabase.auth.api.resetPasswordForEmail(email, {
+    redirectTo: 'gestorobras://',
+  })
+  if (error) throw error
+}
+
+export async function updatePassword(accessToken, newPassword) {
+  const { error } = await supabase.auth.api.updateUser(accessToken, { password: newPassword })
   if (error) throw error
 }

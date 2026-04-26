@@ -19,6 +19,7 @@
         "NSPhotoLibraryAddUsageDescription": "Precisamos salvar fotos das obras."
       }
     },
+    "scheme": "gestorobras",
     "android": {
       "permissions": [
         "android.permission.READ_EXTERNAL_STORAGE",

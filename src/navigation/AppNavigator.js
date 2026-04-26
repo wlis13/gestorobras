@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ import ObraMateriaisScreen from '../screens/ObraMateriaisScreen';
 import LoginScreen from '../screens/Auth/LoginScreen';
 import RegisterScreen from '../screens/Auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/Auth/ForgotPasswordScreen';
+import ResetPasswordScreen from '../screens/Auth/ResetPasswordScreen';
 
 import { colors } from '../styles/globalStyles';
 
@@ -172,14 +173,56 @@ function AppStack({ onLogout }) {
   );
 }
 
+function parseFragment(url) {
+  const fragment = url.includes('#') ? url.split('#')[1] : (url.split('?')[1] || '')
+  const params = {}
+  fragment.split('&').forEach(pair => {
+    const [k, v] = pair.split('=')
+    if (k) params[decodeURIComponent(k)] = decodeURIComponent(v || '')
+  })
+  return params
+}
+
 export default function AppNavigator() {
   const { user, loading, logout } = useAuth();
+  const [resetToken, setResetToken] = useState(null);
+
+  useEffect(() => {
+    function handleUrl(url) {
+      if (!url) return
+      const params = parseFragment(url)
+      if (params.type === 'recovery' && params.access_token) {
+        setResetToken(params.access_token)
+      }
+    }
+
+    Linking.getInitialURL().then(handleUrl)
+    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url))
+    return () => sub.remove()
+  }, []);
 
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F3F4F6' }}>
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
+    );
+  }
+
+  if (resetToken) {
+    return (
+      <NavigationContainer>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="ResetPassword">
+            {() => (
+              <ResetPasswordScreen
+                accessToken={resetToken}
+                onComplete={() => setResetToken(null)}
+              />
+            )}
+          </Stack.Screen>
+        </Stack.Navigator>
+      </NavigationContainer>
     );
   }
 
