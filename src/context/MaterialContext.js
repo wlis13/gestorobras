@@ -2,25 +2,68 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { materialService } from '../services/materialService';
 import { useObras } from './ObraContext';
+import { useAuth } from './AuthContext';
+import { supabase } from '../services/supabase';
+import { CONSUMPTION_UNITS, DIRECT_PURCHASE_TYPE } from '../utils/materials';
+
+const DEFAULT_UNIT = CONSUMPTION_UNITS[2]; // 'litros (L)'
+
+function mapSupabaseRow(row) {
+  const unit = row.unit || DEFAULT_UNIT;
+  return {
+    id: row.id,
+    name: row.name || '',
+    densityKgPerLiter: row.density_kg_per_liter ?? 1,
+    consumptionPerSquareMeter: row.consumption_per_m2 ?? 0,
+    consumptionUnit: unit,
+    purchaseType: DIRECT_PURCHASE_TYPE,
+    purchaseUnitQuantity: 1,
+    purchaseUnit: unit,
+    purchasePrice: row.price ?? 0,
+    image: row.image || null,
+    technicalSheetFile: null,
+    technicalSheetLink: row.technical_sheet || '',
+    createdAt: row.created_at || new Date().toISOString(),
+    updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
+  };
+}
 
 const MaterialContext = createContext(null);
 
 export function MaterialProvider({ children }) {
   const { loadObras } = useObras();
+  const { user } = useAuth();
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const loadMaterials = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await materialService.getMaterials();
-      setMaterials(data);
-    } catch (error) {
-      console.error('[MaterialContext] Erro ao carregar materiais:', error);
+      if (user?.id) {
+        const { data, error } = await supabase
+          .from('materials')
+          .select('*')
+          .eq('user_id', user.id);
+
+        if (!error && data?.length > 0) {
+          setMaterials(data.map(mapSupabaseRow));
+          return;
+        }
+
+        if (error) {
+          console.warn('[MaterialContext] Supabase indisponível, usando AsyncStorage:', error.message);
+        }
+      }
+
+      // Fallback: AsyncStorage
+      const local = await materialService.getMaterials();
+      setMaterials(local);
+    } catch (err) {
+      console.error('[MaterialContext] Erro ao carregar materiais:', err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     loadMaterials();
@@ -30,6 +73,24 @@ export function MaterialProvider({ children }) {
     const newMaterial = await materialService.saveMaterial(materialData);
     setMaterials((prev) => [...prev, newMaterial]);
     await loadObras();
+
+    if (user?.id) {
+      try {
+        await supabase.from('materials').insert([{
+          name: newMaterial.name,
+          unit: newMaterial.consumptionUnit,
+          price: newMaterial.purchasePrice || null,
+          image: newMaterial.image || null,
+          user_id: user.id,
+          consumption_per_m2: newMaterial.consumptionPerSquareMeter || null,
+          density_kg_per_liter: newMaterial.densityKgPerLiter || null,
+          technical_sheet: newMaterial.technicalSheetLink || null,
+        }]);
+      } catch (err) {
+        console.warn('[MaterialContext] Erro ao salvar no Supabase:', err?.message ?? err);
+      }
+    }
+
     return newMaterial;
   };
 

@@ -20,9 +20,7 @@ async function ensureProfile(user) {
         role: 'user',
       })
     }
-  } catch (_) {
-    // erro silencioso
-  }
+  } catch (_) {}
 }
 
 async function fetchRole(userId) {
