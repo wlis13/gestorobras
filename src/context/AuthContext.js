@@ -25,29 +25,50 @@ async function ensureProfile(user) {
   }
 }
 
+async function fetchRole(userId) {
+  try {
+    const { data } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .single()
+
+    return data?.role ?? 'user'
+  } catch {
+    return 'user'
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // v1: session() é síncrono
-    const currentSession = supabase.auth.session()
-    setSession(currentSession)
-    setUser(currentSession?.user ?? null)
-    setLoading(false)
+    async function init() {
+      const currentSession = supabase.auth.session()
+      setSession(currentSession)
 
-    if (currentSession?.user) {
-      ensureProfile(currentSession.user)
+      if (currentSession?.user) {
+        const role = await fetchRole(currentSession.user.id)
+        setUser({ ...currentSession.user, role })
+        ensureProfile(currentSession.user)
+      }
+
+      setLoading(false)
     }
 
-    // v1: onAuthStateChange retorna apenas a subscription diretamente
-    const subscription = supabase.auth.onAuthStateChange((_event, session) => {
+    init()
+
+    const subscription = supabase.auth.onAuthStateChange(async (_event, session) => {
       setSession(session)
-      setUser(session?.user ?? null)
 
       if (session?.user) {
+        const role = await fetchRole(session.user.id)
+        setUser({ ...session.user, role })
         ensureProfile(session.user)
+      } else {
+        setUser(null)
       }
     })
 
