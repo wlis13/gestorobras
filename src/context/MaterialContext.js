@@ -46,17 +46,16 @@ export function MaterialProvider({ children }) {
           .select('*')
           .eq('user_id', user.id);
 
-        if (!error && data?.length > 0) {
-          setMaterials(data.map(mapSupabaseRow));
+        if (!error) {
+          // Supabase respondeu sem erro — usar seus dados (mesmo que vazio)
+          setMaterials((data ?? []).map(mapSupabaseRow));
           return;
         }
 
-        if (error) {
-          console.warn('[MaterialContext] Supabase indisponível, usando AsyncStorage:', error.message);
-        }
+        console.warn('[MaterialContext] Supabase indisponível, usando AsyncStorage:', error.message);
       }
 
-      // Fallback: AsyncStorage
+      // Fallback: sem user.id ou erro de rede
       const local = await materialService.getMaterials();
       setMaterials(local);
     } catch (err) {
@@ -74,24 +73,31 @@ export function MaterialProvider({ children }) {
     if (user?.role !== 'admin') {
       throw new Error('Acesso restrito');
     }
+
     const newMaterial = await materialService.saveMaterial(materialData);
     setMaterials((prev) => [...prev, newMaterial]);
     await loadObras();
 
     if (user?.id) {
-      try {
-        await supabase.from('materials').insert([{
-          name: newMaterial.name,
-          unit: newMaterial.consumptionUnit,
-          price: newMaterial.purchasePrice || null,
-          image: newMaterial.image || null,
-          user_id: user.id,
-          consumption_per_m2: newMaterial.consumptionPerSquareMeter || null,
-          density_kg_per_liter: newMaterial.densityKgPerLiter || null,
-          technical_sheet: newMaterial.technicalSheetLink || null,
-        }]);
-      } catch (err) {
-        console.warn('[MaterialContext] Erro ao salvar no Supabase:', err?.message ?? err);
+      const { data, error } = await supabase.from('materials').insert([{
+        name: newMaterial.name,
+        unit: newMaterial.consumptionUnit,
+        price: typeof newMaterial.purchasePrice === 'number' ? newMaterial.purchasePrice : null,
+        image: newMaterial.image || null,
+        user_id: user.id,
+        consumption_per_m2: typeof newMaterial.consumptionPerSquareMeter === 'number'
+          ? newMaterial.consumptionPerSquareMeter
+          : null,
+        density_kg_per_liter: typeof newMaterial.densityKgPerLiter === 'number'
+          ? newMaterial.densityKgPerLiter
+          : null,
+        technical_sheet: newMaterial.technicalSheetLink || null,
+      }]);
+
+      if (error) {
+        console.error('[MaterialContext] Erro ao salvar no Supabase:', error.message, error);
+      } else {
+        console.log('[MaterialContext] Material salvo no Supabase. id:', data?.[0]?.id);
       }
     }
 
