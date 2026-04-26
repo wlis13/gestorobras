@@ -43,8 +43,7 @@ export function MaterialProvider({ children }) {
       if (user?.id) {
         const { data, error } = await supabase
           .from('materials')
-          .select('*')
-          .eq('user_id', user.id);
+          .select('*');
 
         if (!error) {
           // Supabase respondeu sem erro — usar seus dados (mesmo que vazio)
