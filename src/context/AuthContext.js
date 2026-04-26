@@ -4,15 +4,34 @@ import { signUp, signIn, signOut } from '../services/authService'
 
 const AuthContext = createContext(null)
 
+async function ensureProfile(user) {
+  if (!user?.id) return
+  try {
+    const { data } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', user.id)
+      .single()
+
+    if (!data) {
+      await supabase.from('profiles').insert({
+        id: user.id,
+        email: user.email,
+        role: 'user',
+      })
+    }
+  } catch (_) {}
+}
+
 async function fetchRole(userId) {
   try {
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('profiles')
       .select('role')
       .eq('id', userId)
       .single()
-    if (error || !data) return 'user'
-    return data.role ?? 'user'
+
+    return data?.role ?? 'user'
   } catch {
     return 'user'
   }
@@ -29,27 +48,30 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // v1: session() é síncrono
-    const currentSession = supabase.auth.session()
-    setSession(currentSession)
+    async function init() {
+      const currentSession = supabase.auth.session()
+      setSession(currentSession)
 
-    if (currentSession?.user) {
-      fetchRole(currentSession.user.id).then((role) => {
+      if (currentSession?.user) {
+        const role = await fetchRole(currentSession.user.id)
         setUser(buildUser(currentSession.user, role))
-        setLoading(false)
-      })
-    } else {
-      setUser(null)
+        ensureProfile(currentSession.user)
+      } else {
+        setUser(null)
+      }
+
       setLoading(false)
     }
 
-    // v1: onAuthStateChange retorna a subscription diretamente
-    const subscription = supabase.auth.onAuthStateChange((_event, session) => {
+    init()
+
+    const subscription = supabase.auth.onAuthStateChange(async (_event, session) => {
       setSession(session)
+
       if (session?.user) {
-        fetchRole(session.user.id).then((role) => {
-          setUser(buildUser(session.user, role))
-        })
+        const role = await fetchRole(session.user.id)
+        setUser(buildUser(session.user, role))
+        ensureProfile(session.user)
       } else {
         setUser(null)
       }
@@ -59,13 +81,11 @@ export function AuthProvider({ children }) {
   }, [])
 
   async function login(email, password) {
-    const data = await signIn(email, password)
-    return data
+    return await signIn(email, password)
   }
 
   async function register(email, password) {
-    const data = await signUp(email, password)
-    return data
+    return await signUp(email, password)
   }
 
   async function logout() {
