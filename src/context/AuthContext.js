@@ -21,7 +21,7 @@ async function ensureProfile(user) {
       })
     }
   } catch (_) {
-    // erros tratados silenciosamente para não bloquear o fluxo de auth
+    // erro silencioso
   }
 }
 
@@ -39,6 +39,11 @@ async function fetchRole(userId) {
   }
 }
 
+function buildUser(authUser, role) {
+  if (!authUser) return null
+  return { ...authUser, role }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [session, setSession] = useState(null)
@@ -51,8 +56,10 @@ export function AuthProvider({ children }) {
 
       if (currentSession?.user) {
         const role = await fetchRole(currentSession.user.id)
-        setUser({ ...currentSession.user, role })
+        setUser(buildUser(currentSession.user, role))
         ensureProfile(currentSession.user)
+      } else {
+        setUser(null)
       }
 
       setLoading(false)
@@ -65,7 +72,7 @@ export function AuthProvider({ children }) {
 
       if (session?.user) {
         const role = await fetchRole(session.user.id)
-        setUser({ ...session.user, role })
+        setUser(buildUser(session.user, role))
         ensureProfile(session.user)
       } else {
         setUser(null)
@@ -76,13 +83,11 @@ export function AuthProvider({ children }) {
   }, [])
 
   async function login(email, password) {
-    const data = await signIn(email, password)
-    return data
+    return await signIn(email, password)
   }
 
   async function register(email, password) {
-    const data = await signUp(email, password)
-    return data
+    return await signUp(email, password)
   }
 
   async function logout() {
