@@ -174,13 +174,36 @@ function AppStack({ onLogout }) {
 }
 
 function parseFragment(url) {
-  const fragment = url.includes('#') ? url.split('#')[1] : (url.split('?')[1] || '')
-  const params = {}
-  fragment.split('&').forEach(pair => {
-    const [k, v] = pair.split('=')
-    if (k) params[decodeURIComponent(k)] = decodeURIComponent(v || '')
-  })
-  return params
+  try {
+    const hashIdx = url.indexOf('#')
+    const queryIdx = url.indexOf('?')
+    let fragment = ''
+
+    if (hashIdx !== -1) {
+      fragment = url.slice(hashIdx + 1)
+    } else if (queryIdx !== -1) {
+      fragment = url.slice(queryIdx + 1)
+    }
+
+    if (!fragment) return {}
+
+    const params = {}
+    fragment.split('&').forEach(pair => {
+      const eqIdx = pair.indexOf('=')
+      if (eqIdx === -1) return
+      try {
+        const k = decodeURIComponent(pair.slice(0, eqIdx))
+        const v = decodeURIComponent(pair.slice(eqIdx + 1))
+        if (k) params[k] = v
+      } catch {
+        // par malformado — ignorar sem quebrar os demais
+      }
+    })
+
+    return params
+  } catch {
+    return {}
+  }
 }
 
 export default function AppNavigator() {
@@ -190,13 +213,24 @@ export default function AppNavigator() {
   useEffect(() => {
     function handleUrl(url) {
       if (!url) return
+
+      console.log('[DeepLink] URL recebida:', url)
       const params = parseFragment(url)
+      console.log('[DeepLink] type:', params.type, '| access_token presente:', Boolean(params.access_token))
+
       if (params.type === 'recovery' && params.access_token) {
+        console.log('[DeepLink] Fluxo de recuperação detectado — navegando para ResetPassword')
         setResetToken(params.access_token)
       }
     }
 
-    Linking.getInitialURL().then(handleUrl)
+    Linking.getInitialURL()
+      .then(url => {
+        console.log('[DeepLink] getInitialURL:', url)
+        handleUrl(url)
+      })
+      .catch(err => console.error('[DeepLink] Erro em getInitialURL:', err))
+
     const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url))
     return () => sub.remove()
   }, []);
