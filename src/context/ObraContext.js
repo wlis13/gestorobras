@@ -2,27 +2,124 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { AppState } from 'react-native';
 import { obraService } from '../services/obraService';
+import { storageService } from '../services/storage';
+import { useAuth } from './AuthContext';
+import { supabase } from '../services/supabase';
 
-// 1. Cria o contexto
 const ObraContext = createContext(null);
 
-// 2. Provider — envolve toda a aplicação
+// ─── Conversores entre formato do app (camelCase) e Supabase (snake_case) ────
+
+function toSupabaseRow(obra, userId) {
+  return {
+    id: obra.id,
+    user_id: userId,
+    name: obra.name,
+    client: obra.client,
+    description: obra.description || null,
+    address: obra.address || null,
+    total_area_m2: obra.totalAreaM2,
+    status: obra.status,
+    manual_status: obra.manualStatus || null,
+    start_date: obra.startDate,
+    end_date: obra.endDate || null,
+    activities: obra.activities ?? [],
+    photos: obra.photos ?? [],
+    documents: obra.documents ?? [],
+    materials: obra.materials ?? [],
+    created_at: obra.createdAt,
+    updated_at: obra.updatedAt,
+  };
+}
+
+function fromSupabaseRow(row) {
+  return {
+    id: row.id,
+    name: row.name || '',
+    client: row.client || '',
+    description: row.description || '',
+    address: row.address || '',
+    totalAreaM2: row.total_area_m2 ?? 0,
+    status: row.status || 'A iniciar',
+    manualStatus: row.manual_status || null,
+    startDate: row.start_date,
+    endDate: row.end_date || null,
+    activities: row.activities ?? [],
+    photos: row.photos ?? [],
+    documents: row.documents ?? [],
+    materials: row.materials ?? [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// ─── Provider ─────────────────────────────────────────────────────────────────
+
 export function ObraProvider({ children }) {
+  const { user } = useAuth();
   const [obras, setObras] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Carrega obras do AsyncStorage ao iniciar
+  // Envia uma obra normalizada ao Supabase (upsert)
+  const syncToSupabase = useCallback(async (obra) => {
+    if (!user?.id) return;
+    const { error } = await supabase
+      .from('obras')
+      .upsert(toSupabaseRow(obra, user.id));
+    if (error) {
+      console.error('[ObraContext] Erro ao sincronizar com Supabase:', error.message, error);
+    }
+  }, [user]);
+
+  // Remove uma obra do Supabase
+  const syncDeleteToSupabase = useCallback(async (obraId) => {
+    if (!user?.id) return;
+    const { error } = await supabase.from('obras').delete().eq('id', obraId);
+    if (error) {
+      console.error('[ObraContext] Erro ao deletar no Supabase:', error.message);
+    }
+  }, [user]);
+
+  // Após operações em sub-entidades (activity/photo/document/material):
+  // lê a obra atualizada do AsyncStorage (já normalizada) e sincroniza com Supabase
+  const syncObraAfterSubChange = useCallback(async (obraId) => {
+    if (!user?.id) return;
+    try {
+      const all = await obraService.getObras();
+      const obra = all.find((o) => o.id === obraId);
+      if (obra) await syncToSupabase(obra);
+    } catch (err) {
+      console.error('[ObraContext] Erro ao sincronizar pós-operação:', err);
+    }
+  }, [user, syncToSupabase]);
+
+  // Carrega obras: Supabase → AsyncStorage → normalization → estado
   const loadObras = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await obraService.getObras();
-      setObras(data);
+      if (user?.id) {
+        const { data, error } = await supabase
+          .from('obras')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (!error && data) {
+          // Salva no AsyncStorage para que a normalização do obraService funcione
+          await storageService.saveObras(data.map(fromSupabaseRow));
+        } else if (error) {
+          console.warn('[ObraContext] Supabase indisponível, usando AsyncStorage:', error.message);
+        }
+      }
+
+      // Sempre normaliza via obraService (sincroniza materiais com catálogo, resolve status etc.)
+      const normalized = await obraService.getObras();
+      setObras(normalized);
     } catch (error) {
-      console.error('[Context] Erro ao carregar obras:', error);
+      console.error('[ObraContext] Erro ao carregar obras:', error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     loadObras();
@@ -34,102 +131,110 @@ export function ObraProvider({ children }) {
         loadObras();
       }
     });
-
     return () => subscription.remove();
   }, [loadObras]);
 
-  // Adiciona uma nova obra
+  // ─── Obras ────────────────────────────────────────────────────────────────
+
   const addObra = async (obraData) => {
     const newObra = await obraService.createObra(obraData);
+    await syncToSupabase(newObra);
     await loadObras();
     return newObra;
   };
 
-  // Atualiza uma obra existente
   const updateObra = async (id, updates) => {
     const updated = await obraService.updateObra(id, updates);
+    if (updated) await syncToSupabase(updated);
     await loadObras();
     return updated;
   };
 
-  // Remove uma obra
   const removeObra = async (id) => {
     await obraService.deleteObra(id);
+    await syncDeleteToSupabase(id);
     await loadObras();
   };
 
-  // Busca uma obra pelo id (memória local, sem async)
   const getObra = (id) => obras.find((o) => o.id === id) || null;
 
-  // Adiciona documento e recarrega
+  // ─── Documentos ──────────────────────────────────────────────────────────
+
   const addDocumentToObra = async (obraId, document) => {
     await obraService.addDocument(obraId, document);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Atualiza um documento existente
   const updateDocumentInObra = async (obraId, documentId, updates) => {
     await obraService.updateDocument(obraId, documentId, updates);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Remove um documento
   const removeDocumentFromObra = async (obraId, documentId) => {
     await obraService.removeDocument(obraId, documentId);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Adiciona atividade e recarrega
+  // ─── Atividades ──────────────────────────────────────────────────────────
+
   const addActivityToObra = async (obraId, activity) => {
     await obraService.addActivity(obraId, activity);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Atualiza uma atividade existente
   const updateActivityInObra = async (obraId, activityId, updates) => {
     await obraService.updateActivity(obraId, activityId, updates);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Remove uma atividade
   const removeActivityFromObra = async (obraId, activityId) => {
     await obraService.removeActivity(obraId, activityId);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Adiciona foto e recarrega
+  // ─── Fotos ───────────────────────────────────────────────────────────────
+
   const addPhotoToObra = async (obraId, photo) => {
     await obraService.addPhoto(obraId, photo);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Atualiza uma foto existente (ex: alterar categoria)
   const updatePhotoInObra = async (obraId, photoId, updates) => {
     await obraService.updatePhoto(obraId, photoId, updates);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Remove uma foto
   const removePhotoFromObra = async (obraId, photoId) => {
     await obraService.removePhoto(obraId, photoId);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Adiciona material e recarrega
+  // ─── Materiais da obra ───────────────────────────────────────────────────
+
   const addMaterialToObra = async (obraId, material) => {
     await obraService.addMaterial(obraId, material);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Atualiza um material existente na obra
   const updateMaterialInObra = async (obraId, materialId, updates) => {
     await obraService.updateMaterial(obraId, materialId, updates);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
-  // Remove um material da obra
   const removeMaterialFromObra = async (obraId, materialId) => {
     await obraService.removeMaterial(obraId, materialId);
+    await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
@@ -162,7 +267,6 @@ export function ObraProvider({ children }) {
   );
 }
 
-// 3. Hook personalizado — facilita o uso em qualquer componente
 export function useObras() {
   const context = useContext(ObraContext);
   if (!context) {
