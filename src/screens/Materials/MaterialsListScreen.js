@@ -175,6 +175,7 @@ export default function MaterialsListScreen({ navigation }) {
                   <Ionicons name="trash-outline" size={20} color={colors.danger} />
                 </TouchableOpacity>
               )}
+
             </View>
           );
         }}
@@ -249,8 +250,8 @@ const styles = StyleSheet.create({
   sheetEmpty: { fontSize: 12, color: colors.textSecondary },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   date: { fontSize: 11, color: colors.textSecondary },
-  editBtn: { padding: 6, marginRight: 2 },
-  deleteBtn: { padding: 6 },
+  editBtn: { padding: 6, alignSelf: 'flex-start' },
+  deleteBtn: { position: 'absolute', top: 8, right: 8, padding: 6 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   emptyHint: { fontSize: 13, color: colors.textSecondary },

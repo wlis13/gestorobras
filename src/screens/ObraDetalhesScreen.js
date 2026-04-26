@@ -1,11 +1,14 @@
 // src/screens/ObraDetalhesScreen.js
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert,
+  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import { useObras } from '../context/ObraContext';
+import { useAuth } from '../context/AuthContext';
 import { colors } from '../styles/globalStyles';
 import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
 
@@ -30,6 +33,8 @@ const formatAreaValue = (value) => {
 export default function ObraDetalhesScreen({ route, navigation }) {
   const { obraId } = route.params;
   const { getObra, removeObra } = useObras();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [activeTab, setActiveTab] = useState('info');
   const [statusPillSize, setStatusPillSize] = useState({ width: 0, height: 0 });
   const [editBtnSize, setEditBtnSize] = useState({ width: 0, height: 0 });
@@ -101,32 +106,36 @@ export default function ObraDetalhesScreen({ route, navigation }) {
               <Text style={styles.statusPillTxt}>{obra.status}</Text>
             </View>
 
-            <TouchableOpacity
-              style={[styles.editBtn, sharedControlStyle]}
-              onPress={() => navigation.navigate('EditObra', { obraId })}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              onLayout={({ nativeEvent }) => {
-                const { width, height } = nativeEvent.layout;
+            {isAdmin && (
+              <TouchableOpacity
+                style={[styles.editBtn, sharedControlStyle]}
+                onPress={() => navigation.navigate('EditObra', { obraId })}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onLayout={({ nativeEvent }) => {
+                  const { width, height } = nativeEvent.layout;
 
-                setEditBtnSize((prev) => (
-                  prev.width === width && prev.height === height
-                    ? prev
-                    : { width, height }
-                ));
-              }}
-            >
-              <Ionicons name="pencil-outline" size={18} color={colors.primary} />
-              <Text style={styles.editBtnTxt}>Editar</Text>
-            </TouchableOpacity>
+                  setEditBtnSize((prev) => (
+                    prev.width === width && prev.height === height
+                      ? prev
+                      : { width, height }
+                  ));
+                }}
+              >
+                <Ionicons name="pencil-outline" size={18} color={colors.primary} />
+                <Text style={styles.editBtnTxt}>Editar</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
-          <TouchableOpacity
-            style={styles.deleteBtn}
-            onPress={handleDelete}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="trash-outline" size={22} color="#F44336" />
-          </TouchableOpacity>
+          {isAdmin && (
+            <TouchableOpacity
+              style={styles.deleteBtn}
+              onPress={handleDelete}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="trash-outline" size={22} color="#F44336" />
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={styles.headerInfoRow}>
@@ -191,7 +200,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         contentContainerStyle={styles.tabContent}
         showsVerticalScrollIndicator={false}
       >
-        {activeTab === 'info' && <InfoTab obra={obra} navigation={navigation} />}
+        {activeTab === 'info' && <InfoTab obra={obra} navigation={navigation} isAdmin={isAdmin} />}
         {activeTab === 'materiais' && (
           <NavigateTab
             iconName="cube-outline"
@@ -234,8 +243,10 @@ export default function ObraDetalhesScreen({ route, navigation }) {
 }
 
 // ─── Sub-componente: Aba Info ─────────────────────────────────────────────────
-function InfoTab({ obra, navigation }) {
+function InfoTab({ obra, navigation, isAdmin }) {
   const obraId = obra.id;
+  const [generatingPDF, setGeneratingPDF] = useState(false);
+
   const counters = [
     { n: obra.activities?.length ?? 0, l: 'Atividades', iconName: 'flash-outline' },
     { n: obra.photos?.length ?? 0,     l: 'Fotos',      iconName: 'camera-outline' },
@@ -248,6 +259,133 @@ function InfoTab({ obra, navigation }) {
     { iconName: 'document-outline', label: 'Documentos', screen: 'Documentos' },
     { iconName: 'cube-outline',     label: 'Materiais',  screen: 'Materiais' },
   ];
+
+  const handleCreatePDF = async () => {
+    setGeneratingPDF(true);
+    try {
+      const fmtDate = (d) => d ? new Date(d).toLocaleDateString('pt-PT') : '—';
+
+      const materiaisRows = (obra.materials ?? []).map((m) => `
+        <tr>
+          <td>${m.name ?? ''}</td>
+          <td>${m.consumptionPerSquareMeter ?? 0} ${m.consumptionUnit ?? ''}</td>
+          <td>${m.quantityUsed ?? m.quantity ?? '—'}</td>
+          <td>R$ ${typeof m.purchasePrice === 'number' ? m.purchasePrice.toFixed(2).replace('.', ',') : '—'}</td>
+        </tr>`).join('');
+
+      const atividadesRows = (obra.activities ?? []).map((a) => `
+        <tr>
+          <td>${a.name ?? ''}</td>
+          <td>${a.phase ?? a.category ?? ''}</td>
+          <td>${a.status ?? ''}</td>
+          <td>${fmtDate(a.startDate)}</td>
+          <td>${fmtDate(a.endDate)}</td>
+          <td style="font-size:11px; color:#6b7280;">${a.description ?? ''}</td>
+        </tr>`).join('');
+
+      const documentosRows = (obra.documents ?? []).map((d) => `
+        <tr>
+          <td>${d.name ?? ''}</td>
+          <td>${d.category ? d.category.charAt(0).toUpperCase() + d.category.slice(1) : ''}</td>
+          <td>${fmtDate(d.uploadedAt)}</td>
+        </tr>`).join('');
+
+      const html = `
+        <!DOCTYPE html>
+        <html lang="pt">
+        <head>
+          <meta charset="UTF-8" />
+          <style>
+            body { font-family: Arial, sans-serif; color: #1a1a1a; padding: 32px; }
+            h1 { color: #2563EB; font-size: 24px; margin-bottom: 4px; }
+            .subtitle { color: #6b7280; font-size: 14px; margin-bottom: 24px; }
+            .section { margin-bottom: 20px; }
+            .section-title { font-size: 14px; font-weight: bold; color: #374151; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; margin-bottom: 10px; }
+            .row { display: flex; gap: 8px; margin-bottom: 6px; }
+            .label { font-size: 13px; color: #6b7280; min-width: 120px; }
+            .value { font-size: 13px; color: #1a1a1a; }
+            table { width: 100%; border-collapse: collapse; font-size: 13px; }
+            th { background: #2563EB; color: #fff; padding: 8px; text-align: left; }
+            td { padding: 7px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+            tr:nth-child(even) td { background: #f9fafb; }
+            .badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; background: #dbeafe; color: #1d4ed8; }
+            .counters { display: flex; gap: 16px; margin-bottom: 20px; }
+            .counter { flex: 1; text-align: center; background: #f3f4f6; border-radius: 10px; padding: 12px 0; }
+            .counter-n { font-size: 22px; font-weight: bold; color: #2563EB; }
+            .counter-l { font-size: 11px; color: #6b7280; }
+          </style>
+        </head>
+        <body>
+          <h1>${obra.name ?? ''}</h1>
+          <p class="subtitle">Relatório gerado em ${new Date().toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric' })}</p>
+
+          <div class="counters">
+            <div class="counter"><div class="counter-n">${obra.activities?.length ?? 0}</div><div class="counter-l">Atividades</div></div>
+            <div class="counter"><div class="counter-n">${obra.photos?.length ?? 0}</div><div class="counter-l">Fotos</div></div>
+            <div class="counter"><div class="counter-n">${obra.documents?.length ?? 0}</div><div class="counter-l">Documentos</div></div>
+            <div class="counter"><div class="counter-n">${obra.materials?.length ?? 0}</div><div class="counter-l">Materiais</div></div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">Informações Gerais</div>
+            <div class="row"><span class="label">Cliente:</span><span class="value">${obra.client ?? ''}</span></div>
+            <div class="row"><span class="label">Estado:</span><span class="value"><span class="badge">${obra.status ?? ''}</span></span></div>
+            ${obra.address ? `<div class="row"><span class="label">Endereço:</span><span class="value">${obra.address}</span></div>` : ''}
+            <div class="row"><span class="label">Área total:</span><span class="value">${obra.totalAreaM2 ?? 0} m²</span></div>
+            <div class="row"><span class="label">Data de início:</span><span class="value">${fmtDate(obra.startDate)}</span></div>
+            ${obra.endDate ? `<div class="row"><span class="label">Data de fim:</span><span class="value">${fmtDate(obra.endDate)}</span></div>` : ''}
+          </div>
+
+          ${obra.description ? `
+          <div class="section">
+            <div class="section-title">Descrição</div>
+            <p style="font-size:13px; color:#374151; line-height:1.6;">${obra.description}</p>
+          </div>` : ''}
+
+          ${(obra.activities?.length ?? 0) > 0 ? `
+          <div class="section">
+            <div class="section-title">Atividades</div>
+            <table>
+              <thead><tr><th>Nome</th><th>Fase</th><th>Estado</th><th>Início</th><th>Fim</th><th>Descrição</th></tr></thead>
+              <tbody>${atividadesRows}</tbody>
+            </table>
+          </div>` : ''}
+
+          ${(obra.documents?.length ?? 0) > 0 ? `
+          <div class="section">
+            <div class="section-title">Documentos</div>
+            <table>
+              <thead><tr><th>Nome</th><th>Categoria</th><th>Data</th></tr></thead>
+              <tbody>${documentosRows}</tbody>
+            </table>
+          </div>` : ''}
+
+          ${(obra.materials?.length ?? 0) > 0 ? `
+          <div class="section">
+            <div class="section-title">Materiais</div>
+            <table>
+              <thead><tr><th>Nome</th><th>Consumo/m²</th><th>Qtd. usada</th><th>Preço unit.</th></tr></thead>
+              <tbody>${materiaisRows}</tbody>
+            </table>
+          </div>` : ''}
+        </body>
+        </html>
+      `;
+
+      const { uri } = await Print.printToFileAsync({ html });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf' });
+      } else {
+        Alert.alert('Partilha não disponível', 'O seu dispositivo não suporta a partilha de ficheiros.');
+      }
+    } catch (err) {
+      console.error('[PDF]', err);
+      Alert.alert('Erro', 'Não foi possível gerar o PDF. Tente novamente.');
+    } finally {
+      setGeneratingPDF(false);
+    }
+  };
 
   return (
     <View style={{ gap: 14 }}>
@@ -292,6 +430,23 @@ function InfoTab({ obra, navigation }) {
           ))}
         </View>
       </View>
+
+      {/* Criar PDF */}
+      <TouchableOpacity
+        style={[styles.pdfBtn, generatingPDF && { opacity: 0.6 }]}
+        onPress={handleCreatePDF}
+        disabled={generatingPDF}
+        activeOpacity={0.8}
+      >
+        {generatingPDF ? (
+          <ActivityIndicator size="small" color="#fff" />
+        ) : (
+          <Ionicons name="document-text-outline" size={20} color="#fff" />
+        )}
+        <Text style={styles.pdfBtnTxt}>
+          {generatingPDF ? 'A gerar PDF…' : 'Criar PDF da Obra'}
+        </Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -405,6 +560,12 @@ const styles = StyleSheet.create({
     borderRadius: 10, paddingVertical: 14, gap: 6,
   },
   qaLabel: { fontSize: 12, fontWeight: '600', color: colors.text },
+  pdfBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: 12, paddingVertical: 14,
+  },
+  pdfBtnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
   // Materiais
   materialCard: {
     backgroundColor: colors.surface, borderRadius: 10, padding: 14,
