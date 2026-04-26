@@ -4,6 +4,27 @@ import { signUp, signIn, signOut } from '../services/authService'
 
 const AuthContext = createContext(null)
 
+async function ensureProfile(user) {
+  if (!user?.id) return
+  try {
+    const { data } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', user.id)
+      .single()
+
+    if (!data) {
+      await supabase.from('profiles').insert({
+        id: user.id,
+        email: user.email,
+        role: 'user',
+      })
+    }
+  } catch (_) {
+    // erros tratados silenciosamente para não bloquear o fluxo de auth
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [session, setSession] = useState(null)
@@ -16,10 +37,18 @@ export function AuthProvider({ children }) {
     setUser(currentSession?.user ?? null)
     setLoading(false)
 
+    if (currentSession?.user) {
+      ensureProfile(currentSession.user)
+    }
+
     // v1: onAuthStateChange retorna apenas a subscription diretamente
     const subscription = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session)
       setUser(session?.user ?? null)
+
+      if (session?.user) {
+        ensureProfile(session.user)
+      }
     })
 
     return () => subscription.unsubscribe()
