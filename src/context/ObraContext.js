@@ -15,11 +15,16 @@ const createUploadFormData = (uri, fileName, mimeType) => {
   const formData = new FormData();
   formData.append('', {
     uri,
-    name: fileName.split('/').pop() || 'photo',
+    name: fileName.split('/').pop() || 'file',
     type: mimeType,
   });
   return formData;
 };
+
+const sanitizeStorageFileName = (name, fallback = 'file') => (name || fallback)
+  .replace(/[\\/:*?"<>|]+/g, '-')
+  .replace(/\s+/g, ' ')
+  .trim();
 
 async function uploadPhotoToStorage(localUri, obraId) {
   if (!localUri || /^https?:\/\//i.test(localUri)) return localUri;
@@ -42,6 +47,29 @@ async function uploadPhotoToStorage(localUri, obraId) {
 
   const publicURL = getStoragePublicUrl('photos', fileName);
   if (!publicURL) throw new Error('Bucket de fotos não está configurado como público no Supabase.');
+  return publicURL;
+}
+
+async function uploadDocumentToStorage(document, obraId) {
+  const localUri = document?.uri;
+  if (!localUri || /^https?:\/\//i.test(localUri)) return localUri;
+
+  const originalName = sanitizeStorageFileName(document.name, `document-${Date.now()}`);
+  const mimeType = document.mimeType || 'application/octet-stream';
+  const fileName = `${obraId}/documents/${Date.now()}-${originalName}`;
+
+  const { error } = await supabase.storage
+    .from('photos')
+    .upload(
+      fileName,
+      createUploadFormData(localUri, fileName, mimeType),
+      { contentType: mimeType, upsert: false }
+    );
+
+  if (error) throw error;
+
+  const publicURL = getStoragePublicUrl('photos', fileName);
+  if (!publicURL) throw new Error('Bucket "photos" não está configurado como público no Supabase.');
   return publicURL;
 }
 
@@ -200,7 +228,18 @@ export function ObraProvider({ children }) {
   // ─── Documentos ──────────────────────────────────────────────────────────
 
   const addDocumentToObra = async (obraId, document) => {
-    await obraService.addDocument(obraId, document);
+    let documentUri = document.uri;
+
+    if (user?.id && document.uri) {
+      try {
+        documentUri = await uploadDocumentToStorage(document, obraId);
+      } catch (uploadErr) {
+        console.warn('[ObraContext] Erro ao fazer upload do documento:', uploadErr.message);
+        throw new Error('Não foi possível fazer upload do documento. Verifique a conexão e se o bucket "photos" está criado e público no Supabase.');
+      }
+    }
+
+    await obraService.addDocument(obraId, { ...document, uri: documentUri });
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };
