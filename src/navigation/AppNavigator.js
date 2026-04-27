@@ -24,6 +24,7 @@ import LoginScreen from '../screens/Auth/LoginScreen';
 import RegisterScreen from '../screens/Auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/Auth/ForgotPasswordScreen';
 import ResetPasswordScreen from '../screens/Auth/ResetPasswordScreen';
+import { parseAuthParamsFromUrl } from '../utils/authRecovery';
 
 import { colors } from '../styles/globalStyles';
 
@@ -209,19 +210,22 @@ function parseFragment(url) {
 
 export default function AppNavigator() {
   const { user, loading, logout } = useAuth();
-  const [resetToken, setResetToken] = useState(null);
+  const [resetSession, setResetSession] = useState(null);
 
   useEffect(() => {
     function handleUrl(url) {
       if (!url) return
 
       console.log('[DeepLink] URL recebida:', url)
-      const params = parseFragment(url)
+      const params = parseAuthParamsFromUrl(url)
       console.log('[DeepLink] type:', params.type, '| access_token presente:', Boolean(params.access_token))
 
       if (params.type === 'recovery' && params.access_token) {
         console.log('[DeepLink] Fluxo de recuperação detectado — navegando para ResetPassword')
-        setResetToken(params.access_token)
+        setResetSession({
+          accessToken: params.access_token,
+          refreshToken: params.refresh_token ?? null,
+        })
       }
     }
 
@@ -244,15 +248,16 @@ export default function AppNavigator() {
     );
   }
 
-  if (resetToken) {
+  if (resetSession) {
     return (
       <NavigationContainer>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="ResetPassword">
             {() => (
               <ResetPasswordScreen
-                accessToken={resetToken}
-                onComplete={() => setResetToken(null)}
+                accessToken={resetSession.accessToken}
+                refreshToken={resetSession.refreshToken}
+                onComplete={() => setResetSession(null)}
               />
             )}
           </Stack.Screen>

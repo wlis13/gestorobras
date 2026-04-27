@@ -13,8 +13,9 @@ import {
 import { Ionicons } from '@expo/vector-icons'
 import { updatePassword } from '../../services/authService'
 
-export default function ResetPasswordScreen({ route, navigation, accessToken: accessTokenProp, onComplete }) {
+export default function ResetPasswordScreen({ route, navigation, accessToken: accessTokenProp, refreshToken: refreshTokenProp, onComplete }) {
   const accessToken = accessTokenProp ?? route?.params?.accessToken ?? null
+  const refreshToken = refreshTokenProp ?? route?.params?.refreshToken ?? null
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -46,7 +47,7 @@ export default function ResetPasswordScreen({ route, navigation, accessToken: ac
 
     setLoading(true)
     try {
-      await updatePassword(accessToken, password)
+      await updatePassword(accessToken, password, refreshToken)
       setDone(true)
     } catch (err) {
       Alert.alert('Erro', err.message || 'Não foi possível atualizar a senha.')

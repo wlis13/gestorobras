@@ -39,7 +39,22 @@ export async function resetPassword(email) {
   if (error) throw error
 }
 
-export async function updatePassword(accessToken, newPassword) {
-  const { error } = await supabase.auth.api.updateUser(accessToken, { password: newPassword })
+export async function updatePassword(accessToken, newPassword, refreshToken = null) {
+  if (refreshToken) {
+    const { error: sessionError } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    })
+    if (sessionError) throw sessionError
+  } else {
+    supabase.auth.setAuth(accessToken)
+  }
+
+  const { error } = await supabase.auth.update({ password: newPassword })
   if (error) throw error
+
+  const { error: signOutError } = await supabase.auth.signOut()
+  if (signOutError) {
+    console.warn('Senha atualizada, mas nao foi possivel encerrar a sessao temporaria:', signOutError.message)
+  }
 }
