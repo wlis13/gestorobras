@@ -6,23 +6,41 @@ import { storageService } from '../services/storage';
 import { useAuth } from './AuthContext';
 import { supabase } from '../services/supabase';
 
+const getStoragePublicUrl = (bucket, path) => {
+  const result = supabase.storage.from(bucket).getPublicUrl(path);
+  return result?.publicURL || result?.data?.publicUrl || null;
+};
+
+const createUploadFormData = (uri, fileName, mimeType) => {
+  const formData = new FormData();
+  formData.append('', {
+    uri,
+    name: fileName.split('/').pop() || 'photo',
+    type: mimeType,
+  });
+  return formData;
+};
+
 async function uploadPhotoToStorage(localUri, obraId) {
+  if (!localUri || /^https?:\/\//i.test(localUri)) return localUri;
+
   const clean = localUri.split('?')[0];
   const ext = clean.split('.').pop()?.toLowerCase() || 'jpg';
   const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(ext) ? ext : 'jpg';
   const mimeType = safeExt === 'png' ? 'image/png' : 'image/jpeg';
   const fileName = `${obraId}/${Date.now()}.${safeExt}`;
 
-  const response = await fetch(localUri);
-  const blob = await response.blob();
-
-  const { data, error } = await supabase.storage
+  const { error } = await supabase.storage
     .from('photos')
-    .upload(fileName, blob, { contentType: mimeType, upsert: false });
+    .upload(
+      fileName,
+      createUploadFormData(localUri, fileName, mimeType),
+      { contentType: mimeType, upsert: false }
+    );
 
   if (error) throw error;
 
-  const { publicURL } = supabase.storage.from('photos').getPublicUrl(data.Key);
+  const publicURL = getStoragePublicUrl('photos', fileName);
   if (!publicURL) throw new Error('Bucket de fotos não está configurado como público no Supabase.');
   return publicURL;
 }
@@ -228,7 +246,7 @@ export function ObraProvider({ children }) {
       try {
         photoUri = await uploadPhotoToStorage(photo.uri, obraId);
       } catch (uploadErr) {
-        console.error('[ObraContext] Erro ao fazer upload da foto:', uploadErr.message);
+        console.warn('[ObraContext] Erro ao fazer upload da foto:', uploadErr.message);
         throw new Error('Não foi possível fazer upload da foto. Verifique a conexão e se o bucket "photos" está criado e público no Supabase.');
       }
     }
