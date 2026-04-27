@@ -338,7 +338,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
               <Text style={styles.optionalLabel}>(opcional)</Text>
             </View>
 
-            {form.image ? (
+            {form.image && (form.image.startsWith('http') || form.image.startsWith('file')) ? (
               <View style={styles.previewWrap}>
                 <Image source={{ uri: form.image }} style={styles.preview} resizeMode="cover" />
                 <TouchableOpacity

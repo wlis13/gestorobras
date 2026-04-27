@@ -101,7 +101,7 @@ export default function MaterialsListScreen({ navigation }) {
 
           return (
             <View style={styles.card}>
-              {item.image ? (
+              {item.image && item.image.startsWith('http') ? (
                 <Image source={{ uri: item.image }} style={styles.preview} resizeMode="cover" />
               ) : (
                 <View style={styles.iconWrap}>

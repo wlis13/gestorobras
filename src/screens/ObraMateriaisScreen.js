@@ -74,6 +74,13 @@ const normalizeLinkUrl = (value) => {
 const DEFAULT_PACKAGE_PURCHASE_UNIT = 'UN';
 const KG_UNIT = CONSUMPTION_UNITS[1];
 
+const AREA_UNITS = [
+  { value: 'm2', label: 'M²' },
+  { value: 'm3', label: 'M³' },
+];
+
+const getAreaUnitLabel = (unit) => unit === 'm3' ? 'm³' : 'm²';
+
 const getMaterialDensity = (material) => getDensityKgPerLiter(material?.densityKgPerLiter);
 
 const getInitialDensityInput = (material) => {
@@ -466,6 +473,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const [pickedConsumption, setPickedConsumption] = useState('');
   const [pickedConsumptionUnit, setPickedConsumptionUnit] = useState(CONSUMPTION_UNITS[0]);
   const [pickedApplicationArea, setPickedApplicationArea] = useState('');
+  const [pickedAreaUnit, setPickedAreaUnit] = useState('m2');
   const [pickedPurchaseType, setPickedPurchaseType] = useState('');
   const [pickedPurchaseUnitQuantity, setPickedPurchaseUnitQuantity] = useState('1');
   const [pickedPurchaseUnitKgQuantity, setPickedPurchaseUnitKgQuantity] = useState('');
@@ -479,6 +487,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const [editConsumption, setEditConsumption] = useState('');
   const [editConsumptionUnit, setEditConsumptionUnit] = useState(CONSUMPTION_UNITS[0]);
   const [editApplicationArea, setEditApplicationArea] = useState('');
+  const [editAreaUnit, setEditAreaUnit] = useState('m2');
   const [editPurchaseType, setEditPurchaseType] = useState('');
   const [editPurchaseUnitQuantity, setEditPurchaseUnitQuantity] = useState('1');
   const [editPurchaseUnitKgQuantity, setEditPurchaseUnitKgQuantity] = useState('');
@@ -677,6 +686,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     setPickedConsumption('');
     setPickedConsumptionUnit(CONSUMPTION_UNITS[0]);
     setPickedApplicationArea('');
+    setPickedAreaUnit('m2');
     setPickedPurchaseType('');
     setPickedPurchaseUnitQuantity('1');
     setPickedPurchaseUnitKgQuantity('');
@@ -731,6 +741,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     const initialDensity = getInitialDensityInput(item);
 
     setPickedItem(item);
+    setPickedAreaUnit(item.applicationAreaUnit || 'm2');
     setPickedConsumption(initialConsumption > 0 ? formatNumberForInput(initialConsumption, 4) : '');
     setPickedConsumptionUnit(initialConsumptionUnit);
     setPickedApplicationArea(
@@ -925,12 +936,12 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     const requiredQuantity = parseNumericInput(pickedRequiredQuantity);
 
     if (applicationAreaM2 <= 0) {
-      Alert.alert('Area invalida', 'Informe a area em m2 onde o produto sera aplicado.');
+      Alert.alert('Area invalida', `Informe a area em ${getAreaUnitLabel(pickedAreaUnit)} onde o produto sera aplicado.`);
       return;
     }
 
     if (consumptionPerSquareMeter <= 0) {
-      Alert.alert('Consumo invalido', 'Insira um consumo por M2 valido.');
+      Alert.alert('Consumo invalido', `Insira um consumo por ${getAreaUnitLabel(pickedAreaUnit)} valido.`);
       return;
     }
 
@@ -966,6 +977,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         name: pickedItem.name,
         densityKgPerLiter: pickedDensityValue,
         applicationAreaM2,
+        applicationAreaUnit: pickedAreaUnit,
         consumptionPerSquareMeter,
         consumptionUnit: pickedConsumptionUnit,
         purchaseType: pickedPurchaseType,
@@ -1018,6 +1030,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     setMenuMaterial(null);
     setUnitSelectorTarget(null);
     setEditModal(material);
+    setEditAreaUnit(material.applicationAreaUnit || 'm2');
     setEditConsumption(
       parseNumericInput(material.consumptionPerSquareMeter) > 0
         ? formatNumberForInput(material.consumptionPerSquareMeter, 4)
@@ -1187,12 +1200,12 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     const requiredQuantity = parseNumericInput(editRequiredQuantity);
 
     if (applicationAreaM2 <= 0) {
-      Alert.alert('Area invalida', 'Informe a area em m2 onde o produto sera aplicado.');
+      Alert.alert('Area invalida', `Informe a area em ${getAreaUnitLabel(editAreaUnit)} onde o produto sera aplicado.`);
       return;
     }
 
     if (consumptionPerSquareMeter <= 0) {
-      Alert.alert('Consumo invalido', 'Insira um consumo por M2 valido.');
+      Alert.alert('Consumo invalido', `Insira um consumo por ${getAreaUnitLabel(editAreaUnit)} valido.`);
       return;
     }
 
@@ -1225,6 +1238,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     try {
       await updateMaterialInObra(obraId, editModal.id, {
         applicationAreaM2,
+        applicationAreaUnit: editAreaUnit,
         densityKgPerLiter: editDensityValue,
         consumptionPerSquareMeter,
         consumptionUnit: editConsumptionUnit,
@@ -1360,7 +1374,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 <View style={styles.metaRow}>
                   <View style={styles.pill}>
                     <Text style={styles.pillTxt}>
-                      {`${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/m2`}
+                      {`${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/${getAreaUnitLabel(item.applicationAreaUnit)}`}
                     </Text>
                   </View>
                   <Text style={styles.unitPrice}>{getPriceLabel(item)}</Text>
@@ -1369,7 +1383,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   <Text style={styles.secondaryLine}>
                     {`Equivalente tecnico: ${formatNumber(
                       getEquivalentKg(item.consumptionPerSquareMeter, getMaterialDensity(item))
-                    )} kg/m2`}
+                    )} kg/${getAreaUnitLabel(item.applicationAreaUnit)}`}
                   </Text>
                 ) : null}
 
@@ -1380,7 +1394,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   {`Area aplicada: ${formatNumber(
                     getMaterialApplicationArea(item, obraArea),
                     2
-                  )} m2`}
+                  )} ${getAreaUnitLabel(item.applicationAreaUnit)}`}
                 </Text>
                 {!isDirectMaterial(item) && buySummary ? (
                   <Text style={styles.secondaryLine}>{`Comprar: ${buySummary}`}</Text>
@@ -1618,8 +1632,15 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   <Text style={styles.sectionCardTitle}>Consumo tecnico</Text>
                 </View>
 
+                <ChoiceSelector
+                  label="Unidade da area"
+                  value={pickedAreaUnit}
+                  options={AREA_UNITS}
+                  onSelect={setPickedAreaUnit}
+                />
+
                 <QuantityField
-                  label="Consumo por M2"
+                  label={`Consumo por ${getAreaUnitLabel(pickedAreaUnit)}`}
                   value={pickedConsumption}
                   onChangeText={handlePickedConsumptionChange}
                   unitLabel={getUnitShortLabel(pickedConsumptionUnit)}
@@ -1643,10 +1664,10 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 ) : null}
 
                 <QuantityField
-                  label="Area aplicada na obra"
+                  label={`Area aplicada na obra (${getAreaUnitLabel(pickedAreaUnit)})`}
                   value={pickedApplicationArea}
                   onChangeText={handlePickedApplicationAreaChange}
-                  unitLabel="m2"
+                  unitLabel={getAreaUnitLabel(pickedAreaUnit)}
                   canConvert={false}
                   placeholder="Ex: 120"
                 />
@@ -1665,7 +1686,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               {pickedLiveMetrics && (
                 <>
                   <Text style={styles.calculationHint}>
-                    {`Calculo base: ${formatNumber(pickedAreaValue)} m2 x ${formatNumber(
+                    {`Calculo base: ${formatNumber(pickedAreaValue)} ${getAreaUnitLabel(pickedAreaUnit)} x ${formatNumber(
                       pickedDraftMaterial.consumptionPerSquareMeter
                     )} ${getUnitShortLabel(pickedConsumptionUnit)} = ${formatNumber(
                       pickedLiveMetrics.requiredQuantity
@@ -1849,8 +1870,15 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 <Text style={styles.sectionCardTitle}>Consumo tecnico</Text>
               </View>
 
+              <ChoiceSelector
+                label="Unidade da area"
+                value={editAreaUnit}
+                options={AREA_UNITS}
+                onSelect={setEditAreaUnit}
+              />
+
               <QuantityField
-                label="Consumo por M2"
+                label={`Consumo por ${getAreaUnitLabel(editAreaUnit)}`}
                 value={editConsumption}
                 onChangeText={handleEditConsumptionChange}
                 unitLabel={getUnitShortLabel(editConsumptionUnit)}
@@ -1874,10 +1902,10 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               ) : null}
 
               <QuantityField
-                label="Area aplicada na obra"
+                label={`Area aplicada na obra (${getAreaUnitLabel(editAreaUnit)})`}
                 value={editApplicationArea}
                 onChangeText={handleEditApplicationAreaChange}
-                unitLabel="m2"
+                unitLabel={getAreaUnitLabel(editAreaUnit)}
                 canConvert={false}
                 placeholder="Ex: 120"
               />
@@ -1896,7 +1924,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
             {editLiveMetrics && (
               <>
                 <Text style={styles.calculationHint}>
-                  {`Calculo base: ${formatNumber(editAreaValue)} m2 x ${formatNumber(
+                  {`Calculo base: ${formatNumber(editAreaValue)} ${getAreaUnitLabel(editAreaUnit)} x ${formatNumber(
                     editDraftMaterial.consumptionPerSquareMeter
                   )} ${getUnitShortLabel(editConsumptionUnit)} = ${formatNumber(
                     editLiveMetrics.requiredQuantity

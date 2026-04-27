@@ -50,6 +50,7 @@ const normalizeObraMaterialShape = (material) => ({
   applicationAreaM2: hasValue(material?.applicationAreaM2)
     ? normalizeAreaValue(material.applicationAreaM2)
     : null,
+  applicationAreaUnit: material?.applicationAreaUnit === 'm3' ? 'm3' : 'm2',
   consumptionPerSquareMeter: parseNumericInput(material?.consumptionPerSquareMeter),
   consumptionUnit: getConsumptionUnit(material),
   purchaseType: getPurchaseType(material),
@@ -213,6 +214,7 @@ const hasMaterialSnapshotChanged = (currentMaterial, syncedMaterial) => (
   parseNumericInput(currentMaterial.purchaseUnitsNeeded) !== parseNumericInput(syncedMaterial.purchaseUnitsNeeded) ||
   parseNumericInput(currentMaterial.totalCost) !== parseNumericInput(syncedMaterial.totalCost) ||
   parseNumericInput(currentMaterial.consumptionPerSquareMeter) !== parseNumericInput(syncedMaterial.consumptionPerSquareMeter) ||
+  (currentMaterial.applicationAreaUnit ?? 'm2') !== (syncedMaterial.applicationAreaUnit ?? 'm2') ||
   normalizeAreaValue(currentMaterial.applicationAreaM2) !== normalizeAreaValue(syncedMaterial.applicationAreaM2) ||
   normalizeAreaValue(currentMaterial.calculatedAreaM2) !== normalizeAreaValue(syncedMaterial.calculatedAreaM2) ||
   (currentMaterial.quantityDisplayUnit ?? '') !== (syncedMaterial.quantityDisplayUnit ?? '') ||

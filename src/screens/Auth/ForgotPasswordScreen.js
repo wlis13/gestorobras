@@ -62,7 +62,12 @@ export default function ForgotPasswordScreen({ navigation }) {
   function handleManualContinue() {
     const token = extractTokenFromUrl(manualUrl)
     if (!token) {
-      Alert.alert('URL inválida', 'Cole a URL completa que apareceu no navegador após clicar no link do email.')
+      Alert.alert(
+        'URL inválida',
+        'Não foi possível encontrar o token de recuperação.\n\n' +
+        'Certifique-se de copiar a URL da barra de endereços do navegador APÓS clicar no link do email. ' +
+        'Ela deve começar com "gestorobras://" (não cole a URL do Gmail nem do Supabase).'
+      )
       return
     }
     navigation.navigate('ResetPassword', { accessToken: token })
@@ -87,16 +92,30 @@ export default function ForgotPasswordScreen({ navigation }) {
             <View style={styles.successBox}>
               <Ionicons name="checkmark-circle-outline" size={40} color="#16A34A" />
               <Text style={styles.successText}>
-                Email enviado! Clique no link do email para redefinir sua senha.
+                Email enviado! Siga os passos abaixo:
               </Text>
-              <Text style={styles.manualLabel}>
-                Se o app não abrir automaticamente, copie a URL que aparecer no navegador e cole abaixo:
-              </Text>
+
+              <View style={styles.stepBox}>
+                <Text style={styles.stepItem}>
+                  <Text style={styles.stepNum}>1. </Text>
+                  Abra o email e toque em <Text style={styles.bold}>"reset password"</Text>
+                </Text>
+                <Text style={styles.stepItem}>
+                  <Text style={styles.stepNum}>2. </Text>
+                  O app deverá abrir automaticamente na tela de nova senha
+                </Text>
+                <Text style={styles.stepItem}>
+                  <Text style={styles.stepNum}>3. </Text>
+                  Se o app <Text style={styles.bold}>não abrir automaticamente</Text>, copie a URL da barra de endereços do navegador (ela começa com{' '}
+                  <Text style={styles.code}>gestorobras://</Text>) e cole abaixo
+                </Text>
+              </View>
+
               <TextInput
                 style={styles.manualInput}
                 value={manualUrl}
                 onChangeText={setManualUrl}
-                placeholder="Cole a URL aqui..."
+                placeholder="gestorobras://#access_token=..."
                 placeholderTextColor="#9CA3AF"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -167,8 +186,12 @@ const styles = StyleSheet.create({
   linkBtn: { alignItems: 'center', marginTop: 16 },
   linkText: { color: '#2563EB', fontSize: 14, fontWeight: '600' },
   successBox: { alignItems: 'center', paddingVertical: 8, gap: 12 },
-  successText: { fontSize: 15, color: '#374151', textAlign: 'center', lineHeight: 22 },
-  manualLabel: { fontSize: 13, color: '#6B7280', textAlign: 'center', lineHeight: 20 },
+  successText: { fontSize: 15, color: '#374151', textAlign: 'center', lineHeight: 22, fontWeight: '600' },
+  stepBox: { width: '100%', backgroundColor: '#F0F4FF', borderRadius: 10, padding: 14, gap: 10 },
+  stepItem: { fontSize: 13, color: '#374151', lineHeight: 20 },
+  stepNum: { fontWeight: '700', color: '#2563EB' },
+  bold: { fontWeight: '700' },
+  code: { fontFamily: 'monospace', color: '#1E40AF', backgroundColor: '#DBEAFE' },
   manualInput: { width: '100%', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, fontSize: 13, color: '#111827', backgroundColor: '#F9FAFB', minHeight: 60 },
   backBtn: { marginTop: 4, paddingVertical: 12, paddingHorizontal: 24, backgroundColor: '#2563EB', borderRadius: 10, alignItems: 'center' },
   backBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
