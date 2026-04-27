@@ -12,6 +12,30 @@ const MATERIALS_KEY = '@gestor_obras:materials';
 
 const DEFAULT_UNIT = CONSUMPTION_UNITS[2]; // 'litros (L)'
 
+async function uploadMaterialImageToStorage(localUri) {
+  // URI já é uma URL pública — não precisa re-fazer upload
+  if (!localUri || localUri.startsWith('http')) return localUri;
+
+  const clean = localUri.split('?')[0];
+  const ext = clean.split('.').pop()?.toLowerCase() || 'jpg';
+  const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(ext) ? ext : 'jpg';
+  const mimeType = safeExt === 'png' ? 'image/png' : 'image/jpeg';
+  const fileName = `materials/${Date.now()}.${safeExt}`;
+
+  const response = await fetch(localUri);
+  const blob = await response.blob();
+
+  const { data, error } = await supabase.storage
+    .from('photos')
+    .upload(fileName, blob, { contentType: mimeType, upsert: false });
+
+  if (error) throw error;
+
+  const { publicURL } = supabase.storage.from('photos').getPublicUrl(data.Key);
+  if (!publicURL) throw new Error('Bucket "photos" não está configurado como público no Supabase.');
+  return publicURL;
+}
+
 function mapSupabaseRow(row) {
   const unit = row.unit || DEFAULT_UNIT;
   return {
@@ -80,11 +104,16 @@ export function MaterialProvider({ children }) {
     }
 
     if (user?.id) {
+      let imageUrl = materialData.image || null;
+      if (imageUrl) {
+        imageUrl = await uploadMaterialImageToStorage(imageUrl);
+      }
+
       const { data, error } = await supabase.from('materials').insert([{
         name: materialData.name,
         unit: materialData.consumptionUnit,
         price: typeof materialData.purchasePrice === 'number' ? materialData.purchasePrice : null,
-        image: materialData.image || null,
+        image: imageUrl,
         user_id: user.id,
         consumption_per_m2: typeof materialData.consumptionPerSquareMeter === 'number'
           ? materialData.consumptionPerSquareMeter
@@ -115,12 +144,17 @@ export function MaterialProvider({ children }) {
 
   const updateMaterial = async (id, updates) => {
     if (user?.id) {
+      let imageUrl = updates.image || null;
+      if (imageUrl) {
+        imageUrl = await uploadMaterialImageToStorage(imageUrl);
+      }
+
       const { error } = await supabase
         .from('materials')
         .update({
           name: updates.name,
           unit: updates.consumptionUnit,
-          image: updates.image || null,
+          image: imageUrl,
           consumption_per_m2: typeof updates.consumptionPerSquareMeter === 'number'
             ? updates.consumptionPerSquareMeter
             : null,
