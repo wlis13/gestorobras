@@ -1,11 +1,14 @@
 // src/context/MaterialContext.js
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { materialService } from '../services/materialService';
 import { useObras } from './ObraContext';
 import { useAuth } from './AuthContext';
 
 import { supabase } from '../services/supabase';
 import { CONSUMPTION_UNITS, DIRECT_PURCHASE_TYPE } from '../utils/materials';
+
+const MATERIALS_KEY = '@gestor_obras:materials';
 
 const DEFAULT_UNIT = CONSUMPTION_UNITS[2]; // 'litros (L)'
 
@@ -47,7 +50,10 @@ export function MaterialProvider({ children }) {
 
         if (!error) {
           // Supabase respondeu sem erro — usar seus dados (mesmo que vazio)
-          setMaterials((data ?? []).map(mapSupabaseRow));
+          const mapped = (data ?? []).map(mapSupabaseRow);
+          // Salva no AsyncStorage para que obraService encontre os materiais pelo ID do Supabase
+          await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify(mapped));
+          setMaterials(mapped);
           return;
         }
 
@@ -73,33 +79,37 @@ export function MaterialProvider({ children }) {
       throw new Error('Acesso restrito');
     }
 
-    const newMaterial = await materialService.saveMaterial(materialData);
-    setMaterials((prev) => [...prev, newMaterial]);
-    await loadObras();
-
     if (user?.id) {
       const { data, error } = await supabase.from('materials').insert([{
-        name: newMaterial.name,
-        unit: newMaterial.consumptionUnit,
-        price: typeof newMaterial.purchasePrice === 'number' ? newMaterial.purchasePrice : null,
-        image: newMaterial.image || null,
+        name: materialData.name,
+        unit: materialData.consumptionUnit,
+        price: typeof materialData.purchasePrice === 'number' ? materialData.purchasePrice : null,
+        image: materialData.image || null,
         user_id: user.id,
-        consumption_per_m2: typeof newMaterial.consumptionPerSquareMeter === 'number'
-          ? newMaterial.consumptionPerSquareMeter
+        consumption_per_m2: typeof materialData.consumptionPerSquareMeter === 'number'
+          ? materialData.consumptionPerSquareMeter
           : null,
-        density_kg_per_liter: typeof newMaterial.densityKgPerLiter === 'number'
-          ? newMaterial.densityKgPerLiter
+        density_kg_per_liter: typeof materialData.densityKgPerLiter === 'number'
+          ? materialData.densityKgPerLiter
           : null,
-        technical_sheet: newMaterial.technicalSheetLink || null,
-      }]);
+        technical_sheet: materialData.technicalSheetLink || null,
+      }]).select();
 
       if (error) {
         console.error('[MaterialContext] Erro ao salvar no Supabase:', error.message, error);
-      } else {
-        console.log('[MaterialContext] Material salvo no Supabase. id:', data?.[0]?.id);
+        throw error;
       }
+
+      // Recarrega do Supabase para que AsyncStorage tenha o ID correto (gerado pelo Supabase)
+      await loadMaterials();
+      await loadObras();
+      return data?.[0] ? mapSupabaseRow(data[0]) : null;
     }
 
+    // Fallback offline
+    const newMaterial = await materialService.saveMaterial(materialData);
+    setMaterials((prev) => [...prev, newMaterial]);
+    await loadObras();
     return newMaterial;
   };
 
@@ -147,9 +157,11 @@ export function MaterialProvider({ children }) {
         console.error('[MaterialContext] Erro ao deletar no Supabase:', error.message);
         throw error;
       }
+      await loadMaterials();
+    } else {
+      await materialService.deleteMaterial(id).catch(() => {});
+      setMaterials((prev) => prev.filter((m) => m.id !== id));
     }
-    await materialService.deleteMaterial(id).catch(() => {});
-    setMaterials((prev) => prev.filter((m) => m.id !== id));
     await loadObras();
   };
 
