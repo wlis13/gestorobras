@@ -186,12 +186,15 @@ export default function CreateMaterialScreen({ navigation, route }) {
       }
 
       navigation.goBack();
-    } catch {
+    } catch (error) {
+      console.error('[CreateMaterialScreen] Erro ao salvar material:', error);
       Alert.alert(
         'Erro',
-        isEditing
-          ? 'Nao foi possivel atualizar o material. Tente novamente.'
-          : 'Nao foi possivel salvar o material. Tente novamente.'
+        error?.message || (
+          isEditing
+            ? 'Nao foi possivel atualizar o material. Tente novamente.'
+            : 'Nao foi possivel salvar o material. Tente novamente.'
+        )
       );
     } finally {
       setLoading(false);

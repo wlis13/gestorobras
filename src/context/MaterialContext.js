@@ -12,9 +12,33 @@ const MATERIALS_KEY = '@gestor_obras:materials';
 
 const DEFAULT_UNIT = CONSUMPTION_UNITS[2]; // 'litros (L)'
 
+const isRemoteUri = (uri) => typeof uri === 'string' && /^https?:\/\//i.test(uri);
+
+const getStoragePublicUrl = (bucket, path) => {
+  const result = supabase.storage.from(bucket).getPublicUrl(path);
+  return result?.publicURL || result?.data?.publicUrl || null;
+};
+
+const buildSupabaseError = (fallbackMessage, error) => {
+  const details = [error?.message, error?.details, error?.hint, error?.code]
+    .filter(Boolean)
+    .join(' | ');
+  return new Error(details ? `${fallbackMessage} (${details})` : fallbackMessage);
+};
+
+const createUploadFormData = (uri, fileName, mimeType) => {
+  const formData = new FormData();
+  formData.append('', {
+    uri,
+    name: fileName.split('/').pop() || 'file',
+    type: mimeType,
+  });
+  return formData;
+};
+
 async function uploadMaterialImageToStorage(localUri) {
   // URI já é uma URL pública — não precisa re-fazer upload
-  if (!localUri || localUri.startsWith('http')) return localUri;
+  if (!localUri || isRemoteUri(localUri)) return localUri;
 
   const clean = localUri.split('?')[0];
   const ext = clean.split('.').pop()?.toLowerCase() || 'jpg';
@@ -22,18 +46,77 @@ async function uploadMaterialImageToStorage(localUri) {
   const mimeType = safeExt === 'png' ? 'image/png' : 'image/jpeg';
   const fileName = `materials/${Date.now()}.${safeExt}`;
 
-  const response = await fetch(localUri);
-  const blob = await response.blob();
-
-  const { data, error } = await supabase.storage
+  const { error } = await supabase.storage
     .from('photos')
-    .upload(fileName, blob, { contentType: mimeType, upsert: false });
+    .upload(
+      fileName,
+      createUploadFormData(localUri, fileName, mimeType),
+      { contentType: mimeType, upsert: false }
+    );
 
-  if (error) throw error;
+  if (error) {
+    throw buildSupabaseError(
+      'Nao foi possivel enviar a foto para o Supabase Storage. Verifique as policies do bucket photos',
+      error
+    );
+  }
 
-  const { publicURL } = supabase.storage.from('photos').getPublicUrl(data.Key);
+  const publicURL = getStoragePublicUrl('photos', fileName);
   if (!publicURL) throw new Error('Bucket "photos" não está configurado como público no Supabase.');
   return publicURL;
+}
+
+async function uploadMaterialPdfToStorage(localUri) {
+  // URI já é uma URL pública — não precisa re-fazer upload
+  if (!localUri || isRemoteUri(localUri)) return localUri;
+
+  const fileName = `materials/sheets/${Date.now()}.pdf`;
+
+  const { error } = await supabase.storage
+    .from('photos')
+    .upload(
+      fileName,
+      createUploadFormData(localUri, fileName, 'application/pdf'),
+      { contentType: 'application/pdf', upsert: false }
+    );
+
+  if (error) {
+    throw buildSupabaseError(
+      'Nao foi possivel enviar o PDF da ficha tecnica para o Supabase Storage. Verifique as policies do bucket photos',
+      error
+    );
+  }
+
+  const publicURL = getStoragePublicUrl('photos', fileName);
+  if (!publicURL) throw new Error('Bucket "photos" não está configurado como público no Supabase.');
+  return publicURL;
+}
+
+async function resolveImageUrlForSave(nextUri, previousUri = null) {
+  if (!nextUri) return null;
+  if (isRemoteUri(nextUri)) return nextUri;
+
+  if (nextUri === previousUri) {
+    console.warn('[MaterialContext] Imagem local antiga ignorada; escolha a imagem novamente para envia-la ao Supabase.');
+    return null;
+  }
+
+  return uploadMaterialImageToStorage(nextUri);
+}
+
+async function resolveTechnicalSheetUrlForSave(nextFile, previousFile = null) {
+  const nextUri = nextFile?.uri || null;
+  const previousUri = previousFile?.uri || null;
+
+  if (!nextUri) return null;
+  if (isRemoteUri(nextUri)) return nextUri;
+
+  if (nextUri === previousUri) {
+    console.warn('[MaterialContext] PDF local antigo ignorado; selecione a ficha tecnica novamente para envia-la ao Supabase.');
+    return null;
+  }
+
+  return uploadMaterialPdfToStorage(nextUri);
 }
 
 function mapSupabaseRow(row) {
@@ -49,7 +132,9 @@ function mapSupabaseRow(row) {
     purchaseUnit: unit,
     purchasePrice: row.price ?? 0,
     image: row.image || null,
-    technicalSheetFile: null,
+    technicalSheetFile: row.technical_sheet_file
+      ? { uri: row.technical_sheet_file, name: 'Ficha tecnica.pdf', mimeType: 'application/pdf' }
+      : null,
     technicalSheetLink: row.technical_sheet || '',
     createdAt: row.created_at || new Date().toISOString(),
     updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
@@ -104,12 +189,10 @@ export function MaterialProvider({ children }) {
     }
 
     if (user?.id) {
-      let imageUrl = materialData.image || null;
-      if (imageUrl) {
-        imageUrl = await uploadMaterialImageToStorage(imageUrl);
-      }
+      const imageUrl = await resolveImageUrlForSave(materialData.image || null);
+      const pdfUrl = await resolveTechnicalSheetUrlForSave(materialData.technicalSheetFile || null);
 
-      const { data, error } = await supabase.from('materials').insert([{
+      const baseRow = {
         name: materialData.name,
         unit: materialData.consumptionUnit,
         price: typeof materialData.purchasePrice === 'number' ? materialData.purchasePrice : null,
@@ -122,11 +205,25 @@ export function MaterialProvider({ children }) {
           ? materialData.densityKgPerLiter
           : null,
         technical_sheet: materialData.technicalSheetLink || null,
-      }]).select();
+      };
+
+      let { data, error } = await supabase.from('materials')
+        .insert([{ ...baseRow, technical_sheet_file: pdfUrl }]).select();
 
       if (error) {
-        console.error('[MaterialContext] Erro ao salvar no Supabase:', error.message, error);
-        throw error;
+        const isColumnMissing = error.message?.includes('technical_sheet_file') ||
+          error.code === '42703';
+        if (isColumnMissing) {
+          console.warn('[MaterialContext] Coluna technical_sheet_file não existe ainda. Execute: ALTER TABLE materials ADD COLUMN technical_sheet_file text;');
+          ({ data, error } = await supabase.from('materials').insert([baseRow]).select());
+        }
+        if (error) {
+          console.error('[MaterialContext] Erro ao salvar no Supabase:', error.message, error);
+          throw buildSupabaseError(
+            'Nao foi possivel salvar o material no Supabase. Verifique as policies da tabela materials',
+            error
+          );
+        }
       }
 
       // Recarrega do Supabase para que AsyncStorage tenha o ID correto (gerado pelo Supabase)
@@ -144,30 +241,52 @@ export function MaterialProvider({ children }) {
 
   const updateMaterial = async (id, updates) => {
     if (user?.id) {
-      let imageUrl = updates.image || null;
-      if (imageUrl) {
-        imageUrl = await uploadMaterialImageToStorage(imageUrl);
-      }
+      const currentMaterial = materials.find((material) => material.id === id) || null;
+      const imageUrl = await resolveImageUrlForSave(
+        updates.image || null,
+        currentMaterial?.image || null
+      );
+      const pdfUrl = await resolveTechnicalSheetUrlForSave(
+        updates.technicalSheetFile || null,
+        currentMaterial?.technicalSheetFile || null
+      );
 
-      const { error } = await supabase
+      const baseFields = {
+        name: updates.name,
+        unit: updates.consumptionUnit,
+        image: imageUrl,
+        consumption_per_m2: typeof updates.consumptionPerSquareMeter === 'number'
+          ? updates.consumptionPerSquareMeter
+          : null,
+        density_kg_per_liter: typeof updates.densityKgPerLiter === 'number'
+          ? updates.densityKgPerLiter
+          : null,
+        technical_sheet: updates.technicalSheetLink || null,
+      };
+
+      // Tenta incluir technical_sheet_file; se a coluna não existir ainda, faz update sem ela
+      let { error } = await supabase
         .from('materials')
-        .update({
-          name: updates.name,
-          unit: updates.consumptionUnit,
-          image: imageUrl,
-          consumption_per_m2: typeof updates.consumptionPerSquareMeter === 'number'
-            ? updates.consumptionPerSquareMeter
-            : null,
-          density_kg_per_liter: typeof updates.densityKgPerLiter === 'number'
-            ? updates.densityKgPerLiter
-            : null,
-          technical_sheet: updates.technicalSheetLink || null,
-        })
+        .update({ ...baseFields, technical_sheet_file: pdfUrl })
         .eq('id', id);
 
       if (error) {
-        console.error('[MaterialContext] Erro ao atualizar no Supabase:', error.message);
-        throw error;
+        const isColumnMissing = error.message?.includes('technical_sheet_file') ||
+          error.code === '42703';
+        if (isColumnMissing) {
+          console.warn('[MaterialContext] Coluna technical_sheet_file não existe ainda. Execute: ALTER TABLE materials ADD COLUMN technical_sheet_file text;');
+          ({ error } = await supabase
+            .from('materials')
+            .update(baseFields)
+            .eq('id', id));
+        }
+        if (error) {
+          console.error('[MaterialContext] Erro ao atualizar no Supabase:', error.message, error);
+          throw buildSupabaseError(
+            'Nao foi possivel atualizar o material no Supabase. Verifique as policies da tabela materials',
+            error
+          );
+        }
       }
 
       await loadMaterials();
