@@ -2,17 +2,19 @@
 import React, { useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Alert, Modal, ScrollView, Linking,
+  Alert, Modal, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
 import { formatDate, formatFileSize } from '../utils/helpers';
+import { openDocumentExternally } from '../utils/openDocumentExternally';
 
 const CATS = ['orçamento', 'proposta', 'contrato', 'outros'];
 const CAT_CFG = {
@@ -20,6 +22,25 @@ const CAT_CFG = {
   'proposta':  { iconName: 'pencil-outline',    color: '#2196F3' },
   'contrato':  { iconName: 'ribbon-outline',    color: '#9C27B0' },
   'outros':    { iconName: 'document-outline',  color: '#607D8B' },
+};
+
+const DOCUMENTS_DIR = `${FileSystem.documentDirectory}obra-documents`;
+
+const sanitizeFileName = (name) => (name || `document-${Date.now()}`)
+  .replace(/[\\/:*?"<>|]+/g, '-')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const persistPickedDocument = async (asset, obraId) => {
+  if (!asset?.uri || /^https?:\/\//i.test(asset.uri)) return asset.uri;
+
+  const obraDir = `${DOCUMENTS_DIR}/${obraId}`;
+  await FileSystem.makeDirectoryAsync(obraDir, { intermediates: true });
+
+  const safeName = sanitizeFileName(asset.name);
+  const destination = `${obraDir}/${Date.now()}-${safeName}`;
+  await FileSystem.copyAsync({ from: asset.uri, to: destination });
+  return destination;
 };
 
 export default function DocumentosScreen({ route, navigation }) {
@@ -90,9 +111,10 @@ export default function DocumentosScreen({ route, navigation }) {
     setLoading(true);
     try {
       for (const asset of pendingFiles) {
+        const persistedUri = await persistPickedDocument(asset, obraId);
         await addDocumentToObra(obraId, {
           name:       isSingle ? (docName.trim() || asset.name) : asset.name,
-          uri:        asset.uri,
+          uri:        persistedUri,
           mimeType:   asset.mimeType,
           size:       asset.size,
           category:   selCat,
@@ -109,13 +131,16 @@ export default function DocumentosScreen({ route, navigation }) {
 
   // ── Abrir ────────────────────────────────────────────────────────────────────
 
-  const openDoc = (doc) => {
-    Linking.canOpenURL(doc.uri)
-      .then((can) => {
-        if (can) Linking.openURL(doc.uri);
-        else Alert.alert('Aviso', 'Não foi possível abrir este arquivo no dispositivo.');
-      })
-      .catch(() => Alert.alert('Erro', 'Falha ao tentar abrir o arquivo.'));
+  const openDoc = async (doc) => {
+    try {
+      await openDocumentExternally(doc.uri, doc.mimeType);
+    } catch (error) {
+      console.warn('[DocumentosScreen] Erro ao abrir documento:', error?.message || error);
+      Alert.alert(
+        'Erro',
+        'Nao foi possivel abrir este documento. Verifique se existe uma app no dispositivo capaz de ler este tipo de arquivo.'
+      );
+    }
   };
 
   // ── Ações individuais ───────────────────────────────────────────────────────

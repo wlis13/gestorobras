@@ -12,29 +12,7 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { resetPassword } from '../../services/authService'
-
-function extractTokenFromUrl(raw) {
-  const trimmed = (raw ?? '').trim()
-  if (!trimmed) return null
-  const hashIdx = trimmed.indexOf('#')
-  const queryIdx = trimmed.indexOf('?')
-  let fragment = ''
-  if (hashIdx !== -1) {
-    fragment = trimmed.slice(hashIdx + 1)
-  } else if (queryIdx !== -1) {
-    fragment = trimmed.slice(queryIdx + 1)
-  }
-  if (!fragment) return null
-  const params = {}
-  fragment.split('&').forEach(pair => {
-    const eqIdx = pair.indexOf('=')
-    if (eqIdx === -1) return
-    try {
-      params[decodeURIComponent(pair.slice(0, eqIdx))] = decodeURIComponent(pair.slice(eqIdx + 1))
-    } catch {}
-  })
-  return params.access_token ?? null
-}
+import { parseAuthParamsFromUrl } from '../../utils/authRecovery'
 
 export default function ForgotPasswordScreen({ navigation }) {
   const [email, setEmail] = useState('')
@@ -60,8 +38,8 @@ export default function ForgotPasswordScreen({ navigation }) {
   }
 
   function handleManualContinue() {
-    const token = extractTokenFromUrl(manualUrl)
-    if (!token) {
+    const params = parseAuthParamsFromUrl(manualUrl)
+    if (!params.access_token) {
       Alert.alert(
         'URL inválida',
         'Não foi possível encontrar o token de recuperação.\n\n' +
@@ -70,7 +48,10 @@ export default function ForgotPasswordScreen({ navigation }) {
       )
       return
     }
-    navigation.navigate('ResetPassword', { accessToken: token })
+    navigation.navigate('ResetPassword', {
+      accessToken: params.access_token,
+      refreshToken: params.refresh_token ?? null,
+    })
   }
 
   return (
