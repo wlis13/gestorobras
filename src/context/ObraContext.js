@@ -6,6 +6,27 @@ import { storageService } from '../services/storage';
 import { useAuth } from './AuthContext';
 import { supabase } from '../services/supabase';
 
+async function uploadPhotoToStorage(localUri, obraId) {
+  const clean = localUri.split('?')[0];
+  const ext = clean.split('.').pop()?.toLowerCase() || 'jpg';
+  const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(ext) ? ext : 'jpg';
+  const mimeType = safeExt === 'png' ? 'image/png' : 'image/jpeg';
+  const fileName = `${obraId}/${Date.now()}.${safeExt}`;
+
+  const response = await fetch(localUri);
+  const blob = await response.blob();
+
+  const { data, error } = await supabase.storage
+    .from('photos')
+    .upload(fileName, blob, { contentType: mimeType, upsert: false });
+
+  if (error) throw error;
+
+  const { publicURL } = supabase.storage.from('photos').getPublicUrl(data.Key);
+  if (!publicURL) throw new Error('Bucket de fotos não está configurado como público no Supabase.');
+  return publicURL;
+}
+
 const ObraContext = createContext(null);
 
 // ─── Conversores entre formato do app (camelCase) e Supabase (snake_case) ────
@@ -201,7 +222,18 @@ export function ObraProvider({ children }) {
   // ─── Fotos ───────────────────────────────────────────────────────────────
 
   const addPhotoToObra = async (obraId, photo) => {
-    await obraService.addPhoto(obraId, photo);
+    let photoUri = photo.uri;
+
+    if (user?.id && photo.uri) {
+      try {
+        photoUri = await uploadPhotoToStorage(photo.uri, obraId);
+      } catch (uploadErr) {
+        console.error('[ObraContext] Erro ao fazer upload da foto:', uploadErr.message);
+        throw new Error('Não foi possível fazer upload da foto. Verifique a conexão e se o bucket "photos" está criado e público no Supabase.');
+      }
+    }
+
+    await obraService.addPhoto(obraId, { ...photo, uri: photoUri });
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };

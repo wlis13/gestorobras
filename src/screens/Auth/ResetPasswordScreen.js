@@ -13,7 +13,8 @@ import {
 import { Ionicons } from '@expo/vector-icons'
 import { updatePassword } from '../../services/authService'
 
-export default function ResetPasswordScreen({ accessToken, onComplete }) {
+export default function ResetPasswordScreen({ route, navigation, accessToken: accessTokenProp, onComplete }) {
+  const accessToken = accessTokenProp ?? route?.params?.accessToken ?? null
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -21,7 +22,19 @@ export default function ResetPasswordScreen({ accessToken, onComplete }) {
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
 
+  function handleComplete() {
+    if (onComplete) {
+      onComplete()
+    } else {
+      navigation?.navigate('Login')
+    }
+  }
+
   async function handleUpdate() {
+    if (!accessToken) {
+      Alert.alert('Erro', 'Token de recuperação inválido. Solicite um novo email de recuperação.')
+      return
+    }
     if (password.length < 6) {
       Alert.alert('Atenção', 'A senha deve ter pelo menos 6 caracteres.')
       return
@@ -59,7 +72,7 @@ export default function ResetPasswordScreen({ accessToken, onComplete }) {
             <View style={styles.successBox}>
               <Ionicons name="checkmark-circle-outline" size={44} color="#16A34A" />
               <Text style={styles.successText}>Senha atualizada com sucesso!</Text>
-              <TouchableOpacity style={styles.btn} onPress={onComplete}>
+              <TouchableOpacity style={styles.btn} onPress={handleComplete}>
                 <Text style={styles.btnText}>Ir para o login</Text>
               </TouchableOpacity>
             </View>
@@ -103,7 +116,7 @@ export default function ResetPasswordScreen({ accessToken, onComplete }) {
                   : <Text style={styles.btnText}>Atualizar senha</Text>}
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.linkBtn} onPress={onComplete}>
+              <TouchableOpacity style={styles.linkBtn} onPress={handleComplete}>
                 <Text style={styles.linkText}>Cancelar</Text>
               </TouchableOpacity>
             </>

@@ -157,23 +157,23 @@ export default function MaterialsListScreen({ navigation }) {
               </View>
 
               {isAdmin && (
-                <TouchableOpacity
-                  style={styles.editBtn}
-                  onPress={() => navigation.navigate('CreateMaterial', { materialId: item.id })}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="pencil-outline" size={20} color={colors.primary} />
-                </TouchableOpacity>
-              )}
+                <>
+                  <TouchableOpacity
+                    style={styles.editBtn}
+                    onPress={() => navigation.navigate('CreateMaterial', { materialId: item.id })}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="pencil-outline" size={20} color={colors.primary} />
+                  </TouchableOpacity>
 
-              {isAdmin && (
-                <TouchableOpacity
-                  style={styles.deleteBtn}
-                  onPress={() => confirmDelete(item)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.deleteBtn}
+                    onPress={() => confirmDelete(item)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                  </TouchableOpacity>
+                </>
               )}
 
             </View>
@@ -201,6 +201,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 14,
+    paddingRight: 44,
     marginBottom: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -250,8 +251,8 @@ const styles = StyleSheet.create({
   sheetEmpty: { fontSize: 12, color: colors.textSecondary },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   date: { fontSize: 11, color: colors.textSecondary },
-  editBtn: { padding: 6, alignSelf: 'flex-start' },
-  deleteBtn: { position: 'absolute', top: 8, right: 8, padding: 6 },
+  editBtn: { position: 'absolute', top: 8, right: 8, padding: 6 },
+  deleteBtn: { position: 'absolute', bottom: 8, right: 8, padding: 6 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
   emptyHint: { fontSize: 13, color: colors.textSecondary },

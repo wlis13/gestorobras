@@ -104,16 +104,51 @@ export function MaterialProvider({ children }) {
   };
 
   const updateMaterial = async (id, updates) => {
+    if (user?.id) {
+      const { error } = await supabase
+        .from('materials')
+        .update({
+          name: updates.name,
+          unit: updates.consumptionUnit,
+          image: updates.image || null,
+          consumption_per_m2: typeof updates.consumptionPerSquareMeter === 'number'
+            ? updates.consumptionPerSquareMeter
+            : null,
+          density_kg_per_liter: typeof updates.densityKgPerLiter === 'number'
+            ? updates.densityKgPerLiter
+            : null,
+          technical_sheet: updates.technicalSheetLink || null,
+        })
+        .eq('id', id);
+
+      if (error) {
+        console.error('[MaterialContext] Erro ao atualizar no Supabase:', error.message);
+        throw error;
+      }
+
+      await loadMaterials();
+      await loadObras();
+      return;
+    }
+
+    // Fallback offline
     const updatedMaterial = await materialService.updateMaterial(id, updates);
-    setMaterials((prev) =>
-      prev.map((material) => (material.id === id ? updatedMaterial : material))
-    );
+    if (updatedMaterial) {
+      setMaterials((prev) => prev.map((m) => (m.id === id ? updatedMaterial : m)));
+    }
     await loadObras();
     return updatedMaterial;
   };
 
   const deleteMaterial = async (id) => {
-    await materialService.deleteMaterial(id);
+    if (user?.id) {
+      const { error } = await supabase.from('materials').delete().eq('id', id);
+      if (error) {
+        console.error('[MaterialContext] Erro ao deletar no Supabase:', error.message);
+        throw error;
+      }
+    }
+    await materialService.deleteMaterial(id).catch(() => {});
     setMaterials((prev) => prev.filter((m) => m.id !== id));
     await loadObras();
   };
