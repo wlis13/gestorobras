@@ -2,7 +2,7 @@
   "expo": {
     "name": "Gestor Obras BSS",
     "slug": "gestor-obras",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -42,7 +42,8 @@
         }
       ],
       "./plugins/withMultipleImageShare",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-web-browser"
     ],
     "extra": {
       "eas": {

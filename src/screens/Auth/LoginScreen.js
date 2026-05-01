@@ -14,11 +14,23 @@ import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../context/AuthContext'
 
 export default function LoginScreen({ navigation }) {
-  const { login } = useAuth()
+  const { login, loginWithGoogle } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+
+  async function handleGoogleLogin() {
+    setGoogleLoading(true)
+    try {
+      await loginWithGoogle()
+    } catch (err) {
+      Alert.alert('Erro ao entrar com Google', err.message)
+    } finally {
+      setGoogleLoading(false)
+    }
+  }
 
   async function handleLogin() {
     if (!email.trim() || !password.trim()) {
@@ -76,10 +88,31 @@ export default function LoginScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.btn} onPress={handleLogin} disabled={loading}>
+          <TouchableOpacity style={styles.btn} onPress={handleLogin} disabled={loading || googleLoading}>
             {loading
               ? <ActivityIndicator color="#fff" />
               : <Text style={styles.btnText}>Entrar</Text>}
+          </TouchableOpacity>
+
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>ou</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <TouchableOpacity
+            style={styles.googleBtn}
+            onPress={handleGoogleLogin}
+            disabled={loading || googleLoading}
+          >
+            {googleLoading
+              ? <ActivityIndicator color="#374151" />
+              : (
+                <>
+                  <Ionicons name="logo-google" size={20} color="#EA4335" style={styles.googleIcon} />
+                  <Text style={styles.googleBtnText}>Entrar com Google</Text>
+                </>
+              )}
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -119,4 +152,10 @@ const styles = StyleSheet.create({
   linkText: { color: '#6B7280', fontSize: 14 },
   linkBold: { color: '#2563EB', fontWeight: '700' },
   forgotText: { color: '#2563EB', fontSize: 14, fontWeight: '600' },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20, marginBottom: 4 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: '#E5E7EB' },
+  dividerText: { marginHorizontal: 12, color: '#9CA3AF', fontSize: 13 },
+  googleBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingVertical: 13, marginTop: 12, backgroundColor: '#fff' },
+  googleIcon: { marginRight: 10 },
+  googleBtnText: { color: '#374151', fontSize: 15, fontWeight: '600' },
 })

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from '../services/supabase'
-import { signUp, signIn, signOut } from '../services/authService'
+import { signUp, signIn, signOut, signInWithGoogle } from '../services/authService'
 
 const AuthContext = createContext(null)
 
@@ -88,12 +88,16 @@ export function AuthProvider({ children }) {
     return await signUp(email, password)
   }
 
+  async function loginWithGoogle() {
+    return await signInWithGoogle()
+  }
+
   async function logout() {
     await signOut()
   }
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, session, loading, login, loginWithGoogle, register, logout }}>
       {children}
     </AuthContext.Provider>
   )
