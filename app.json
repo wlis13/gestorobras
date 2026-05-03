@@ -43,7 +43,8 @@
       ],
       "./plugins/withMultipleImageShare",
       "@react-native-community/datetimepicker",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-asset"
     ],
     "extra": {
       "eas": {
