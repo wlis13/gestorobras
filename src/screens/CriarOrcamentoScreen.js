@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView,
-  StyleSheet, Alert, ActivityIndicator, Platform,
+  View, Text, TextInput, TouchableOpacity, ScrollView, FlatList,
+  StyleSheet, Alert, ActivityIndicator, Platform, Modal, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -36,11 +36,35 @@ const newItem = (id) => ({ id, descricao: '' });
 const NOTAS_MAX = 300;
 const PAGAMENTO_MAX = 120;
 const UNITS = ['Dias', 'Semanas', 'Meses'];
+const BUDGET_OPTIONS = Array.from({ length: 999 }, (_, i) => String(i + 1).padStart(3, '0'));
 
 // #E9BD50 → rgb(233/255, 189/255, 80/255)
 const GOLD_RGB = rgb(0.914, 0.741, 0.314);
 
 const clean = (value) => String(value ?? '').trim();
+
+const onlyDigits = (value) => String(value ?? '').replace(/\D/g, '');
+
+const formatPostalCode = (value) => {
+  const digits = onlyDigits(value).slice(0, 7);
+  if (digits.length <= 4) return digits;
+  return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+};
+
+const formatMoneyInput = (value) => {
+  const digits = onlyDigits(value).slice(0, 10);
+  if (!digits) return '';
+  const cents = digits.padStart(3, '0');
+  const integerPart = cents.slice(0, -2).replace(/^0+(?=\d)/, '') || '0';
+  const decimalPart = cents.slice(-2);
+  const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${grouped},${decimalPart}`;
+};
+
+const buildAddress = ({ rua, numero, localidade }) =>
+  [clean(rua), clean(numero) && `nº ${clean(numero)}`, clean(localidade)]
+    .filter(Boolean)
+    .join(', ');
 
 const formatBudgetNumber = (numero, ano) => {
   const number = clean(numero).replace(/\D/g, '');
@@ -267,11 +291,17 @@ const generateBudgetPdf = async (form) => {
 
 export default function CriarOrcamentoScreen() {
   const [generating, setGenerating] = useState(false);
+  const [budgetModalVisible, setBudgetModalVisible] = useState(false);
+  const [addressModalVisible, setAddressModalVisible] = useState(false);
+  const [notesModalVisible, setNotesModalVisible] = useState(false);
 
   const [numero, setNumero] = useState('');
   const [ano, setAno] = useState(currentYear());
   const [data, setData] = useState(todayPT());
   const [clienteNome, setClienteNome] = useState('');
+  const [rua, setRua] = useState('');
+  const [numeroPorta, setNumeroPorta] = useState('');
+  const [localidade, setLocalidade] = useState('');
   const [clienteEndereco, setClienteEndereco] = useState('');
   const [clientePostal, setClientePostal] = useState('');
   const [trabalhos, setTrabalhos] = useState([newItem('1')]);
@@ -301,6 +331,11 @@ export default function CriarOrcamentoScreen() {
 
   const updateItem = (id, value) => {
     setTrabalhos((prev) => prev.map((t) => (t.id === id ? { ...t, descricao: value } : t)));
+  };
+
+  const saveAddress = () => {
+    setClienteEndereco(buildAddress({ rua, numero: numeroPorta, localidade }));
+    setAddressModalVisible(false);
   };
 
   const gerarPDF = async () => {
@@ -357,14 +392,16 @@ export default function CriarOrcamentoScreen() {
             <View style={[s.field, { flex: 1.2 }]}>
               <Text style={s.label}>Orçamento Nº</Text>
               <View style={s.numberRow}>
-                <TextInput
-                  style={[s.input, s.inputSmall]}
-                  value={numero}
-                  onChangeText={setNumero}
-                  placeholder="001"
-                  keyboardType="numeric"
-                  maxLength={5}
-                />
+                <TouchableOpacity
+                  style={[s.input, s.inputSmall, s.selectInput]}
+                  onPress={() => setBudgetModalVisible(true)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[s.selectInputText, !numero && s.placeholderText]}>
+                    {numero || '001'}
+                  </Text>
+                  <Ionicons name="chevron-down-outline" size={16} color={colors.textSecondary} />
+                </TouchableOpacity>
                 <Text style={s.slash}>/</Text>
                 <TextInput
                   style={[s.input, s.inputSmall]}
@@ -405,13 +442,16 @@ export default function CriarOrcamentoScreen() {
 
           <View style={s.field}>
             <Text style={s.label}>Endereço</Text>
-            <TextInput
-              style={s.input}
-              value={clienteEndereco}
-              onChangeText={setClienteEndereco}
-              placeholder="Rua, número, localidade"
-              maxLength={60}
-            />
+            <TouchableOpacity
+              style={[s.input, s.touchInput]}
+              onPress={() => setAddressModalVisible(true)}
+              activeOpacity={0.75}
+            >
+              <Text style={[s.touchInputText, !clienteEndereco && s.placeholderText]}>
+                {clienteEndereco || 'Rua, número, localidade'}
+              </Text>
+              <Ionicons name="create-outline" size={18} color={PRIMARY} />
+            </TouchableOpacity>
           </View>
 
           <View style={s.field}>
@@ -419,9 +459,10 @@ export default function CriarOrcamentoScreen() {
             <TextInput
               style={s.input}
               value={clientePostal}
-              onChangeText={setClientePostal}
-              placeholder="0000-000 Cidade"
-              maxLength={40}
+              onChangeText={(v) => setClientePostal(formatPostalCode(v))}
+              placeholder="0000-000"
+              keyboardType="numeric"
+              maxLength={8}
             />
           </View>
         </View>
@@ -473,9 +514,9 @@ export default function CriarOrcamentoScreen() {
               <TextInput
                 style={[s.input, { flex: 1 }]}
                 value={valorTotal}
-                onChangeText={setValorTotal}
+                onChangeText={(v) => setValorTotal(formatMoneyInput(v))}
                 placeholder="1.500,00"
-                keyboardType="decimal-pad"
+                keyboardType="numeric"
                 maxLength={15}
               />
               <Text style={s.currency}>EUR</Text>
@@ -560,15 +601,15 @@ export default function CriarOrcamentoScreen() {
               {notas.length}/{NOTAS_MAX}
             </Text>
           </View>
-          <TextInput
-            style={[s.input, s.multiline, { minHeight: 90 }]}
-            value={notas}
-            onChangeText={(v) => setNotas(v.slice(0, NOTAS_MAX))}
-            placeholder="Notas adicionais..."
-            multiline
-            numberOfLines={4}
-            maxLength={NOTAS_MAX}
-          />
+          <TouchableOpacity
+            style={[s.input, s.multiline, s.notesPreview]}
+            onPress={() => setNotesModalVisible(true)}
+            activeOpacity={0.75}
+          >
+            <Text style={[s.notesPreviewText, !notas && s.placeholderText]} numberOfLines={4}>
+              {notas || 'Notas adicionais...'}
+            </Text>
+          </TouchableOpacity>
           {notas.length >= NOTAS_MAX && (
             <Text style={s.limitWarning}>Limite máximo atingido.</Text>
           )}
@@ -592,6 +633,139 @@ export default function CriarOrcamentoScreen() {
 
         <View style={{ height: 24 }} />
       </ScrollView>
+
+      <Modal
+        visible={budgetModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setBudgetModalVisible(false)}
+      >
+        <View style={s.modalBackdrop}>
+          <View style={s.modalCard}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Orçamento Nº</Text>
+              <TouchableOpacity onPress={() => setBudgetModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="close-outline" size={24} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <Text style={s.pickerCurrent}>{numero || '001'}</Text>
+            <FlatList
+              data={BUDGET_OPTIONS}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item) => item}
+              contentContainerStyle={s.budgetPickerContent}
+              initialScrollIndex={Math.max(0, (parseInt(numero || '1', 10) || 1) - 3)}
+              getItemLayout={(_, index) => ({ length: 68, offset: 68 * index, index })}
+              onScrollToIndexFailed={() => {}}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[s.budgetOption, numero === item && s.budgetOptionActive]}
+                  onPress={() => {
+                    setNumero(item);
+                    setBudgetModalVisible(false);
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[s.budgetOptionText, numero === item && s.budgetOptionTextActive]}>
+                    {item}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={addressModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAddressModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={s.modalBackdropTop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={s.modalCard}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Endereço</Text>
+              <TouchableOpacity onPress={() => setAddressModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="close-outline" size={24} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={s.field}>
+              <Text style={s.label}>Rua</Text>
+              <TextInput
+                style={s.input}
+                value={rua}
+                onChangeText={setRua}
+                placeholder="Nome da rua"
+                maxLength={45}
+              />
+            </View>
+            <View style={s.field}>
+              <Text style={s.label}>Número</Text>
+              <TextInput
+                style={s.input}
+                value={numeroPorta}
+                onChangeText={(v) => setNumeroPorta(onlyDigits(v).slice(0, 6))}
+                placeholder="Número"
+                keyboardType="numeric"
+                maxLength={6}
+              />
+            </View>
+            <View style={s.field}>
+              <Text style={s.label}>Localidade</Text>
+              <TextInput
+                style={s.input}
+                value={localidade}
+                onChangeText={setLocalidade}
+                placeholder="Localidade"
+                maxLength={35}
+              />
+            </View>
+
+            <TouchableOpacity style={s.modalPrimaryBtn} onPress={saveAddress} activeOpacity={0.8}>
+              <Text style={s.modalPrimaryBtnText}>Guardar endereço</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal
+        visible={notesModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setNotesModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={s.modalBackdropTop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={s.modalCard}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Notas</Text>
+              <Text style={[s.sectionCount, notas.length >= NOTAS_MAX && s.sectionCountLimit]}>
+                {notas.length}/{NOTAS_MAX}
+              </Text>
+            </View>
+            <TextInput
+              style={[s.input, s.notesModalInput]}
+              value={notas}
+              onChangeText={(v) => setNotas(v.slice(0, NOTAS_MAX))}
+              placeholder="Notas adicionais..."
+              multiline
+              autoFocus
+              maxLength={NOTAS_MAX}
+            />
+            <TouchableOpacity style={s.modalPrimaryBtn} onPress={() => setNotesModalVisible(false)} activeOpacity={0.8}>
+              <Text style={s.modalPrimaryBtnText}>Concluir</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -638,6 +812,25 @@ const s = StyleSheet.create({
   },
   inputSmall: { flex: 1, textAlign: 'center' },
   multiline: { textAlignVertical: 'top', paddingTop: 10 },
+  selectInput: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  selectInputText: { fontSize: 14, fontWeight: '600', color: colors.text ?? '#111' },
+  placeholderText: { color: colors.textSecondary ?? '#888', fontWeight: '400' },
+  touchInput: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  touchInputText: { flex: 1, fontSize: 14, color: colors.text ?? '#111' },
+  notesPreview: { minHeight: 90 },
+  notesPreviewText: { fontSize: 14, lineHeight: 20, color: colors.text ?? '#111' },
 
   numberRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   slash: { fontSize: 18, fontWeight: '700', color: PRIMARY, marginHorizontal: 2 },
@@ -666,6 +859,78 @@ const s = StyleSheet.create({
   // Inline label + char counter row
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   charCount: { fontSize: 11, color: colors.textSecondary ?? '#888' },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 18,
+  },
+  modalBackdropTop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-start',
+    padding: 18,
+    paddingTop: Platform.OS === 'ios' ? 70 : 36,
+  },
+  modalCard: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: { fontSize: 16, fontWeight: '700', color: PRIMARY },
+  pickerCurrent: {
+    alignSelf: 'center',
+    minWidth: 96,
+    textAlign: 'center',
+    fontSize: 28,
+    fontWeight: '800',
+    color: PRIMARY,
+    marginBottom: 14,
+  },
+  budgetPickerContent: {
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    gap: 8,
+  },
+  budgetOption: {
+    width: 60,
+    minHeight: 48,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FAFBFC',
+  },
+  budgetOptionActive: { backgroundColor: PRIMARY, borderColor: PRIMARY },
+  budgetOptionText: { fontSize: 13, fontWeight: '700', color: colors.text ?? '#111' },
+  budgetOptionTextActive: { color: '#fff' },
+  modalPrimaryBtn: {
+    backgroundColor: PRIMARY,
+    borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  modalPrimaryBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  notesModalInput: {
+    minHeight: 180,
+    maxHeight: 240,
+    textAlignVertical: 'top',
+    marginBottom: 12,
+  },
 
   itemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 8 },
   itemNum: {
