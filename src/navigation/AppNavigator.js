@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  View, Text, TouchableOpacity, ActivityIndicator, Linking,
+  Animated, StyleSheet, Platform, StatusBar as RNStatusBar,
+} from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +33,16 @@ import { colors } from '../styles/globalStyles';
 
 const Stack = createNativeStackNavigator();
 
+const MENU_WIDTH = 280;
+
+const MENU_ITEMS = [
+  { id: 'materials', label: 'Catálogo de Materiais', icon: 'cube-outline',               screen: 'MaterialsList' },
+  { id: 'budget',    label: 'Criar Orçamento',        icon: 'receipt-outline',            screen: 'CriarOrcamento' },
+  { id: 'chat',      label: 'ChatQuestion',            icon: 'help-circle-outline',         screen: 'ChatQuestion' },
+  { id: 'language',  label: 'Linguagem',               icon: 'language-outline',            screen: 'Linguagem' },
+  { id: 'settings',  label: 'Configurações',           icon: 'settings-outline',            screen: 'Configuracoes' },
+];
+
 const defaultScreenOptions = {
   headerStyle: {
     backgroundColor: colors.primary,
@@ -57,123 +70,297 @@ function AuthStack() {
 }
 
 function AppStack({ onLogout }) {
+  // menuMounted  → whether the overlay elements exist in the tree
+  // menuVisible  → used only to toggle the header icon (hamburger ↔ X)
+  const [menuMounted,  setMenuMounted]  = useState(false);
+  const [menuVisible,  setMenuVisible]  = useState(false);
+  const navRef = useRef(null);
+
+  const slideAnim      = useRef(new Animated.Value(-MENU_WIDTH)).current;
+  const overlayOpacity = useRef(new Animated.Value(0)).current;
+  const iconRotation   = useRef(new Animated.Value(0)).current;
+
+  // Offset so the overlay starts exactly below the navigation header
+  const STATUS_H   = Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 44;
+  const HEADER_H   = 56;
+  const OVERLAY_TOP = STATUS_H + HEADER_H;
+
+  const resetAnimValues = () => {
+    slideAnim.setValue(-MENU_WIDTH);
+    overlayOpacity.setValue(0);
+    iconRotation.setValue(0);
+  };
+
+  const openMenu = (nav) => {
+    if (nav) navRef.current = nav;
+    setMenuMounted(true);
+    setMenuVisible(true);
+    Animated.parallel([
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 80,
+        friction: 12,
+      }),
+      Animated.timing(overlayOpacity, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+      Animated.timing(iconRotation, {
+        toValue: 1,
+        duration: 420,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const closeMenu = () => {
+    setMenuVisible(false);
+    Animated.parallel([
+      Animated.timing(slideAnim,      { toValue: -MENU_WIDTH, duration: 300, useNativeDriver: true }),
+      Animated.timing(overlayOpacity, { toValue: 0,           duration: 250, useNativeDriver: true }),
+      Animated.timing(iconRotation,   { toValue: 0,           duration: 420, useNativeDriver: true }),
+    ]).start(() => {
+      setMenuMounted(false);
+      resetAnimValues();
+    });
+  };
+
+  const handleMenuItemPress = (screen) => {
+    // Remove overlays from the tree immediately so the destination screen
+    // is never blocked by them, regardless of platform pointer-event behaviour.
+    setMenuMounted(false);
+    setMenuVisible(false);
+    resetAnimValues();
+    if (screen === 'MaterialsList' && navRef.current) {
+      navRef.current.navigate(screen);
+    }
+    // Screens for other options will be created later
+  };
+
+  // Full 360° spin on open, reverse on close — icon swaps at the 180° midpoint
+  const spin = iconRotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+  const hamburgerOpacity = iconRotation.interpolate({
+    inputRange: [0, 0.42, 0.58],
+    outputRange: [1, 0, 0],
+  });
+  const xOpacity = iconRotation.interpolate({
+    inputRange: [0.42, 0.58, 1],
+    outputRange: [0, 1, 1],
+  });
+
+  const renderMenuIcon = (color = '#FFFFFF') => (
+    <Animated.View style={{ transform: [{ rotate: spin }], width: 24, height: 24 }}>
+      <Animated.View style={{ position: 'absolute', top: 0, left: 0, opacity: hamburgerOpacity }}>
+        <Ionicons name="menu-outline" size={24} color={color} />
+      </Animated.View>
+      <Animated.View style={{ position: 'absolute', top: 0, left: 0, opacity: xOpacity }}>
+        <Ionicons name="close-outline" size={24} color={color} />
+      </Animated.View>
+    </Animated.View>
+  );
+
   return (
-    <Stack.Navigator screenOptions={defaultScreenOptions}>
-      <Stack.Screen
-        name="Home"
-        component={HomeScreen}
-        options={({ navigation: nav }) => ({
-          headerTitle: () => (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="construct-outline" size={24} color="#FFFFFF" />
-              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 17 }}>
-                Gestor de Obras
-              </Text>
-            </View>
-          ),
-          headerLeft: () => (
-            <TouchableOpacity
-              onPress={onLogout}
-              style={{ marginLeft: 4 }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="log-out-outline" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
-          ),
-          headerRight: () => (
-            <TouchableOpacity
-              onPress={() => nav.navigate('MaterialsList')}
-              style={{ marginRight: 4 }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="cube-outline" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
-          ),
-        })}
-      />
+    <View style={{ flex: 1 }}>
+      <Stack.Navigator screenOptions={defaultScreenOptions}>
+        <Stack.Screen
+          name="Home"
+          component={HomeScreen}
+          options={({ navigation: nav }) => ({
+            headerTitle: () => (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="construct-outline" size={24} color="#FFFFFF" />
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 17 }}>
+                  Gestor de Obras
+                </Text>
+              </View>
+            ),
+            headerLeft: () => (
+              <TouchableOpacity
+                onPress={onLogout}
+                style={{ marginLeft: 4 }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="log-out-outline" size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+            ),
+            headerRight: () => (
+              <TouchableOpacity
+                onPress={() => menuVisible ? closeMenu() : openMenu(nav)}
+                style={{ marginRight: 4 }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                {renderMenuIcon()}
+              </TouchableOpacity>
+            ),
+          })}
+        />
 
-      <Stack.Screen
-        name="NovaObra"
-        component={NovaObraScreen}
-        options={{ title: 'Nova Obra' }}
-      />
-      <Stack.Screen
-        name="EditObra"
-        component={EditObraScreen}
-        options={{ title: 'Editar Obra' }}
-      />
+        <Stack.Screen
+          name="NovaObra"
+          component={NovaObraScreen}
+          options={{ title: 'Nova Obra' }}
+        />
+        <Stack.Screen
+          name="EditObra"
+          component={EditObraScreen}
+          options={{ title: 'Editar Obra' }}
+        />
 
-      <Stack.Screen
-        name="ObraDetalhes"
-        component={ObraDetalhesScreen}
-        options={({ route }) => ({
-          title: route.params?.obraName || 'Detalhes',
-        })}
-      />
+        <Stack.Screen
+          name="ObraDetalhes"
+          component={ObraDetalhesScreen}
+          options={({ route }) => ({
+            title: route.params?.obraName || 'Detalhes',
+          })}
+        />
 
-      <Stack.Screen
-        name="Atividades"
-        component={AtividadesScreen}
-        options={{ title: 'Atividades' }}
-      />
-      <Stack.Screen
-        name="CreateActivity"
-        component={CreateActivityScreen}
-        options={({ route }) => ({
-          title: route.params?.activity ? 'Editar Atividade' : 'Nova Atividade',
-        })}
-      />
-      <Stack.Screen
-        name="Fotos"
-        component={FotosScreen}
-        options={{ title: 'Galeria de Fotos' }}
-      />
-      <Stack.Screen
-        name="EditPhoto"
-        component={EditPhotoScreen}
-        options={{ title: 'Editar Foto' }}
-      />
-      <Stack.Screen
-        name="PhotoViewer"
-        component={PhotoViewerScreen}
-        options={{
-          headerShown: false,
-          animation: 'fade',
-          contentStyle: { backgroundColor: '#000000' },
-        }}
-      />
-      <Stack.Screen
-        name="Documentos"
-        component={DocumentosScreen}
-        options={{ title: 'Documentos' }}
-      />
-      <Stack.Screen
-        name="EditDocument"
-        component={EditDocumentScreen}
-        options={{ title: 'Editar Documento' }}
-      />
+        <Stack.Screen
+          name="Atividades"
+          component={AtividadesScreen}
+          options={{ title: 'Atividades' }}
+        />
+        <Stack.Screen
+          name="CreateActivity"
+          component={CreateActivityScreen}
+          options={({ route }) => ({
+            title: route.params?.activity ? 'Editar Atividade' : 'Nova Atividade',
+          })}
+        />
+        <Stack.Screen
+          name="Fotos"
+          component={FotosScreen}
+          options={{ title: 'Galeria de Fotos' }}
+        />
+        <Stack.Screen
+          name="EditPhoto"
+          component={EditPhotoScreen}
+          options={{ title: 'Editar Foto' }}
+        />
+        <Stack.Screen
+          name="PhotoViewer"
+          component={PhotoViewerScreen}
+          options={{
+            headerShown: false,
+            animation: 'fade',
+            contentStyle: { backgroundColor: '#000000' },
+          }}
+        />
+        <Stack.Screen
+          name="Documentos"
+          component={DocumentosScreen}
+          options={{ title: 'Documentos' }}
+        />
+        <Stack.Screen
+          name="EditDocument"
+          component={EditDocumentScreen}
+          options={{ title: 'Editar Documento' }}
+        />
 
-      <Stack.Screen
-        name="Materiais"
-        component={ObraMateriaisScreen}
-        options={{ title: 'Materiais' }}
-      />
+        <Stack.Screen
+          name="Materiais"
+          component={ObraMateriaisScreen}
+          options={{ title: 'Materiais' }}
+        />
 
-      <Stack.Screen
-        name="MaterialsList"
-        component={MaterialsListScreen}
-        options={{ title: 'Catalogo de Materiais' }}
-      />
-      <Stack.Screen
-        name="CreateMaterial"
-        component={CreateMaterialScreen}
-        options={({ route }) => ({
-          title: route.params?.materialId ? 'Editar Material' : 'Novo Material',
-        })}
-      />
-    </Stack.Navigator>
+        <Stack.Screen
+          name="MaterialsList"
+          component={MaterialsListScreen}
+          options={{ title: 'Catálogo de Materiais' }}
+        />
+        <Stack.Screen
+          name="CreateMaterial"
+          component={CreateMaterialScreen}
+          options={({ route }) => ({
+            title: route.params?.materialId ? 'Editar Material' : 'Novo Material',
+          })}
+        />
+      </Stack.Navigator>
+
+      {/* Overlays are fully unmounted when the menu is not in use */}
+      {menuMounted && (
+        <>
+          {/* Dark backdrop */}
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={closeMenu}
+            style={[menuStyles.backdrop, { top: OVERLAY_TOP }]}
+          >
+            <Animated.View
+              style={[StyleSheet.absoluteFill, { opacity: overlayOpacity, backgroundColor: 'rgba(0,0,0,0.55)' }]}
+            />
+          </TouchableOpacity>
+
+          {/* Sliding panel */}
+          <Animated.View
+            style={[menuStyles.panel, { top: OVERLAY_TOP, transform: [{ translateX: slideAnim }] }]}
+          >
+            {MENU_ITEMS.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={menuStyles.item}
+                onPress={() => handleMenuItemPress(item.screen)}
+                activeOpacity={0.7}
+              >
+                <View style={menuStyles.itemIconWrap}>
+                  <Ionicons name={item.icon} size={22} color={colors.primary} />
+                </View>
+                <Text style={menuStyles.itemLabel}>{item.label}</Text>
+                <Ionicons name="chevron-forward-outline" size={16} color="#BBBBBB" />
+              </TouchableOpacity>
+            ))}
+          </Animated.View>
+        </>
+      )}
+    </View>
   );
 }
+
+const menuStyles = StyleSheet.create({
+  backdrop: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  panel: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+    width: MENU_WIDTH,
+    backgroundColor: '#FFFFFF',
+    elevation: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: -3, height: 0 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E8E8E8',
+  },
+  itemIconWrap: {
+    width: 36,
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  itemLabel: {
+    flex: 1,
+    fontSize: 15,
+    color: '#333333',
+    fontWeight: '500',
+  },
+});
+
+// ─── Deep-link helpers ───────────────────────────────────────────────────────
 
 function parseFragment(url) {
   try {
