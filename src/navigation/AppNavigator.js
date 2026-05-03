@@ -22,6 +22,7 @@ import DocumentosScreen from '../screens/DocumentosScreen';
 import EditDocumentScreen from '../screens/EditDocumentScreen';
 import MaterialsListScreen from '../screens/Materials/MaterialsListScreen';
 import CreateMaterialScreen from '../screens/Materials/CreateMaterialScreen';
+import CriarOrcamentoScreen from '../screens/CriarOrcamentoScreen';
 import ObraMateriaisScreen from '../screens/ObraMateriaisScreen';
 import LoginScreen from '../screens/Auth/LoginScreen';
 import RegisterScreen from '../screens/Auth/RegisterScreen';
@@ -133,10 +134,11 @@ function AppStack({ onLogout }) {
     setMenuMounted(false);
     setMenuVisible(false);
     resetAnimValues();
-    if (screen === 'MaterialsList' && navRef.current) {
+    const navigableScreens = ['MaterialsList', 'CriarOrcamento'];
+    if (navigableScreens.includes(screen) && navRef.current) {
       navRef.current.navigate(screen);
     }
-    // Screens for other options will be created later
+    // ChatQuestion, Linguagem, Configuracoes will be added later
   };
 
   // Full 360° spin on open, reverse on close — icon swaps at the 180° midpoint
@@ -278,6 +280,11 @@ function AppStack({ onLogout }) {
           options={({ route }) => ({
             title: route.params?.materialId ? 'Editar Material' : 'Novo Material',
           })}
+        />
+        <Stack.Screen
+          name="CriarOrcamento"
+          component={CriarOrcamentoScreen}
+          options={{ title: 'Criar Orçamento' }}
         />
       </Stack.Navigator>
 
