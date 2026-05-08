@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet,
   TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Modal,
@@ -38,6 +38,40 @@ function createFormFromObra(obra) {
     endDate: isoToInputDate(obra?.endDate),
     manualStatus: obra?.manualStatus ?? null,
   };
+}
+
+function getValidationErrors(form) {
+  const nextErrors = {};
+
+  if (!form.name.trim()) nextErrors.name = 'Nome obrigatorio';
+  if (!form.client.trim()) nextErrors.client = 'Cliente obrigatorio';
+  if (!form.totalAreaM2.trim()) nextErrors.totalAreaM2 = 'Total em M2 obrigatorio';
+  else if (parseNumericInput(form.totalAreaM2) <= 0) {
+    nextErrors.totalAreaM2 = 'Total em M2 deve ser maior que zero';
+  }
+
+  return nextErrors;
+}
+
+function buildObraUpdates(form, fallbackStartDate) {
+  return {
+    name: form.name.trim(),
+    client: form.client.trim(),
+    description: form.description.trim(),
+    address: form.address.trim(),
+    totalAreaM2: parseNumericInput(form.totalAreaM2),
+    manualStatus: form.manualStatus,
+    startDate: form.startDate
+      ? new Date(form.startDate + 'T00:00:00').toISOString()
+      : fallbackStartDate,
+    endDate: form.endDate
+      ? new Date(form.endDate + 'T00:00:00').toISOString()
+      : null,
+  };
+}
+
+function getSaveSignature(form, fallbackStartDate) {
+  return JSON.stringify(buildObraUpdates(form, fallbackStartDate));
 }
 
 function DateField({
@@ -126,12 +160,72 @@ export default function EditObraScreen({ route, navigation }) {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [saveStatus, setSaveStatus] = useState('saved');
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
+  const saveTimerRef = useRef(null);
+  const lastSavedSignatureRef = useRef('');
 
   useEffect(() => {
-    setForm(createFormFromObra(obra));
+    const nextForm = createFormFromObra(obra);
+    setForm(nextForm);
+    lastSavedSignatureRef.current = getSaveSignature(nextForm, obra?.startDate);
+    setSaveStatus('saved');
   }, [obra]);
+
+  useEffect(() => () => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (!obra) return undefined;
+
+    const nextErrors = getValidationErrors(form);
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      setSaveStatus('invalid');
+      return undefined;
+    }
+
+    const signature = getSaveSignature(form, obra.startDate);
+
+    if (signature === lastSavedSignatureRef.current) {
+      setSaveStatus('saved');
+      return undefined;
+    }
+
+    setSaveStatus('pending');
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+
+    saveTimerRef.current = setTimeout(async () => {
+      setLoading(true);
+      setSaveStatus('saving');
+      try {
+        await updateObra(obraId, buildObraUpdates(form, obra.startDate));
+        lastSavedSignatureRef.current = signature;
+        setSaveStatus('saved');
+      } catch {
+        setSaveStatus('error');
+        Alert.alert('Erro', 'Nao foi possivel atualizar a obra. Tente novamente.');
+      } finally {
+        setLoading(false);
+      }
+    }, 700);
+
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, [form, obra, obraId, updateObra]);
+
+  const saveStatusLabel = {
+    pending: 'Alteracao pendente...',
+    saving: 'Salvando...',
+    saved: 'Salvo automaticamente',
+    invalid: 'Preencha os campos obrigatorios para salvar',
+    error: 'Erro ao salvar',
+  }[saveStatus];
 
   if (!obra) {
     return (
@@ -166,48 +260,6 @@ export default function EditObraScreen({ route, navigation }) {
     if (Platform.OS === 'android') setShowEndDatePicker(false);
     if (event.type === 'dismissed' || !selectedDate) return;
     set('endDate', dateToString(selectedDate));
-  };
-
-  const validate = () => {
-    const nextErrors = {};
-
-    if (!form.name.trim()) nextErrors.name = 'Nome é obrigatório';
-    if (!form.client.trim()) nextErrors.client = 'Cliente é obrigatório';
-    if (!form.totalAreaM2.trim()) nextErrors.totalAreaM2 = 'Total em M² é obrigatório';
-    else if (parseNumericInput(form.totalAreaM2) <= 0) {
-      nextErrors.totalAreaM2 = 'Total em M² deve ser maior que zero';
-    }
-
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
-  };
-
-  const handleSubmit = async () => {
-    if (!validate()) return;
-
-    setLoading(true);
-    try {
-      await updateObra(obraId, {
-        name: form.name.trim(),
-        client: form.client.trim(),
-        description: form.description.trim(),
-        address: form.address.trim(),
-        totalAreaM2: parseNumericInput(form.totalAreaM2),
-        manualStatus: form.manualStatus,
-        startDate: form.startDate
-          ? new Date(form.startDate + 'T00:00:00').toISOString()
-          : obra.startDate,
-        endDate: form.endDate
-          ? new Date(form.endDate + 'T00:00:00').toISOString()
-          : null,
-      });
-
-      navigation.goBack();
-    } catch {
-      Alert.alert('Erro', 'Não foi possível atualizar a obra. Tente novamente.');
-    } finally {
-      setLoading(false);
-    }
   };
 
   return (
@@ -310,14 +362,31 @@ export default function EditObraScreen({ route, navigation }) {
           </View>
 
           <View style={styles.btnGroup}>
+            <View style={styles.saveState}>
+              <Ionicons
+                name={
+                  saveStatus === 'error'
+                    ? 'alert-circle-outline'
+                    : saveStatus === 'invalid'
+                      ? 'information-circle-outline'
+                      : loading
+                        ? 'cloud-upload-outline'
+                        : 'checkmark-circle-outline'
+                }
+                size={18}
+                color={saveStatus === 'error' ? colors.danger : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.saveStateText,
+                  saveStatus === 'error' && { color: colors.danger },
+                ]}
+              >
+                {saveStatusLabel}
+              </Text>
+            </View>
             <Button
-              title="Salvar Alterações"
-              onPress={handleSubmit}
-              loading={loading}
-              icon={<Ionicons name="save-outline" size={20} color="#fff" />}
-            />
-            <Button
-              title="Cancelar"
+              title="Voltar"
               onPress={() => navigation.goBack()}
               variant="outline"
               disabled={loading}
@@ -362,6 +431,18 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   btnGroup: { paddingHorizontal: 16, marginTop: 24, gap: 12 },
+  saveState: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  saveStateText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
   dateField: { marginBottom: 16 },
   dateLabel: { fontSize: 14, fontWeight: '500', color: colors.text, marginBottom: 6 },
   dateLabelOpt: { fontWeight: '400', color: colors.textSecondary },

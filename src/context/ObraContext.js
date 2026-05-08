@@ -78,9 +78,8 @@ const ObraContext = createContext(null);
 // ─── Conversores entre formato do app (camelCase) e Supabase (snake_case) ────
 
 function toSupabaseRow(obra, userId) {
-  return {
+  const row = {
     id: obra.id,
-    user_id: userId,
     name: obra.name,
     client: obra.client,
     description: obra.description || null,
@@ -97,6 +96,17 @@ function toSupabaseRow(obra, userId) {
     created_at: obra.createdAt,
     updated_at: obra.updatedAt,
   };
+
+  if (userId) {
+    row.user_id = userId;
+  }
+
+  return row;
+}
+
+function toSupabaseUpdateRow(obra) {
+  const { id, user_id: _userId, created_at: _createdAt, ...row } = toSupabaseRow(obra);
+  return row;
 }
 
 function fromSupabaseRow(row) {
@@ -120,6 +130,39 @@ function fromSupabaseRow(row) {
   };
 }
 
+function isNewerThan(dateA, dateB) {
+  const timeA = Date.parse(dateA);
+  const timeB = Date.parse(dateB);
+
+  if (Number.isNaN(timeA)) return false;
+  if (Number.isNaN(timeB)) return true;
+
+  return timeA > timeB;
+}
+
+function mergeRemoteWithNewerLocal(remoteObras, localObras) {
+  const localById = new Map(localObras.map((obra) => [obra.id, obra]));
+  const remoteIds = new Set(remoteObras.map((obra) => obra.id));
+
+  const merged = remoteObras.map((remoteObra) => {
+    const localObra = localById.get(remoteObra.id);
+
+    if (localObra && isNewerThan(localObra.updatedAt, remoteObra.updatedAt)) {
+      return localObra;
+    }
+
+    return remoteObra;
+  });
+
+  localObras.forEach((localObra) => {
+    if (!remoteIds.has(localObra.id)) {
+      merged.push(localObra);
+    }
+  });
+
+  return merged;
+}
+
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
 export function ObraProvider({ children }) {
@@ -128,13 +171,34 @@ export function ObraProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   // Envia uma obra normalizada ao Supabase (upsert)
-  const syncToSupabase = useCallback(async (obra) => {
+  const syncNewObraToSupabase = useCallback(async (obra) => {
     if (!user?.id) return;
     const { error } = await supabase
       .from('obras')
       .upsert(toSupabaseRow(obra, user.id));
     if (error) {
       console.error('[ObraContext] Erro ao sincronizar com Supabase:', error.message, error);
+    }
+  }, [user]);
+
+  const syncExistingObraToSupabase = useCallback(async (obra) => {
+    if (!user?.id || !obra?.id) return;
+
+    const { data, error } = await supabase
+      .from('obras')
+      .update(toSupabaseUpdateRow(obra), { returning: 'representation' })
+      .eq('id', obra.id);
+
+    if (error) {
+      console.warn('[ObraContext] Erro ao sincronizar com Supabase:', error.message, error);
+      throw error;
+    }
+
+    if (Array.isArray(data) && data.length === 0) {
+      console.warn(
+        '[ObraContext] Supabase nao atualizou a obra. Verifique se o usuario tem role admin em profiles e se as policies RLS de update foram aplicadas.',
+        { obraId: obra.id, userId: user.id, userRole: user.role }
+      );
     }
   }, [user]);
 
@@ -154,11 +218,11 @@ export function ObraProvider({ children }) {
     try {
       const all = await obraService.getObras();
       const obra = all.find((o) => o.id === obraId);
-      if (obra) await syncToSupabase(obra);
+      if (obra) await syncExistingObraToSupabase(obra);
     } catch (err) {
       console.error('[ObraContext] Erro ao sincronizar pós-operação:', err);
     }
-  }, [user, syncToSupabase]);
+  }, [user, syncExistingObraToSupabase]);
 
   // Carrega obras: Supabase → AsyncStorage → normalization → estado
   const loadObras = useCallback(async () => {
@@ -172,7 +236,9 @@ export function ObraProvider({ children }) {
 
         if (!error && data) {
           // Salva no AsyncStorage para que a normalização do obraService funcione
-          await storageService.saveObras(data.map(fromSupabaseRow));
+          const remoteObras = data.map(fromSupabaseRow);
+          const localObras = await storageService.getObras();
+          await storageService.saveObras(mergeRemoteWithNewerLocal(remoteObras, localObras));
         } else if (error) {
           console.warn('[ObraContext] Supabase indisponível, usando AsyncStorage:', error.message);
         }
@@ -205,15 +271,17 @@ export function ObraProvider({ children }) {
 
   const addObra = async (obraData) => {
     const newObra = await obraService.createObra(obraData);
-    await syncToSupabase(newObra);
+    await syncNewObraToSupabase(newObra);
     await loadObras();
     return newObra;
   };
 
   const updateObra = async (id, updates) => {
     const updated = await obraService.updateObra(id, updates);
-    if (updated) await syncToSupabase(updated);
-    await loadObras();
+    if (updated) {
+      setObras((current) => current.map((obra) => (obra.id === id ? updated : obra)));
+      await syncExistingObraToSupabase(updated);
+    }
     return updated;
   };
 
