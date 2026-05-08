@@ -73,7 +73,7 @@ function parseFragment(url) {
       if (eqIdx === -1) return
       try {
         params[decodeURIComponent(pair.slice(0, eqIdx))] = decodeURIComponent(pair.slice(eqIdx + 1))
-      } catch {}
+      } catch { }
     })
     return params
   } catch {
