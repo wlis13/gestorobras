@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, FlatList,
   StyleSheet, Alert, ActivityIndicator, Platform, Modal, KeyboardAvoidingView,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
@@ -37,6 +38,8 @@ const NOTAS_MAX = 300;
 const PAGAMENTO_MAX = 120;
 const UNITS = ['Dias', 'Semanas', 'Meses'];
 const BUDGET_OPTIONS = Array.from({ length: 999 }, (_, i) => String(i + 1).padStart(3, '0'));
+const BUDGET_SEQUENCE_KEY = '@gestor_obras:budget_sequence_by_year';
+const DEFAULT_NEXT_BUDGET_NUMBER = 5;
 
 // #E9BD50 → rgb(233/255, 189/255, 80/255)
 const GOLD_RGB = rgb(0.914, 0.741, 0.314);
@@ -44,6 +47,43 @@ const GOLD_RGB = rgb(0.914, 0.741, 0.314);
 const clean = (value) => String(value ?? '').trim();
 
 const onlyDigits = (value) => String(value ?? '').replace(/\D/g, '');
+
+const padBudgetNumber = (value) => {
+  const digits = onlyDigits(value).slice(0, 3);
+  return digits ? digits.padStart(3, '0') : '';
+};
+
+const parseBudgetNumber = (value) => {
+  const parsed = parseInt(onlyDigits(value), 10);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const readBudgetSequence = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(BUDGET_SEQUENCE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const getNextBudgetNumberForYear = async (year) => {
+  const sequence = await readBudgetSequence();
+  const lastNumber = parseBudgetNumber(sequence[year]);
+  const defaultNextNumber = year === currentYear() ? DEFAULT_NEXT_BUDGET_NUMBER : 1;
+  const nextNumber = lastNumber > 0 ? lastNumber + 1 : defaultNextNumber;
+  return String(Math.min(nextNumber, 999)).padStart(3, '0');
+};
+
+const saveLastBudgetNumberForYear = async (year, number) => {
+  const parsedNumber = parseBudgetNumber(number);
+  if (!year || parsedNumber <= 0) return;
+
+  const sequence = await readBudgetSequence();
+  const currentLast = parseBudgetNumber(sequence[year]);
+  sequence[year] = String(Math.max(currentLast, parsedNumber)).padStart(3, '0');
+  await AsyncStorage.setItem(BUDGET_SEQUENCE_KEY, JSON.stringify(sequence));
+};
 
 const formatPostalCode = (value) => {
   const digits = onlyDigits(value).slice(0, 7);
@@ -319,6 +359,20 @@ export default function CriarOrcamentoScreen() {
     'Este orçamento é válido por 30 dias.'
   );
 
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadNextBudgetNumber() {
+      const nextNumber = await getNextBudgetNumberForYear(ano || currentYear());
+      if (mounted) setNumero(nextNumber);
+    }
+
+    loadNextBudgetNumber();
+    return () => {
+      mounted = false;
+    };
+  }, [ano]);
+
   const addItem = () => {
     if (trabalhos.length >= 12) return;
     setTrabalhos((prev) => [...prev, newItem(Date.now().toString())]);
@@ -331,6 +385,14 @@ export default function CriarOrcamentoScreen() {
 
   const updateItem = (id, value) => {
     setTrabalhos((prev) => prev.map((t) => (t.id === id ? { ...t, descricao: value } : t)));
+  };
+
+  const updateBudgetNumber = (value) => {
+    setNumero(onlyDigits(value).slice(0, 3));
+  };
+
+  const normalizeBudgetNumber = () => {
+    setNumero((prev) => padBudgetNumber(prev));
   };
 
   const saveAddress = () => {
@@ -370,6 +432,10 @@ export default function CriarOrcamentoScreen() {
       } else {
         Alert.alert('PDF gerado', `Ficheiro guardado em:\n${uri}`);
       }
+
+      await saveLastBudgetNumberForYear(ano || currentYear(), numero);
+      const nextNumber = await getNextBudgetNumberForYear(ano || currentYear());
+      setNumero(nextNumber);
     } catch (e) {
       console.error(e);
       Alert.alert('Erro', 'Não foi possível gerar o PDF. Tente novamente.');
@@ -389,22 +455,30 @@ export default function CriarOrcamentoScreen() {
           <Text style={s.sectionTitle}>Informações do Orçamento</Text>
 
           <View style={s.row}>
-            <View style={[s.field, { flex: 1.2 }]}>
+            <View style={[s.field, s.budgetNumberField]}>
               <Text style={s.label}>Orçamento Nº</Text>
               <View style={s.numberRow}>
-                <TouchableOpacity
-                  style={[s.input, s.inputSmall, s.selectInput]}
-                  onPress={() => setBudgetModalVisible(true)}
-                  activeOpacity={0.75}
-                >
-                  <Text style={[s.selectInputText, !numero && s.placeholderText]}>
-                    {numero || '001'}
-                  </Text>
-                  <Ionicons name="chevron-down-outline" size={16} color={colors.textSecondary} />
-                </TouchableOpacity>
+                <View style={[s.input, s.budgetNumberInputWrap]}>
+                  <TextInput
+                    style={s.budgetNumberInput}
+                    value={numero}
+                    onChangeText={updateBudgetNumber}
+                    onBlur={normalizeBudgetNumber}
+                    keyboardType="numeric"
+                    maxLength={3}
+                    placeholder="001"
+                  />
+                  <TouchableOpacity
+                    style={s.budgetPickerBtn}
+                    onPress={() => setBudgetModalVisible(true)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="chevron-down-outline" size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
                 <Text style={s.slash}>/</Text>
                 <TextInput
-                  style={[s.input, s.inputSmall]}
+                  style={[s.input, s.yearInput]}
                   value={ano}
                   onChangeText={setAno}
                   keyboardType="numeric"
@@ -798,6 +872,7 @@ const s = StyleSheet.create({
 
   row: { flexDirection: 'row', gap: 12 },
   field: { marginBottom: 10 },
+  budgetNumberField: { width: 156, marginBottom: 10 },
   label: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 },
 
   input: {
@@ -811,6 +886,30 @@ const s = StyleSheet.create({
     backgroundColor: '#FAFBFC',
   },
   inputSmall: { flex: 1, textAlign: 'center' },
+  yearInput: { width: 66, textAlign: 'center' },
+  budgetNumberInputWrap: {
+    width: 74,
+    minHeight: 40,
+    paddingHorizontal: 8,
+    paddingVertical: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  budgetNumberInput: {
+    flex: 1,
+    height: 40,
+    padding: 0,
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text ?? '#111',
+  },
+  budgetPickerBtn: {
+    width: 20,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   multiline: { textAlignVertical: 'top', paddingTop: 10 },
   selectInput: {
     minHeight: 40,
