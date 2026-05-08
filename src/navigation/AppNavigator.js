@@ -23,6 +23,7 @@ import EditDocumentScreen from '../screens/EditDocumentScreen';
 import MaterialsListScreen from '../screens/Materials/MaterialsListScreen';
 import CreateMaterialScreen from '../screens/Materials/CreateMaterialScreen';
 import CriarOrcamentoScreen from '../screens/CriarOrcamentoScreen';
+import ChatQuestionScreen from '../screens/ChatQuestionScreen';
 import ObraMateriaisScreen from '../screens/ObraMateriaisScreen';
 import LoginScreen from '../screens/Auth/LoginScreen';
 import RegisterScreen from '../screens/Auth/RegisterScreen';
@@ -134,11 +135,11 @@ function AppStack({ onLogout }) {
     setMenuMounted(false);
     setMenuVisible(false);
     resetAnimValues();
-    const navigableScreens = ['MaterialsList', 'CriarOrcamento'];
+    const navigableScreens = ['MaterialsList', 'CriarOrcamento', 'ChatQuestion'];
     if (navigableScreens.includes(screen) && navRef.current) {
       navRef.current.navigate(screen);
     }
-    // ChatQuestion, Linguagem, Configuracoes will be added later
+    // Linguagem and Configuracoes will be added later
   };
 
   // Full 360° spin on open, reverse on close — icon swaps at the 180° midpoint
@@ -285,6 +286,11 @@ function AppStack({ onLogout }) {
           name="CriarOrcamento"
           component={CriarOrcamentoScreen}
           options={{ title: 'Criar Orçamento' }}
+        />
+        <Stack.Screen
+          name="ChatQuestion"
+          component={ChatQuestionScreen}
+          options={{ title: 'ChatQuestion' }}
         />
       </Stack.Navigator>
 
