@@ -30,6 +30,117 @@ const normalizeMessages = (messages: unknown) => {
     }));
 };
 
+const stringifyCompact = (value: unknown, maxLength = 700) => {
+  if (value === null || value === undefined || value === '') return '';
+
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  if (!text) return '';
+
+  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
+};
+
+const readString = (row: Record<string, unknown>, key: string) =>
+  typeof row[key] === 'string' ? (row[key] as string).trim() : '';
+
+const readNumber = (row: Record<string, unknown>, key: string) =>
+  typeof row[key] === 'number' ? row[key] as number : null;
+
+const fetchSupabaseRows = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  table: string,
+  query = 'select=*'
+) => {
+  const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${query}`, {
+    headers: {
+      apikey: supabaseAnonKey,
+      Authorization: authorization,
+      Accept: 'application/json',
+    },
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    console.warn(`[chat-question] Could not load ${table} context`, data);
+    return [];
+  }
+
+  return Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
+};
+
+const formatObraForContext = (row: Record<string, unknown>, index: number) => {
+  const activities = Array.isArray(row.activities) ? row.activities : [];
+  const materials = Array.isArray(row.materials) ? row.materials : [];
+  const documents = Array.isArray(row.documents) ? row.documents : [];
+  const photos = Array.isArray(row.photos) ? row.photos : [];
+  const totalArea = readNumber(row, 'total_area_m2');
+
+  return [
+    `${index + 1}. ${readString(row, 'name') || 'Obra sem nome'}`,
+    `cliente: ${readString(row, 'client') || 'nao informado'}`,
+    `status: ${readString(row, 'status') || 'nao informado'}`,
+    `endereco: ${readString(row, 'address') || 'nao informado'}`,
+    totalArea !== null ? `area_m2: ${totalArea}` : '',
+    `inicio: ${readString(row, 'start_date') || 'nao informado'}`,
+    `fim: ${readString(row, 'end_date') || 'nao informado'}`,
+    `descricao: ${stringifyCompact(row.description, 500) || 'nao informada'}`,
+    `atividades: ${stringifyCompact(activities, 900) || '[]'}`,
+    `materiais_da_obra: ${stringifyCompact(materials, 1200) || '[]'}`,
+    `documentos: ${documents.length}`,
+    `fotos: ${photos.length}`,
+    `atualizado_em: ${readString(row, 'updated_at') || 'nao informado'}`,
+  ].filter(Boolean).join(' | ');
+};
+
+const formatMaterialForContext = (row: Record<string, unknown>, index: number) => {
+  const price = readNumber(row, 'price');
+  const consumption = readNumber(row, 'consumption_per_m2');
+  const density = readNumber(row, 'density_kg_per_liter');
+
+  return [
+    `${index + 1}. ${readString(row, 'name') || 'Produto sem nome'}`,
+    `unidade: ${readString(row, 'unit') || 'nao informada'}`,
+    price !== null ? `preco: ${price}` : '',
+    consumption !== null ? `consumo_por_m2: ${consumption}` : '',
+    density !== null ? `densidade_kg_l: ${density}` : '',
+    `ficha_tecnica: ${readString(row, 'technical_sheet') || readString(row, 'technical_sheet_file') || 'nao informada'}`,
+    `atualizado_em: ${readString(row, 'updated_at') || readString(row, 'created_at') || 'nao informado'}`,
+  ].filter(Boolean).join(' | ');
+};
+
+const trimContext = (text: string, maxLength = 18000) => {
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength)}\n\n[Contexto truncado por limite de tamanho. Se precisar, peca uma consulta mais especifica.]`;
+};
+
+const buildAppContext = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string
+) => {
+  const [obras, materials] = await Promise.all([
+    fetchSupabaseRows(supabaseUrl, supabaseAnonKey, authorization, 'obras', 'select=*&order=created_at.desc'),
+    fetchSupabaseRows(supabaseUrl, supabaseAnonKey, authorization, 'materials', 'select=*&order=name.asc'),
+  ]);
+
+  const context = [
+    'CONTEXTO DO APP GESTOR DE OBRAS',
+    `Total de obras disponiveis para este usuario: ${obras.length}`,
+    obras.length
+      ? obras.map(formatObraForContext).join('\n')
+      : 'Nenhuma obra encontrada para este usuario.',
+    '',
+    `Total de produtos/materiais disponiveis para este usuario: ${materials.length}`,
+    materials.length
+      ? materials.map(formatMaterialForContext).join('\n')
+      : 'Nenhum produto/material encontrado para este usuario.',
+  ].join('\n');
+
+  return trimContext(context);
+};
+
 
 const getChatCompletionText = (response: Record<string, unknown>) => {
   const choices = Array.isArray(response.choices) ? response.choices : [];
@@ -97,6 +208,7 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Message is required' }, 400);
   }
 
+  const appContext = await buildAppContext(supabaseUrl, supabaseAnonKey, authorization);
 
   const model = Deno.env.get('GROQ_MODEL') || 'llama-3.1-8b-instant';
   const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -112,7 +224,13 @@ Deno.serve(async (req) => {
       messages: [
         {
           role: 'system',
-          content: 'Voce e um assistente util dentro de um app de gestao de obras. Responda sempre em portugues, de forma clara e objetiva.',
+          content: [
+            'Voce e um assistente util dentro de um app de gestao de obras.',
+            'Responda sempre em portugues, de forma clara e objetiva.',
+            'Use o contexto do app abaixo para responder perguntas sobre obras, clientes, status, atividades, materiais e produtos.',
+            'Nao invente dados. Se a informacao nao estiver no contexto, diga que nao encontrou essa informacao nos dados disponiveis.',
+            appContext,
+          ].join('\n\n'),
         },
         ...messages,
       ],

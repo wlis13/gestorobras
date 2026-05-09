@@ -161,7 +161,7 @@ export default function ChatQuestionScreen({ navigation }) {
   }, []);
 
   useEffect(() => {
-    AsyncStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages)).catch(() => {});
+    AsyncStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages)).catch(() => { });
   }, [messages]);
 
   useEffect(() => {
@@ -169,11 +169,20 @@ export default function ChatQuestionScreen({ navigation }) {
   }, [messages, sending]);
 
   useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
+      Keyboard.scheduleLayoutAnimation?.(event);
       requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     });
 
-    return () => showSub.remove();
+    const hideSub = Keyboard.addListener('keyboardDidHide', (event) => {
+      Keyboard.scheduleLayoutAnimation?.(event);
+      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
 
   }, []);
 
@@ -236,8 +245,8 @@ export default function ChatQuestionScreen({ navigation }) {
     <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={s.keyboardRoot}
-        behavior="padding"
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 60}
       >
         <View style={s.header}>
           <TouchableOpacity style={s.headerIcon} onPress={() => navigation.goBack()} activeOpacity={0.75}>
@@ -264,7 +273,9 @@ export default function ChatQuestionScreen({ navigation }) {
           renderItem={({ item }) => <MessageItem item={item} />}
           contentContainerStyle={[
             s.list,
-            { paddingBottom: composerHeight + 20 },
+            {
+              paddingBottom: composerHeight + 20,
+            },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -363,7 +374,6 @@ const s = StyleSheet.create({
   },
   list: {
     flexGrow: 1,
-    justifyContent: 'flex-end',
     paddingHorizontal: 16,
     paddingTop: 18,
     gap: 18,
@@ -426,6 +436,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 8,
     backgroundColor: theme.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.border,
   },
   composer: {
     maxWidth: 720,
