@@ -290,7 +290,7 @@ function AppStack({ onLogout }) {
         <Stack.Screen
           name="ChatQuestion"
           component={ChatQuestionScreen}
-          options={{ headerShown: false }}
+          options={{ title: 'ChatQuestion' }}
         />
       </Stack.Navigator>
 

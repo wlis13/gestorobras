@@ -2,11 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+
   Animated,
+
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+
   Pressable,
   StyleSheet,
   Text,
@@ -15,11 +18,14 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+
 import { supabase } from '../services/supabase';
 
 const CHAT_STORAGE_KEY = '@gestor_obras:chat_question_messages';
+
 
 const theme = {
   bg: '#EEF1F5',
@@ -131,17 +137,20 @@ export default function ChatQuestionScreen({ navigation }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [composerHeight, setComposerHeight] = useState(84);
+
   const listRef = useRef(null);
 
   useEffect(() => {
     async function loadChat() {
       try {
         const storedMessages = await AsyncStorage.getItem(CHAT_STORAGE_KEY);
+
         if (!storedMessages) return;
 
         const parsedMessages = JSON.parse(storedMessages);
         if (Array.isArray(parsedMessages) && parsedMessages.length > 0) {
           setMessages(parsedMessages);
+
         }
       } catch {
         setMessages(initialMessages);
@@ -165,6 +174,7 @@ export default function ChatQuestionScreen({ navigation }) {
     });
 
     return () => showSub.remove();
+
   }, []);
 
   const clearChat = () => {
@@ -190,6 +200,7 @@ export default function ChatQuestionScreen({ navigation }) {
 
     try {
       const { data, error } = await supabase.functions.invoke('chat-question', {
+
         headers: {
           'Content-Type': 'application/json',
         },
@@ -201,19 +212,23 @@ export default function ChatQuestionScreen({ navigation }) {
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
+
       const answer = data?.text || 'Nao consegui gerar uma resposta agora.';
       setMessages((current) => [...current, createMessage('assistant', answer)]);
     } catch (error) {
       console.warn('[ChatQuestion] Erro Edge Function:', error?.message ?? error);
+
       const errorMessage = error?.message
         ? `Nao foi possivel enviar a mensagem: ${error.message}`
         : 'Nao foi possivel enviar a mensagem. Verifique a conexao e a configuracao da Edge Function.';
 
       setMessages((current) => [...current, createMessage('assistant', errorMessage)]);
+
     } finally {
       setSending(false);
     }
   };
+
 
   const hasText = input.trim().length > 0;
 
@@ -236,11 +251,13 @@ export default function ChatQuestionScreen({ navigation }) {
 
           <TouchableOpacity style={s.headerIcon} onPress={clearChat} activeOpacity={0.75}>
             <Ionicons name="ellipsis-horizontal" size={22} color={theme.text} />
+
           </TouchableOpacity>
         </View>
 
         <FlatList
           ref={listRef}
+
           style={s.messages}
           data={messages}
           keyExtractor={(item) => item.id}
@@ -297,6 +314,7 @@ export default function ChatQuestionScreen({ navigation }) {
               )}
             </Pressable>
           </View>
+
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -304,6 +322,7 @@ export default function ChatQuestionScreen({ navigation }) {
 }
 
 const s = StyleSheet.create({
+
   safe: {
     flex: 1,
     backgroundColor: theme.bg,

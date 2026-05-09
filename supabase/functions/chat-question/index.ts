@@ -30,6 +30,7 @@ const normalizeMessages = (messages: unknown) => {
     }));
 };
 
+
 const getChatCompletionText = (response: Record<string, unknown>) => {
   const choices = Array.isArray(response.choices) ? response.choices : [];
   const firstChoice = choices[0] as { message?: { content?: unknown } } | undefined;
@@ -50,6 +51,7 @@ const getChatCompletionText = (response: Record<string, unknown>) => {
   }
 
   return '';
+
 };
 
 Deno.serve(async (req) => {
@@ -61,13 +63,16 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
+
   const groqKey = Deno.env.get('GROQ_API_KEY');
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const authorization = req.headers.get('Authorization');
 
   if (!groqKey) {
     return jsonResponse({ error: 'GROQ_API_KEY is not configured' }, 500);
+
   }
 
   if (!supabaseUrl || !supabaseAnonKey || !authorization) {
@@ -92,15 +97,18 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Message is required' }, 400);
   }
 
+
   const model = Deno.env.get('GROQ_MODEL') || 'llama-3.1-8b-instant';
   const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${groqKey}`,
+
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       model,
+
       messages: [
         {
           role: 'system',
