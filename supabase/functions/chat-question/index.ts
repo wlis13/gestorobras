@@ -1,3 +1,5 @@
+import { buildInternetContext } from './services/internet/internetRouter.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -971,11 +973,12 @@ Deno.serve(async (req) => {
     lastUserMessage.includes('diagnostico da memoria') ||
     lastUserMessage.includes('debug memoria');
 
-  const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext] = await Promise.all([
+  const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext, internetContext] = await Promise.all([
     buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
     buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest),
     getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
     buildTechnicalSheetContext(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
+    buildInternetContext(lastUserMessageRaw),
   ]);
 
   if (isDiagnosticRequest) {
@@ -1004,6 +1007,12 @@ Deno.serve(async (req) => {
         `Materiais relacionados: ${technicalSheetContext.stats.matchedMaterials.length ? technicalSheetContext.stats.matchedMaterials.join(', ') : 'nenhum'}`,
         `Observacoes: ${technicalSheetContext.stats.notes.length ? technicalSheetContext.stats.notes.join(' | ') : 'nenhuma'}`,
         '',
+        'Diagnostico de internet controlada:',
+        `Usou internet: ${internetContext.used ? 'sim' : 'nao'}`,
+        `Motivo: ${internetContext.reason}`,
+        `Resultados: ${internetContext.results.length}`,
+        `Erros: ${internetContext.errors.length ? internetContext.errors.join(' | ') : 'nenhum'}`,
+        '',
         appContext.stats.obrasCount === 0 && appContext.stats.materialsCount === 0
           ? 'A Edge Function executou, mas nao conseguiu ler obras nem materiais para este usuario. Verifique deploy, login do usuario e policies RLS de SELECT nas tabelas obras e materials.'
           : 'A Edge Function conseguiu ler dados do Supabase para este usuario.',
@@ -1020,6 +1029,7 @@ Deno.serve(async (req) => {
       'Use o contexto do app abaixo para responder perguntas sobre obras, clientes, status, atividades, materiais e produtos.',
       'Use tambem a memoria persistente em Markdown apenas quando ela for relevante para a pergunta atual.',
       'Use a memoria persistente do usuario no Supabase para adaptar tom, preferencias, identidade, contexto profissional e continuidade da conversa.',
+      'Use informacoes externas somente quando elas aparecerem no bloco de internet controlada. Nao invente dados externos em tempo real.',
       memorySaveResult?.action === 'created'
         ? 'A ultima mensagem gerou uma nova memoria persistente relevante.'
         : '',
@@ -1031,6 +1041,7 @@ Deno.serve(async (req) => {
     userMemoryContext.text,
     appContext.text,
     technicalSheetContext.text,
+    internetContext.text,
     knowledgeContext.text,
   ]);
   const estimatedRequestTokens = estimateTokens(
