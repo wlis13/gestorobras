@@ -30,6 +30,20 @@ const normalizeMessages = (messages: unknown) => {
     }));
 };
 
+const normalizeTextForMatch = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+const getLastUserMessage = (messages: Array<{ role: 'user' | 'assistant'; content: string }>) => {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'user') return messages[index].content;
+  }
+
+  return '';
+};
+
 const stringifyCompact = (value: unknown, maxLength = 700) => {
   if (value === null || value === undefined || value === '') return '';
 
@@ -138,7 +152,15 @@ const buildAppContext = async (
       : 'Nenhum produto/material encontrado para este usuario.',
   ].join('\n');
 
-  return trimContext(context);
+  return {
+    text: trimContext(context),
+    stats: {
+      obrasCount: obras.length,
+      materialsCount: materials.length,
+      obrasSample: obras.slice(0, 5).map((obra) => readString(obra, 'name') || 'Obra sem nome'),
+      materialsSample: materials.slice(0, 5).map((material) => readString(material, 'name') || 'Produto sem nome'),
+    },
+  };
 };
 
 
@@ -209,6 +231,28 @@ Deno.serve(async (req) => {
   }
 
   const appContext = await buildAppContext(supabaseUrl, supabaseAnonKey, authorization);
+  const lastUserMessage = normalizeTextForMatch(getLastUserMessage(messages));
+
+  if (
+    lastUserMessage.includes('diagnostico do contexto') ||
+    lastUserMessage.includes('diagnostico contexto') ||
+    lastUserMessage.includes('debug contexto')
+  ) {
+    return jsonResponse({
+      text: [
+        'Diagnostico do contexto do Supabase:',
+        `Obras encontradas: ${appContext.stats.obrasCount}`,
+        `Materiais/produtos encontrados: ${appContext.stats.materialsCount}`,
+        `Exemplos de obras: ${appContext.stats.obrasSample.length ? appContext.stats.obrasSample.join(', ') : 'nenhuma'}`,
+        `Exemplos de materiais/produtos: ${appContext.stats.materialsSample.length ? appContext.stats.materialsSample.join(', ') : 'nenhum'}`,
+        '',
+        appContext.stats.obrasCount === 0 && appContext.stats.materialsCount === 0
+          ? 'A Edge Function executou, mas nao conseguiu ler obras nem materiais para este usuario. Verifique deploy, login do usuario e policies RLS de SELECT nas tabelas obras e materials.'
+          : 'A Edge Function conseguiu ler dados do Supabase para este usuario.',
+      ].join('\n'),
+      model: 'context-diagnostic',
+    });
+  }
 
   const model = Deno.env.get('GROQ_MODEL') || 'llama-3.1-8b-instant';
   const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -229,7 +273,7 @@ Deno.serve(async (req) => {
             'Responda sempre em portugues, de forma clara e objetiva.',
             'Use o contexto do app abaixo para responder perguntas sobre obras, clientes, status, atividades, materiais e produtos.',
             'Nao invente dados. Se a informacao nao estiver no contexto, diga que nao encontrou essa informacao nos dados disponiveis.',
-            appContext,
+            appContext.text,
           ].join('\n\n'),
         },
         ...messages,
