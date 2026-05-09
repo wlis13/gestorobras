@@ -6,4 +6,6 @@ declare namespace Deno {
   export function serve(
     handler: (request: Request) => Response | Promise<Response>
   ): void;
+
+  export function readTextFile(path: string | URL): Promise<string>;
 }

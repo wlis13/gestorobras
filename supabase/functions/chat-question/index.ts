@@ -30,6 +30,14 @@ const normalizeMessages = (messages: unknown) => {
     }));
 };
 
+const knowledgeFiles = [
+  'microcimento.md',
+  'epoxy.md',
+  'pu.md',
+  'terrazzo.md',
+  'ficar-materials.md',
+];
+
 const normalizeTextForMatch = (text: string) =>
   text
     .normalize('NFD')
@@ -127,6 +135,44 @@ const formatMaterialForContext = (row: Record<string, unknown>, index: number) =
 const trimContext = (text: string, maxLength = 18000) => {
   if (text.length <= maxLength) return text;
   return `${text.slice(0, maxLength)}\n\n[Contexto truncado por limite de tamanho. Se precisar, peca uma consulta mais especifica.]`;
+};
+
+const buildKnowledgeContext = async () => {
+  const loadedFiles = await Promise.all(
+    knowledgeFiles.map(async (fileName) => {
+      try {
+        const content = await Deno.readTextFile(new URL(`./knowledge/${fileName}`, import.meta.url));
+        const trimmed = content.trim();
+
+        if (!trimmed) return null;
+
+        return {
+          fileName,
+          content: `# Fonte: ${fileName}\n${trimmed}`,
+        };
+      } catch (error) {
+        console.warn(`[chat-question] Could not load knowledge file ${fileName}`, error);
+        return null;
+      }
+    })
+  );
+
+  const files = loadedFiles.filter((file): file is { fileName: string; content: string } => Boolean(file));
+  const text = files.length
+    ? [
+      'MEMORIA PERSISTENTE EM ARQUIVOS MARKDOWN',
+      'Use estas informacoes como base tecnica e institucional complementar aos dados do Supabase.',
+      ...files.map((file) => file.content),
+    ].join('\n\n---\n\n')
+    : 'MEMORIA PERSISTENTE EM ARQUIVOS MARKDOWN\nNenhum arquivo de conhecimento foi carregado.';
+
+  return {
+    text: trimContext(text, 14000),
+    stats: {
+      filesCount: files.length,
+      files: files.map((file) => file.fileName),
+    },
+  };
 };
 
 const buildAppContext = async (
@@ -230,13 +276,18 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Message is required' }, 400);
   }
 
-  const appContext = await buildAppContext(supabaseUrl, supabaseAnonKey, authorization);
+  const [appContext, knowledgeContext] = await Promise.all([
+    buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
+    buildKnowledgeContext(),
+  ]);
   const lastUserMessage = normalizeTextForMatch(getLastUserMessage(messages));
 
   if (
     lastUserMessage.includes('diagnostico do contexto') ||
     lastUserMessage.includes('diagnostico contexto') ||
-    lastUserMessage.includes('debug contexto')
+    lastUserMessage.includes('debug contexto') ||
+    lastUserMessage.includes('diagnostico da memoria') ||
+    lastUserMessage.includes('debug memoria')
   ) {
     return jsonResponse({
       text: [
@@ -245,6 +296,10 @@ Deno.serve(async (req) => {
         `Materiais/produtos encontrados: ${appContext.stats.materialsCount}`,
         `Exemplos de obras: ${appContext.stats.obrasSample.length ? appContext.stats.obrasSample.join(', ') : 'nenhuma'}`,
         `Exemplos de materiais/produtos: ${appContext.stats.materialsSample.length ? appContext.stats.materialsSample.join(', ') : 'nenhum'}`,
+        '',
+        'Diagnostico da memoria persistente:',
+        `Arquivos carregados: ${knowledgeContext.stats.filesCount}`,
+        `Fontes: ${knowledgeContext.stats.files.length ? knowledgeContext.stats.files.join(', ') : 'nenhuma'}`,
         '',
         appContext.stats.obrasCount === 0 && appContext.stats.materialsCount === 0
           ? 'A Edge Function executou, mas nao conseguiu ler obras nem materiais para este usuario. Verifique deploy, login do usuario e policies RLS de SELECT nas tabelas obras e materials.'
@@ -272,8 +327,10 @@ Deno.serve(async (req) => {
             'Voce e um assistente util dentro de um app de gestao de obras.',
             'Responda sempre em portugues, de forma clara e objetiva.',
             'Use o contexto do app abaixo para responder perguntas sobre obras, clientes, status, atividades, materiais e produtos.',
+            'Use tambem a memoria persistente em Markdown para responder perguntas tecnicas, materiais, aplicacoes e padroes internos.',
             'Nao invente dados. Se a informacao nao estiver no contexto, diga que nao encontrou essa informacao nos dados disponiveis.',
             appContext.text,
+            knowledgeContext.text,
           ].join('\n\n'),
         },
         ...messages,
