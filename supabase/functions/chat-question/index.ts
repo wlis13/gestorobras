@@ -32,6 +32,96 @@ const normalizeMessages = (messages: unknown) => {
     }));
 };
 
+const normalizeAttachments = (attachments: unknown): Attachment[] => {
+  if (!Array.isArray(attachments)) return [];
+
+  return attachments
+    .filter((attachment) => attachment && typeof attachment === 'object')
+    .slice(0, MAX_ATTACHMENTS)
+    .map((attachment) => {
+      const item = attachment as Record<string, unknown>;
+      return {
+        name: typeof item.name === 'string' ? item.name.slice(0, 120) : 'arquivo',
+        mimeType: typeof item.mimeType === 'string' ? item.mimeType : 'application/octet-stream',
+        size: typeof item.size === 'number' ? item.size : 0,
+        base64: typeof item.base64 === 'string' ? item.base64 : undefined,
+        text: typeof item.text === 'string' ? item.text.slice(0, MAX_TEXT_ATTACHMENT_CHARS) : undefined,
+      };
+    });
+};
+
+const buildAttachmentContext = (attachments: Attachment[]) => {
+  if (attachments.length === 0) {
+    return {
+      text: 'ANEXOS DO USUARIO\nNenhum arquivo foi anexado nesta mensagem.',
+      imageAttachments: [] as Attachment[],
+      stats: {
+        count: 0,
+        imagesCount: 0,
+        textCount: 0,
+        unsupportedCount: 0,
+        files: [] as string[],
+      },
+    };
+  }
+
+  const imageAttachments = attachments.filter((attachment) =>
+    attachment.mimeType.startsWith('image/') &&
+    Boolean(attachment.base64) &&
+    (attachment.base64?.length ?? 0) <= MAX_IMAGE_BASE64_CHARS
+  );
+  const textAttachments = attachments.filter((attachment) =>
+    Boolean(attachment.text) &&
+    (
+      attachment.mimeType.startsWith('text/') ||
+      attachment.mimeType.includes('json') ||
+      attachment.mimeType.includes('csv') ||
+      attachment.name.toLowerCase().endsWith('.txt') ||
+      attachment.name.toLowerCase().endsWith('.md') ||
+      attachment.name.toLowerCase().endsWith('.json') ||
+      attachment.name.toLowerCase().endsWith('.csv')
+    )
+  );
+  const unsupported = attachments.filter((attachment) =>
+    !imageAttachments.includes(attachment) && !textAttachments.includes(attachment)
+  );
+
+  const text = [
+    'ANEXOS DO USUARIO',
+    'Use estes dados para resumir ou interpretar os arquivos enviados. Para imagens, o conteudo visual sera enviado ao modelo de visao quando possivel.',
+    ...textAttachments.map((attachment, index) => [
+      `${index + 1}. Arquivo de texto: ${attachment.name}`,
+      `Tipo: ${attachment.mimeType}`,
+      `Conteudo: ${attachment.text}`,
+    ].join('\n')),
+    ...imageAttachments.map((attachment, index) =>
+      `Imagem ${index + 1}: ${attachment.name} (${attachment.mimeType}, ${attachment.size || 'tamanho desconhecido'} bytes).`
+    ),
+    ...unsupported.map((attachment) => {
+      const isPdf = attachment.mimeType.includes('pdf') || attachment.name.toLowerCase().endsWith('.pdf');
+      return [
+        `Arquivo nao interpretado diretamente: ${attachment.name}`,
+        `Tipo: ${attachment.mimeType}`,
+        isPdf
+          ? 'PDF recebido, mas esta versao ainda nao extrai texto interno de PDFs anexados. Para resumo completo, envie o texto do PDF ou use uma ficha tecnica com texto extraido no banco.'
+          : 'Tipo de arquivo ainda nao suportado para leitura direta.',
+      ].join('\n');
+    }),
+  ].filter(Boolean).join('\n\n');
+
+  return {
+    text: trimContext(text, 4200),
+    imageAttachments,
+    stats: {
+      count: attachments.length,
+      imagesCount: imageAttachments.length,
+      textCount: textAttachments.length,
+      unsupportedCount: unsupported.length,
+      files: attachments.map((attachment) => attachment.name),
+    },
+  };
+};
+
 const knowledgeFiles = [
   'microcimento.md',
   'epoxy.md',
@@ -80,10 +170,35 @@ const MAX_KNOWLEDGE_CONTEXT_CHARS = 3800;
 const MAX_KNOWLEDGE_FILE_CHARS = 1800;
 const MAX_TECHNICAL_SHEET_CONTEXT_CHARS = 3600;
 const MAX_TECHNICAL_SHEET_TEXT_CHARS = 2200;
+const MAX_TEXT_ATTACHMENT_CHARS = 3500;
+const MAX_IMAGE_BASE64_CHARS = 4 * 1024 * 1024;
+const MAX_ATTACHMENTS = 3;
 
 type ChatMessage = {
   role: 'user' | 'assistant';
   content: string;
+};
+
+type ChatMessageForGroq =
+  | ChatMessage
+  | {
+    role: 'system';
+    content: string;
+  }
+  | {
+    role: 'user';
+    content: Array<
+      | { type: 'text'; text: string }
+      | { type: 'image_url'; image_url: { url: string } }
+    >;
+  };
+
+type Attachment = {
+  name: string;
+  mimeType: string;
+  size: number;
+  base64?: string;
+  text?: string;
 };
 
 type MemoryRecord = {
@@ -918,6 +1033,7 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
   const messages = normalizeMessages(body.messages);
+  const attachments = normalizeAttachments(body.attachments);
 
   if (messages.length === 0) {
     return jsonResponse({ error: 'Message is required' }, 400);
@@ -973,6 +1089,7 @@ Deno.serve(async (req) => {
     lastUserMessage.includes('diagnostico da memoria') ||
     lastUserMessage.includes('debug memoria');
 
+  const attachmentContext = buildAttachmentContext(attachments);
   const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext, internetContext] = await Promise.all([
     buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
     buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest),
@@ -1013,6 +1130,13 @@ Deno.serve(async (req) => {
         `Resultados: ${internetContext.results.length}`,
         `Erros: ${internetContext.errors.length ? internetContext.errors.join(' | ') : 'nenhum'}`,
         '',
+        'Diagnostico de anexos:',
+        `Arquivos recebidos: ${attachmentContext.stats.count}`,
+        `Imagens interpretaveis: ${attachmentContext.stats.imagesCount}`,
+        `Textos interpretaveis: ${attachmentContext.stats.textCount}`,
+        `Nao suportados diretamente: ${attachmentContext.stats.unsupportedCount}`,
+        `Arquivos: ${attachmentContext.stats.files.length ? attachmentContext.stats.files.join(', ') : 'nenhum'}`,
+        '',
         appContext.stats.obrasCount === 0 && appContext.stats.materialsCount === 0
           ? 'A Edge Function executou, mas nao conseguiu ler obras nem materiais para este usuario. Verifique deploy, login do usuario e policies RLS de SELECT nas tabelas obras e materials.'
           : 'A Edge Function conseguiu ler dados do Supabase para este usuario.',
@@ -1022,6 +1146,9 @@ Deno.serve(async (req) => {
   }
 
   const model = Deno.env.get('GROQ_MODEL') || 'llama-3.1-8b-instant';
+  const modelForRequest = attachmentContext.imageAttachments.length > 0
+    ? Deno.env.get('GROQ_VISION_MODEL') || 'meta-llama/llama-4-scout-17b-16e-instruct'
+    : model;
   const instructionContext = buildBoundedSystemContent([
     [
       'Voce e um assistente util dentro de um app de gestao de obras.',
@@ -1042,6 +1169,7 @@ Deno.serve(async (req) => {
     appContext.text,
     technicalSheetContext.text,
     internetContext.text,
+    attachmentContext.text,
     knowledgeContext.text,
   ]);
   const estimatedRequestTokens = estimateTokens(
@@ -1058,6 +1186,38 @@ Deno.serve(async (req) => {
     });
   }
 
+  const messagesForGroq: ChatMessageForGroq[] = [
+    {
+      role: 'system',
+      content: instructionContext,
+    },
+    ...messages,
+  ];
+
+  if (attachmentContext.imageAttachments.length > 0) {
+    const lastUserIndex = messagesForGroq.map((message) => message.role).lastIndexOf('user');
+
+    if (lastUserIndex !== -1) {
+      const lastUserMessageForGroq = messagesForGroq[lastUserIndex];
+      const text = typeof lastUserMessageForGroq.content === 'string'
+        ? lastUserMessageForGroq.content
+        : lastUserMessageRaw;
+
+      messagesForGroq[lastUserIndex] = {
+        role: 'user',
+        content: [
+          { type: 'text', text },
+          ...attachmentContext.imageAttachments.map((attachment) => ({
+            type: 'image_url' as const,
+            image_url: {
+              url: `data:${attachment.mimeType};base64,${attachment.base64}`,
+            },
+          })),
+        ],
+      };
+    }
+  }
+
   const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -1066,15 +1226,8 @@ Deno.serve(async (req) => {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model,
-
-      messages: [
-        {
-          role: 'system',
-          content: instructionContext,
-        },
-        ...messages,
-      ],
+      model: modelForRequest,
+      messages: messagesForGroq,
     }),
   });
 
@@ -1099,5 +1252,5 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Groq returned an empty response' }, 502);
   }
 
-  return jsonResponse({ text, model });
+  return jsonResponse({ text, model: modelForRequest });
 });

@@ -19,6 +19,8 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +28,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../services/supabase';
 
 const CHAT_STORAGE_KEY = '@gestor_obras:chat_question_messages';
+const MAX_ATTACHMENT_SIZE = 4 * 1024 * 1024;
+const MAX_TEXT_ATTACHMENT_SIZE = 900 * 1024;
 
 
 const theme = {
@@ -142,6 +146,7 @@ export default function ChatQuestionScreen({ navigation }) {
   const [personalizationVisible, setPersonalizationVisible] = useState(false);
   const [personalizationText, setPersonalizationText] = useState('');
   const [savingPersonalization, setSavingPersonalization] = useState(false);
+  const [attachments, setAttachments] = useState([]);
 
   const listRef = useRef(null);
 
@@ -266,14 +271,78 @@ export default function ChatQuestionScreen({ navigation }) {
     }
   };
 
+  const isTextAttachment = (asset) => {
+    const mime = asset.mimeType || '';
+    const name = asset.name || '';
+    return (
+      mime.startsWith('text/') ||
+      mime.includes('json') ||
+      mime.includes('csv') ||
+      /\.(txt|md|json|csv)$/i.test(name)
+    );
+  };
+
+  const pickAttachment = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['image/*', 'application/pdf', 'text/*', 'application/json', 'text/csv'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (result.canceled) return;
+
+      const asset = result.assets?.[0];
+      if (!asset?.uri) return;
+
+      if ((asset.size || 0) > MAX_ATTACHMENT_SIZE) {
+        Alert.alert('Arquivo muito grande', 'Envie arquivos com ate 4 MB.');
+        return;
+      }
+
+      const attachment = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        name: asset.name || 'arquivo',
+        mimeType: asset.mimeType || 'application/octet-stream',
+        size: asset.size || 0,
+      };
+
+      if (asset.mimeType?.startsWith('image/')) {
+        attachment.base64 = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+      } else if (isTextAttachment(asset)) {
+        if ((asset.size || 0) > MAX_TEXT_ATTACHMENT_SIZE) {
+          Alert.alert('Texto muito grande', 'Arquivos de texto precisam ter ate 900 KB.');
+          return;
+        }
+
+        attachment.text = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.UTF8,
+        });
+      }
+
+      setAttachments((current) => [...current.slice(-2), attachment]);
+    } catch (error) {
+      console.warn('[ChatQuestion] Erro ao anexar arquivo:', error?.message ?? error);
+      Alert.alert('Nao foi possivel anexar', error?.message || 'Tente selecionar outro arquivo.');
+    }
+  };
+
+  const removeAttachment = (id) => {
+    setAttachments((current) => current.filter((attachment) => attachment.id !== id));
+  };
+
   const sendMessage = async () => {
     const text = input.trim();
-    if (!text || sending) return;
+    if ((!text && attachments.length === 0) || sending) return;
 
-    const userMessage = createMessage('user', text);
+    const userMessage = createMessage('user', text || 'Resuma e interprete o arquivo anexado.');
     const nextMessages = [...messages, userMessage];
+    const attachmentsToSend = attachments;
     setMessages(nextMessages);
     setInput('');
+    setAttachments([]);
     setSending(true);
 
     try {
@@ -284,6 +353,7 @@ export default function ChatQuestionScreen({ navigation }) {
         },
         body: JSON.stringify({
           messages: toFunctionMessages(nextMessages),
+          attachments: attachmentsToSend.map(({ id: _id, ...attachment }) => attachment),
         }),
       });
 
@@ -309,6 +379,7 @@ export default function ChatQuestionScreen({ navigation }) {
 
 
   const hasText = input.trim().length > 0;
+  const canSend = hasText || attachments.length > 0;
 
   return (
     <SafeAreaView style={s.safe} edges={['bottom']}>
@@ -438,7 +509,39 @@ export default function ChatQuestionScreen({ navigation }) {
           ]}
           onLayout={(event) => setComposerHeight(event.nativeEvent.layout.height)}
         >
+          {attachments.length > 0 ? (
+            <View style={s.attachmentsRow}>
+              {attachments.map((attachment) => (
+                <View key={attachment.id} style={s.attachmentChip}>
+                  <Ionicons
+                    name={attachment.mimeType.startsWith('image/') ? 'image-outline' : 'document-outline'}
+                    size={16}
+                    color={theme.text}
+                  />
+                  <Text style={s.attachmentName} numberOfLines={1}>
+                    {attachment.name}
+                  </Text>
+                  <TouchableOpacity
+                    style={s.attachmentRemove}
+                    onPress={() => removeAttachment(attachment.id)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="close" size={14} color={theme.muted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
           <View style={s.composer}>
+            <Pressable
+              style={s.attachButton}
+              onPress={pickAttachment}
+              disabled={sending}
+            >
+              <Ionicons name="attach" size={22} color={theme.muted} />
+            </Pressable>
+
             <TextInput
               style={s.composerInput}
               value={input}
@@ -452,9 +555,9 @@ export default function ChatQuestionScreen({ navigation }) {
             />
 
             <Pressable
-              style={[s.sendButton, hasText && !sending && s.sendButtonActive]}
+              style={[s.sendButton, canSend && !sending && s.sendButtonActive]}
               onPress={sendMessage}
-              disabled={!hasText || sending}
+              disabled={!canSend || sending}
             >
               {sending ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
@@ -462,7 +565,7 @@ export default function ChatQuestionScreen({ navigation }) {
                 <Ionicons
                   name="arrow-up"
                   size={20}
-                  color={hasText ? '#FFFFFF' : theme.muted}
+                  color={canSend ? '#FFFFFF' : theme.muted}
                 />
               )}
             </Pressable>
@@ -720,6 +823,48 @@ const s = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 6,
     paddingVertical: 6,
+  },
+  attachmentsRow: {
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 8,
+  },
+  attachmentChip: {
+    maxWidth: '100%',
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.panel,
+    paddingLeft: 10,
+    paddingRight: 5,
+  },
+  attachmentName: {
+    maxWidth: 220,
+    color: theme.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  attachmentRemove: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  attachButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.panelSoft,
   },
   composerInput: {
     flex: 1,
