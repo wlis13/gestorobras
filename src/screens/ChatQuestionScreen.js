@@ -8,6 +8,7 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
+  Modal,
   Platform,
 
   Pressable,
@@ -137,6 +138,10 @@ export default function ChatQuestionScreen({ navigation }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [composerHeight, setComposerHeight] = useState(84);
+  const [settingsVisible, setSettingsVisible] = useState(false);
+  const [personalizationVisible, setPersonalizationVisible] = useState(false);
+  const [personalizationText, setPersonalizationText] = useState('');
+  const [savingPersonalization, setSavingPersonalization] = useState(false);
 
   const listRef = useRef(null);
 
@@ -187,6 +192,7 @@ export default function ChatQuestionScreen({ navigation }) {
   }, []);
 
   const clearChat = () => {
+    setSettingsVisible(false);
     Alert.alert('Limpar conversa', 'Deseja apagar todas as mensagens deste chat?', [
       { text: 'Cancelar', style: 'cancel' },
       {
@@ -195,6 +201,49 @@ export default function ChatQuestionScreen({ navigation }) {
         onPress: () => setMessages(initialMessages),
       },
     ]);
+  };
+
+  const openPersonalization = () => {
+    setSettingsVisible(false);
+    setPersonalizationVisible(true);
+  };
+
+  const savePersonalization = async () => {
+    const text = personalizationText.trim();
+    if (!text || savingPersonalization) return;
+
+    setSavingPersonalization(true);
+
+    try {
+      const { data, error } = await supabase.functions.invoke('chat-question', {
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messages: [
+            {
+              role: 'user',
+              content: `salvar memoria: ${text}`,
+            },
+          ],
+        }),
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      setPersonalizationText('');
+      setPersonalizationVisible(false);
+      Alert.alert('Memoria salva', data?.text || 'Informacao salva para personalizar suas proximas conversas.');
+    } catch (error) {
+      console.warn('[ChatQuestion] Erro ao salvar personalizacao:', error?.message ?? error);
+      Alert.alert(
+        'Nao foi possivel salvar',
+        error?.message || 'Verifique a conexao e tente novamente.'
+      );
+    } finally {
+      setSavingPersonalization(false);
+    }
   };
 
   const sendMessage = async () => {
@@ -258,11 +307,104 @@ export default function ChatQuestionScreen({ navigation }) {
             <Text style={s.headerSubtitle}>IA online</Text>
           </View>
 
-          <TouchableOpacity style={s.headerIcon} onPress={clearChat} activeOpacity={0.75}>
+          <TouchableOpacity
+            style={s.headerIcon}
+            onPress={() => setSettingsVisible(true)}
+            activeOpacity={0.75}
+          >
             <Ionicons name="ellipsis-horizontal" size={22} color={theme.text} />
 
           </TouchableOpacity>
         </View>
+
+        <Modal
+          visible={settingsVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSettingsVisible(false)}
+        >
+          <Pressable style={s.menuBackdrop} onPress={() => setSettingsVisible(false)}>
+            <View style={s.settingsMenu}>
+              <Pressable style={s.settingsItem} onPress={openPersonalization}>
+                <Ionicons name="person-circle-outline" size={20} color={theme.text} />
+                <Text style={s.settingsItemText}>Personalizacao</Text>
+              </Pressable>
+
+              <Pressable style={s.settingsItem} onPress={clearChat}>
+                <Ionicons name="trash-outline" size={20} color="#B42318" />
+                <Text style={[s.settingsItemText, s.dangerText]}>Limpar conversa</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
+
+        <Modal
+          visible={personalizationVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPersonalizationVisible(false)}
+        >
+          <KeyboardAvoidingView
+            style={s.modalRoot}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <Pressable style={s.modalBackdrop} onPress={() => setPersonalizationVisible(false)}>
+              <Pressable style={s.personalizationCard}>
+                <View style={s.modalHeader}>
+                  <View>
+                    <Text style={s.modalTitle}>Personalizacao</Text>
+                    <Text style={s.modalSubtitle}>Adicione algo que a IA deve lembrar.</Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={s.modalClose}
+                    onPress={() => setPersonalizationVisible(false)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="close" size={20} color={theme.text} />
+                  </TouchableOpacity>
+                </View>
+
+                <TextInput
+                  style={s.personalizationInput}
+                  value={personalizationText}
+                  onChangeText={setPersonalizationText}
+                  placeholder="Ex: eu prefiro respostas objetivas e tecnicas"
+                  placeholderTextColor={theme.muted}
+                  multiline
+                  maxLength={500}
+                  textAlignVertical="top"
+                />
+
+                <View style={s.modalActions}>
+                  <TouchableOpacity
+                    style={s.secondaryButton}
+                    onPress={() => setPersonalizationVisible(false)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={s.secondaryButtonText}>Cancelar</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      s.primaryButton,
+                      (!personalizationText.trim() || savingPersonalization) && s.primaryButtonDisabled,
+                    ]}
+                    onPress={savePersonalization}
+                    disabled={!personalizationText.trim() || savingPersonalization}
+                    activeOpacity={0.8}
+                  >
+                    {savingPersonalization ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={s.primaryButtonText}>Salvar</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </Pressable>
+            </Pressable>
+          </KeyboardAvoidingView>
+        </Modal>
 
         <FlatList
           ref={listRef}
@@ -367,6 +509,135 @@ const s = StyleSheet.create({
     color: theme.muted,
     fontSize: 11,
     marginTop: 1,
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.18)',
+    alignItems: 'flex-end',
+    paddingTop: 54,
+    paddingRight: 10,
+  },
+  settingsMenu: {
+    width: 230,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.panel,
+    paddingVertical: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  settingsItem: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+  },
+  settingsItemText: {
+    color: theme.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  dangerText: {
+    color: '#B42318',
+  },
+  modalRoot: {
+    flex: 1,
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    backgroundColor: 'rgba(15, 23, 42, 0.32)',
+  },
+  personalizationCard: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.panel,
+    padding: 16,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 14,
+  },
+  modalTitle: {
+    color: theme.text,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  modalSubtitle: {
+    color: theme.muted,
+    fontSize: 13,
+    marginTop: 3,
+  },
+  modalClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.panelSoft,
+  },
+  personalizationInput: {
+    minHeight: 112,
+    maxHeight: 180,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: theme.text,
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 14,
+  },
+  secondaryButton: {
+    minWidth: 92,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.panelSoft,
+    paddingHorizontal: 16,
+  },
+  secondaryButtonText: {
+    color: theme.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  primaryButton: {
+    minWidth: 92,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.accent,
+    paddingHorizontal: 16,
+  },
+  primaryButtonDisabled: {
+    opacity: 0.45,
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
   messages: {
     flex: 1,

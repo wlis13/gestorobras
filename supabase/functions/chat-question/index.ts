@@ -23,10 +23,10 @@ const normalizeMessages = (messages: unknown) => {
       ['user', 'assistant'].includes((message as { role?: string }).role ?? '') &&
       typeof (message as { content?: unknown }).content === 'string'
     ))
-    .slice(-20)
+    .slice(-8)
     .map((message) => ({
       role: (message as { role: 'user' | 'assistant' }).role,
-      content: (message as { content: string }).content.slice(0, 4000),
+      content: (message as { content: string }).content.slice(0, MAX_HISTORY_MESSAGE_CHARS),
     }));
 };
 
@@ -38,8 +38,44 @@ const knowledgeFiles = [
   'ficar-materials.md',
 ];
 
+const knowledgeMatchers: Array<{ fileName: string; keywords: string[] }> = [
+  {
+    fileName: 'microcimento.md',
+    keywords: ['microcimento', 'cimento queimado', 'revestimento continuo', 'cimenticio'],
+  },
+  {
+    fileName: 'epoxy.md',
+    keywords: ['epoxy', 'epoxi', 'epóxi', 'resina epoxi', 'resina epoxy', 'autonivelante'],
+  },
+  {
+    fileName: 'pu.md',
+    keywords: ['pu', 'poliuretano', 'uretano'],
+  },
+  {
+    fileName: 'terrazzo.md',
+    keywords: ['terrazzo', 'granilite', 'marmorite'],
+  },
+  {
+    fileName: 'ficar-materials.md',
+    keywords: ['ficar', 'grupo bss', 'materiais ficar', 'padrao interno', 'padrão interno', 'fornecedor'],
+  },
+  {
+    fileName: 'personal.md',
+    keywords: ['pessoal', 'personal', 'preferencia', 'preferência', 'usuario', 'usuário'],
+  },
+];
+
 const MAX_MEMORY_ROWS = 80;
 const RELEVANT_MEMORY_LIMIT = 8;
+const MAX_MODEL_CONTEXT_TOKENS = 6000;
+const TOKEN_CHAR_RATIO = 3.4;
+const SYSTEM_CONTEXT_TOKEN_BUDGET = 4200;
+const MAX_SYSTEM_CONTEXT_CHARS = Math.floor(SYSTEM_CONTEXT_TOKEN_BUDGET * TOKEN_CHAR_RATIO);
+const MAX_HISTORY_MESSAGE_CHARS = 900;
+const MAX_APP_CONTEXT_CHARS = 5200;
+const MAX_USER_MEMORY_CONTEXT_CHARS = 1800;
+const MAX_KNOWLEDGE_CONTEXT_CHARS = 3800;
+const MAX_KNOWLEDGE_FILE_CHARS = 1800;
 
 type ChatMessage = {
   role: 'user' | 'assistant';
@@ -143,6 +179,7 @@ const buildMemoryCandidate = (lastUserMessage: string): MemoryCandidate | null =
   const normalized = normalizeTextForMatch(message);
 
   const explicitPatterns = [
+    /(?:salvar memoria|salvar mem.ria|personalizacao|personaliza..o)\s*:\s*(.+)/i,
     /(?:lembre que|lembra que|nao esqueca que|não esqueça que|guarde isso|guarde que|memorize que)\s+(.+)/i,
     /(?:meu nome e|meu nome é|me chamo)\s+(.+)/i,
     /(?:eu prefiro|prefiro)\s+(.+)/i,
@@ -454,7 +491,7 @@ const getRelevantMemories = async (
     : 'MEMORIA PERSISTENTE DO USUARIO NO SUPABASE\nNenhuma memoria relevante encontrada para esta mensagem.';
 
   return {
-    text,
+    text: trimContext(text, MAX_USER_MEMORY_CONTEXT_CHARS),
     stats: {
       totalCount: memories.length,
       relevantCount: ranked.length,
@@ -508,40 +545,121 @@ const trimContext = (text: string, maxLength = 18000) => {
   return `${text.slice(0, maxLength)}\n\n[Contexto truncado por limite de tamanho. Se precisar, peca uma consulta mais especifica.]`;
 };
 
-const buildKnowledgeContext = async () => {
+const estimateTokens = (text: string) => Math.ceil(text.length / TOKEN_CHAR_RATIO);
+
+const trimToBudget = (text: string, maxChars: number) => {
+  if (text.length <= maxChars) return text;
+  return `${text.slice(0, Math.max(maxChars - 120, 0))}\n\n[Texto reduzido automaticamente para respeitar o limite de ${MAX_MODEL_CONTEXT_TOKENS} tokens.]`;
+};
+
+const buildBoundedSystemContent = (sections: string[]) => {
+  const budgetPerSection = Math.max(Math.floor(MAX_SYSTEM_CONTEXT_CHARS / sections.length), 1200);
+  let remaining = MAX_SYSTEM_CONTEXT_CHARS;
+  const selected: string[] = [];
+
+  sections.forEach((section, index) => {
+    const remainingSections = sections.length - index;
+    const sectionBudget = Math.max(
+      Math.min(section.length, remaining - (remainingSections - 1) * 800),
+      Math.min(budgetPerSection, remaining)
+    );
+    const trimmed = trimToBudget(section, sectionBudget);
+    selected.push(trimmed);
+    remaining -= trimmed.length;
+  });
+
+  return trimToBudget(selected.join('\n\n'), MAX_SYSTEM_CONTEXT_CHARS);
+};
+
+const getKnowledgeFileNames = async () => {
+  try {
+    const fileNames: string[] = [];
+
+    for await (const entry of Deno.readDir('./knowledge')) {
+      if (entry.isFile && entry.name.toLowerCase().endsWith('.md')) {
+        fileNames.push(entry.name);
+      }
+    }
+
+    return fileNames.length ? fileNames.sort((left, right) => left.localeCompare(right)) : knowledgeFiles;
+  } catch {
+    return knowledgeFiles;
+  }
+};
+
+const getRelevantKnowledgeFileNames = async (query: string, includeAll = false) => {
+  const availableFiles = await getKnowledgeFileNames();
+
+  if (includeAll) return availableFiles;
+
+  const normalizedQuery = normalizeTextForMatch(query);
+  const selected = knowledgeMatchers
+    .filter((matcher) => availableFiles.includes(matcher.fileName))
+    .filter((matcher) => matcher.keywords.some((keyword) =>
+      normalizedQuery.includes(normalizeTextForMatch(keyword))
+    ))
+    .map((matcher) => matcher.fileName);
+
+  if (selected.length > 0) return unique(selected).slice(0, 2);
+
+  return availableFiles.includes('ficar-materials.md') ? ['ficar-materials.md'] : [];
+};
+
+const buildKnowledgeContext = async (query: string, includeAll = false) => {
+  const fileNames = await getRelevantKnowledgeFileNames(query, includeAll);
+  const allFileNames = await getKnowledgeFileNames();
   const loadedFiles = await Promise.all(
-    knowledgeFiles.map(async (fileName) => {
+    fileNames.map(async (fileName) => {
       try {
-        const content = await Deno.readTextFile(new URL(`./knowledge/${fileName}`, import.meta.url));
+        let content = '';
+
+        try {
+          content = await Deno.readTextFile(`./knowledge/${fileName}`);
+        } catch {
+          content = await Deno.readTextFile(new URL(`./knowledge/${fileName}`, import.meta.url));
+        }
+
         const trimmed = content.trim();
 
         if (!trimmed) return null;
 
         return {
           fileName,
-          content: `# Fonte: ${fileName}\n${trimmed}`,
+          preview: trimmed.slice(0, 180).replace(/\s+/g, ' '),
+          content: `# Fonte: ${fileName}\n${trimContext(trimmed, MAX_KNOWLEDGE_FILE_CHARS)}`,
         };
       } catch (error) {
         console.warn(`[chat-question] Could not load knowledge file ${fileName}`, error);
-        return null;
+        return {
+          fileName,
+          error: error instanceof Error ? error.message : String(error),
+        };
       }
     })
   );
 
-  const files = loadedFiles.filter((file): file is { fileName: string; content: string } => Boolean(file));
+  const files = loadedFiles.filter((file): file is { fileName: string; preview: string; content: string } =>
+    Boolean(file && 'content' in file)
+  );
+  const errors = loadedFiles.filter((file): file is { fileName: string; error: string } =>
+    Boolean(file && 'error' in file)
+  );
   const text = files.length
     ? [
       'MEMORIA PERSISTENTE EM ARQUIVOS MARKDOWN',
-      'Use estas informacoes como base tecnica e institucional complementar aos dados do Supabase.',
+      'Use estas informacoes somente quando forem relevantes para a pergunta atual.',
       ...files.map((file) => file.content),
     ].join('\n\n---\n\n')
-    : 'MEMORIA PERSISTENTE EM ARQUIVOS MARKDOWN\nNenhum arquivo de conhecimento foi carregado.';
+    : 'MEMORIA PERSISTENTE EM ARQUIVOS MARKDOWN\nNenhum arquivo de conhecimento foi necessario para esta pergunta.';
 
   return {
-    text: trimContext(text, 14000),
+    text: trimContext(text, MAX_KNOWLEDGE_CONTEXT_CHARS),
     stats: {
       filesCount: files.length,
       files: files.map((file) => file.fileName),
+      availableFiles: allFileNames,
+      previews: files.map((file) => `${file.fileName}: ${file.preview}`),
+      errors: errors.map((file) => `${file.fileName}: ${file.error}`),
     },
   };
 };
@@ -570,7 +688,7 @@ const buildAppContext = async (
   ].join('\n');
 
   return {
-    text: trimContext(context),
+    text: trimContext(context, MAX_APP_CONTEXT_CHARS),
     stats: {
       obrasCount: obras.length,
       materialsCount: materials.length,
@@ -685,19 +803,31 @@ Deno.serve(async (req) => {
     ? await saveMemory(supabaseUrl, supabaseAnonKey, authorization, userId, memoryCandidate)
     : null;
 
-  const [appContext, knowledgeContext, userMemoryContext] = await Promise.all([
-    buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
-    buildKnowledgeContext(),
-    getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
-  ]);
+  if (lastUserMessage.startsWith('salvar memoria:') || lastUserMessage.startsWith('salvar memória:')) {
+    return jsonResponse({
+      text: memorySaveResult?.action === 'created'
+        ? 'Memoria persistente salva com sucesso.'
+        : memorySaveResult?.action === 'updated'
+          ? 'Memoria persistente atualizada com sucesso.'
+          : 'Nao consegui salvar essa memoria. Tente escrever uma informacao mais especifica.',
+      model: 'memory-manager',
+    });
+  }
 
-  if (
+  const isDiagnosticRequest =
     lastUserMessage.includes('diagnostico do contexto') ||
     lastUserMessage.includes('diagnostico contexto') ||
     lastUserMessage.includes('debug contexto') ||
     lastUserMessage.includes('diagnostico da memoria') ||
-    lastUserMessage.includes('debug memoria')
-  ) {
+    lastUserMessage.includes('debug memoria');
+
+  const [appContext, knowledgeContext, userMemoryContext] = await Promise.all([
+    buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
+    buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest),
+    getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
+  ]);
+
+  if (isDiagnosticRequest) {
     return jsonResponse({
       text: [
         'Diagnostico do contexto do Supabase:',
@@ -708,7 +838,10 @@ Deno.serve(async (req) => {
         '',
         'Diagnostico da memoria persistente:',
         `Arquivos carregados: ${knowledgeContext.stats.filesCount}`,
+        `Arquivos disponiveis: ${knowledgeContext.stats.availableFiles.length ? knowledgeContext.stats.availableFiles.join(', ') : 'nenhum'}`,
         `Fontes: ${knowledgeContext.stats.files.length ? knowledgeContext.stats.files.join(', ') : 'nenhuma'}`,
+        `Trechos lidos: ${knowledgeContext.stats.previews.length ? knowledgeContext.stats.previews.join(' | ') : 'nenhum'}`,
+        `Erros de leitura: ${knowledgeContext.stats.errors.length ? knowledgeContext.stats.errors.join(' | ') : 'nenhum'}`,
         '',
         'Diagnostico da memoria do usuario no Supabase:',
         `Memorias totais: ${userMemoryContext.stats.totalCount}`,
@@ -724,6 +857,39 @@ Deno.serve(async (req) => {
   }
 
   const model = Deno.env.get('GROQ_MODEL') || 'llama-3.1-8b-instant';
+  const instructionContext = buildBoundedSystemContent([
+    [
+      'Voce e um assistente util dentro de um app de gestao de obras.',
+      'Responda sempre em portugues, de forma clara e objetiva.',
+      'Use o contexto do app abaixo para responder perguntas sobre obras, clientes, status, atividades, materiais e produtos.',
+      'Use tambem a memoria persistente em Markdown apenas quando ela for relevante para a pergunta atual.',
+      'Use a memoria persistente do usuario no Supabase para adaptar tom, preferencias, identidade, contexto profissional e continuidade da conversa.',
+      memorySaveResult?.action === 'created'
+        ? 'A ultima mensagem gerou uma nova memoria persistente relevante.'
+        : '',
+      memorySaveResult?.action === 'updated'
+        ? 'A ultima mensagem atualizou uma memoria persistente semelhante.'
+        : '',
+      'Nao invente dados. Se a informacao nao estiver no contexto, diga que nao encontrou essa informacao nos dados disponiveis.',
+    ].filter(Boolean).join('\n'),
+    userMemoryContext.text,
+    appContext.text,
+    knowledgeContext.text,
+  ]);
+  const estimatedRequestTokens = estimateTokens(
+    [
+      instructionContext,
+      ...messages.map((message) => message.content),
+    ].join('\n')
+  );
+
+  if (estimatedRequestTokens > MAX_MODEL_CONTEXT_TOKENS) {
+    console.warn('[chat-question] Request context exceeded token guard after trimming', {
+      estimatedRequestTokens,
+      maxTokens: MAX_MODEL_CONTEXT_TOKENS,
+    });
+  }
+
   const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -737,23 +903,7 @@ Deno.serve(async (req) => {
       messages: [
         {
           role: 'system',
-          content: [
-            'Voce e um assistente util dentro de um app de gestao de obras.',
-            'Responda sempre em portugues, de forma clara e objetiva.',
-            'Use o contexto do app abaixo para responder perguntas sobre obras, clientes, status, atividades, materiais e produtos.',
-            'Use tambem a memoria persistente em Markdown para responder perguntas tecnicas, materiais, aplicacoes e padroes internos.',
-            'Use a memoria persistente do usuario no Supabase para adaptar tom, preferencias, identidade, contexto profissional e continuidade da conversa.',
-            memorySaveResult?.action === 'created'
-              ? 'A ultima mensagem gerou uma nova memoria persistente relevante.'
-              : '',
-            memorySaveResult?.action === 'updated'
-              ? 'A ultima mensagem atualizou uma memoria persistente semelhante.'
-              : '',
-            'Nao invente dados. Se a informacao nao estiver no contexto, diga que nao encontrou essa informacao nos dados disponiveis.',
-            appContext.text,
-            userMemoryContext.text,
-            knowledgeContext.text,
-          ].filter(Boolean).join('\n\n'),
+          content: instructionContext,
         },
         ...messages,
       ],

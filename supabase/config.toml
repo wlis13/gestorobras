@@ -1,0 +1,2 @@
+[functions.chat-question]
+static_files = [ "./functions/chat-question/knowledge/*.md" ]
