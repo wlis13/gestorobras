@@ -146,6 +146,26 @@ export default function ChatQuestionScreen({ navigation }) {
   const listRef = useRef(null);
 
   useEffect(() => {
+    navigation.setOptions({
+      headerTitle: () => (
+        <View style={s.nativeHeaderTitleWrap}>
+          <Text style={s.nativeHeaderTitle}>ChatQuestion</Text>
+          <Text style={s.nativeHeaderSubtitle}>IA online</Text>
+        </View>
+      ),
+      headerRight: () => (
+        <TouchableOpacity
+          style={s.nativeHeaderIcon}
+          onPress={() => setSettingsVisible(true)}
+          activeOpacity={0.75}
+        >
+          <Ionicons name="ellipsis-horizontal" size={22} color="#FFFFFF" />
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation]);
+
+  useEffect(() => {
     async function loadChat() {
       try {
         const storedMessages = await AsyncStorage.getItem(CHAT_STORAGE_KEY);
@@ -291,32 +311,12 @@ export default function ChatQuestionScreen({ navigation }) {
   const hasText = input.trim().length > 0;
 
   return (
-    <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={s.safe} edges={['bottom']}>
       <KeyboardAvoidingView
         style={s.keyboardRoot}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 60}
       >
-        <View style={s.header}>
-          <TouchableOpacity style={s.headerIcon} onPress={() => navigation.goBack()} activeOpacity={0.75}>
-            <Ionicons name="chevron-back" size={24} color={theme.text} />
-          </TouchableOpacity>
-
-          <View style={s.headerTitleWrap}>
-            <Text style={s.headerTitle}>ChatQuestion</Text>
-            <Text style={s.headerSubtitle}>IA online</Text>
-          </View>
-
-          <TouchableOpacity
-            style={s.headerIcon}
-            onPress={() => setSettingsVisible(true)}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="ellipsis-horizontal" size={22} color={theme.text} />
-
-          </TouchableOpacity>
-        </View>
-
         <Modal
           visible={settingsVisible}
           transparent
@@ -483,38 +483,34 @@ const s = StyleSheet.create({
   keyboardRoot: {
     flex: 1,
   },
-  header: {
-    height: 58,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    backgroundColor: theme.bg,
+  nativeHeaderTitleWrap: {
+    minHeight: 42,
+    justifyContent: 'center',
   },
-  headerIcon: {
+  nativeHeaderTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 20,
+  },
+  nativeHeaderSubtitle: {
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: 11,
+    fontWeight: '600',
+    lineHeight: 14,
+    marginTop: 1,
+  },
+  nativeHeaderIcon: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitleWrap: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    color: theme.text,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  headerSubtitle: {
-    color: theme.muted,
-    fontSize: 11,
-    marginTop: 1,
-  },
   menuBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.18)',
     alignItems: 'flex-end',
-    paddingTop: 54,
+    paddingTop: 6,
     paddingRight: 10,
   },
   settingsMenu: {

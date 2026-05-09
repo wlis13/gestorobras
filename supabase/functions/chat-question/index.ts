@@ -76,6 +76,8 @@ const MAX_APP_CONTEXT_CHARS = 5200;
 const MAX_USER_MEMORY_CONTEXT_CHARS = 1800;
 const MAX_KNOWLEDGE_CONTEXT_CHARS = 3800;
 const MAX_KNOWLEDGE_FILE_CHARS = 1800;
+const MAX_TECHNICAL_SHEET_CONTEXT_CHARS = 3600;
+const MAX_TECHNICAL_SHEET_TEXT_CHARS = 2200;
 
 type ChatMessage = {
   role: 'user' | 'assistant';
@@ -231,6 +233,35 @@ const readString = (row: Record<string, unknown>, key: string) =>
 
 const readNumber = (row: Record<string, unknown>, key: string) =>
   typeof row[key] === 'number' ? row[key] as number : null;
+
+const readTechnicalSheetUrl = (row: Record<string, unknown>) =>
+  readString(row, 'technical_sheet') || readString(row, 'technical_sheet_file');
+
+const stripHtml = (html: string) =>
+  html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const isTechnicalSheetRequest = (query: string) => {
+  const normalized = normalizeTextForMatch(query);
+  return [
+    'ficha tecnica',
+    'ficha tecnica',
+    'pdf',
+    'boletim tecnico',
+    'data sheet',
+    'datasheet',
+    'tds',
+    'resumo tecnico',
+  ].some((keyword) => normalized.includes(normalizeTextForMatch(keyword)));
+};
 
 const fetchSupabaseRows = async (
   supabaseUrl: string,
@@ -540,6 +571,125 @@ const formatMaterialForContext = (row: Record<string, unknown>, index: number) =
   ].filter(Boolean).join(' | ');
 };
 
+const fetchTechnicalSheetText = async (url: string) => {
+  if (!/^https?:\/\//i.test(url)) {
+    return {
+      text: '',
+      note: 'Ficha tecnica sem URL publica legivel pela Edge Function.',
+    };
+  }
+
+  const response = await fetch(url, {
+    headers: {
+      Accept: 'text/plain,text/markdown,text/html,application/json,application/pdf;q=0.5,*/*;q=0.1',
+    },
+  });
+  const contentType = response.headers.get('content-type') || '';
+
+  if (!response.ok) {
+    return {
+      text: '',
+      note: `Nao foi possivel ler a ficha tecnica (${response.status}).`,
+    };
+  }
+
+  if (contentType.includes('application/pdf') || url.toLowerCase().includes('.pdf')) {
+    return {
+      text: '',
+      note: 'Ficha tecnica em PDF encontrada, mas o texto do PDF nao foi extraido nesta versao. Para resumo completo, salve tambem um link HTML/texto ou uma coluna com texto extraido.',
+    };
+  }
+
+  const raw = await response.text();
+  const text = contentType.includes('text/html')
+    ? stripHtml(raw)
+    : raw.replace(/\s+/g, ' ').trim();
+
+  return {
+    text: trimToBudget(text, MAX_TECHNICAL_SHEET_TEXT_CHARS),
+    note: '',
+  };
+};
+
+const buildTechnicalSheetContext = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  query: string
+) => {
+  if (!isTechnicalSheetRequest(query)) {
+    return {
+      text: 'FICHAS TECNICAS\nNenhuma ficha tecnica foi carregada porque a pergunta atual nao pediu esse tipo de informacao.',
+      stats: {
+        loadedCount: 0,
+        matchedMaterials: [] as string[],
+        notes: [] as string[],
+      },
+    };
+  }
+
+  const materials = await fetchSupabaseRows(
+    supabaseUrl,
+    supabaseAnonKey,
+    authorization,
+    'materials',
+    'select=*&order=name.asc'
+  );
+  const queryTokens = new Set(tokenize(query));
+  const rankedMaterials = materials
+    .map((material) => {
+      const name = readString(material, 'name');
+      const sheetUrl = readTechnicalSheetUrl(material);
+      return {
+        material,
+        name,
+        sheetUrl,
+        score: getSimilarity(name, query) + (queryTokens.size === 0 ? 0 : getSimilarity(formatMaterialForContext(material, 0), query) * 0.35),
+      };
+    })
+    .filter((item) => item.sheetUrl)
+    .sort((left, right) => right.score - left.score);
+
+  const selected = (rankedMaterials.some((item) => item.score > 0.05)
+    ? rankedMaterials.filter((item) => item.score > 0.05)
+    : rankedMaterials
+  ).slice(0, 2);
+
+  const loaded = await Promise.all(
+    selected.map(async (item, index) => {
+      const sheet = await fetchTechnicalSheetText(item.sheetUrl);
+      return {
+        name: item.name || `Material ${index + 1}`,
+        url: item.sheetUrl,
+        text: sheet.text,
+        note: sheet.note,
+      };
+    })
+  );
+
+  const context = loaded.length
+    ? [
+      'FICHAS TECNICAS',
+      'Use os textos abaixo para resumir fichas tecnicas quando houver conteudo legivel. Se houver apenas PDF sem texto extraido, explique a limitacao.',
+      ...loaded.map((item, index) => [
+        `${index + 1}. Material: ${item.name}`,
+        `URL: ${item.url}`,
+        item.note ? `Observacao: ${item.note}` : '',
+        item.text ? `Conteudo lido: ${item.text}` : '',
+      ].filter(Boolean).join('\n')),
+    ].join('\n\n')
+    : 'FICHAS TECNICAS\nNenhuma ficha tecnica com URL foi encontrada para os materiais relacionados.';
+
+  return {
+    text: trimContext(context, MAX_TECHNICAL_SHEET_CONTEXT_CHARS),
+    stats: {
+      loadedCount: loaded.filter((item) => item.text || item.note).length,
+      matchedMaterials: loaded.map((item) => item.name),
+      notes: loaded.map((item) => item.note).filter(Boolean),
+    },
+  };
+};
+
 const trimContext = (text: string, maxLength = 18000) => {
   if (text.length <= maxLength) return text;
   return `${text.slice(0, maxLength)}\n\n[Contexto truncado por limite de tamanho. Se precisar, peca uma consulta mais especifica.]`;
@@ -821,10 +971,11 @@ Deno.serve(async (req) => {
     lastUserMessage.includes('diagnostico da memoria') ||
     lastUserMessage.includes('debug memoria');
 
-  const [appContext, knowledgeContext, userMemoryContext] = await Promise.all([
+  const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext] = await Promise.all([
     buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
     buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest),
     getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
+    buildTechnicalSheetContext(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
   ]);
 
   if (isDiagnosticRequest) {
@@ -847,6 +998,11 @@ Deno.serve(async (req) => {
         `Memorias totais: ${userMemoryContext.stats.totalCount}`,
         `Memorias relevantes para a ultima mensagem: ${userMemoryContext.stats.relevantCount}`,
         `Exemplos: ${userMemoryContext.stats.relevantSample.length ? userMemoryContext.stats.relevantSample.join(' | ') : 'nenhum'}`,
+        '',
+        'Diagnostico de fichas tecnicas:',
+        `Fichas carregadas: ${technicalSheetContext.stats.loadedCount}`,
+        `Materiais relacionados: ${technicalSheetContext.stats.matchedMaterials.length ? technicalSheetContext.stats.matchedMaterials.join(', ') : 'nenhum'}`,
+        `Observacoes: ${technicalSheetContext.stats.notes.length ? technicalSheetContext.stats.notes.join(' | ') : 'nenhuma'}`,
         '',
         appContext.stats.obrasCount === 0 && appContext.stats.materialsCount === 0
           ? 'A Edge Function executou, mas nao conseguiu ler obras nem materiais para este usuario. Verifique deploy, login do usuario e policies RLS de SELECT nas tabelas obras e materials.'
@@ -874,6 +1030,7 @@ Deno.serve(async (req) => {
     ].filter(Boolean).join('\n'),
     userMemoryContext.text,
     appContext.text,
+    technicalSheetContext.text,
     knowledgeContext.text,
   ]);
   const estimatedRequestTokens = estimateTokens(
