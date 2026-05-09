@@ -1,4 +1,6 @@
 import { buildInternetContext } from './services/internet/internetRouter.ts';
+import { indexPdfDocument } from './services/pdf/pdfIndexer.ts';
+import { searchDocumentChunks, type DocumentChunkMatch } from './services/pdf/vectorSearch.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -123,9 +125,9 @@ const buildAttachmentContext = (attachments: Attachment[]) => {
 };
 
 const knowledgeFiles = [
-  'microcimento.md',
-  'epoxy.md',
-  'pu.md',
+  'microcimento/microcimento.md',
+  'Epoxi/epoxy.md',
+  'PU/pu.md',
   'terrazzo.md',
   'ficar-materials.md',
 ];
@@ -217,6 +219,13 @@ type MemoryCandidate = {
   category: string;
   tags: string[];
   importance: number;
+};
+
+type PdfCandidate = {
+  name: string;
+  url: string;
+  manufacturer?: string;
+  category?: string;
 };
 
 const normalizeTextForMatch = (text: string) =>
@@ -728,10 +737,158 @@ const fetchTechnicalSheetText = async (url: string) => {
   };
 };
 
+const isPdfUrl = (url: string) => /\.pdf(?:[?#].*)?$/i.test(url);
+
+const extractPdfLinks = (text: string) => {
+  const links = text.match(/https?:\/\/[^\s)>"']+\.pdf(?:[?#][^\s)>"']*)?/gi) || [];
+  return unique(links.map((link) => link.trim()));
+};
+
+const getKnowledgePdfLinks = async (query: string) => {
+  const normalizedQuery = normalizeTextForMatch(query);
+  const fileNames = await getKnowledgeFileNames().catch(() => knowledgeFiles);
+  const links: Array<{ name: string; url: string; score: number }> = [];
+
+  await Promise.all(fileNames.map(async (fileName) => {
+    try {
+      const content = await Deno.readTextFile(`./knowledge/${fileName}`);
+      const score = Math.max(
+        getSimilarity(fileName, query),
+        getSimilarity(content.slice(0, 4000), query),
+        knowledgeMatchers.some((matcher) =>
+          matcher.fileName === getBaseFileName(fileName) &&
+          matcher.keywords.some((keyword) => normalizedQuery.includes(normalizeTextForMatch(keyword)))
+        ) ? 0.3 : 0
+      );
+
+      if (score <= 0.04) return;
+
+      extractPdfLinks(content).forEach((url) => {
+        links.push({
+          name: getBaseFileName(fileName),
+          url,
+          score,
+        });
+      });
+    } catch {
+      // Arquivos Markdown ausentes ou ilegíveis não devem quebrar o chat.
+    }
+  }));
+
+  return links
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 3);
+};
+
+const formatDocumentMatchesForContext = (matches: DocumentChunkMatch[]) => {
+  if (matches.length === 0) return '';
+
+  return [
+    'TRECHOS TECNICOS INDEXADOS EM PDF',
+    'Use estes trechos reais extraidos de documentos tecnicos. Cite o documento/fabricante quando for util. Nao invente informacoes que nao aparecam nos trechos.',
+    ...matches.map((match, index) => [
+      `${index + 1}. ${match.title || 'Documento tecnico'}`,
+      match.manufacturer ? `Fabricante: ${match.manufacturer}` : '',
+      match.category ? `Categoria: ${match.category}` : '',
+      match.page ? `Pagina: ${match.page}` : '',
+      `Similaridade: ${Math.round((match.similarity || 0) * 100)}%`,
+      `Fonte: ${match.source_url}`,
+      `Trecho: ${trimToBudget(match.chunk_text, 900)}`,
+    ].filter(Boolean).join('\n')),
+  ].join('\n\n');
+};
+
+const getPdfCandidatesForQuery = async (
+  materials: Record<string, unknown>[],
+  query: string,
+  limit = 3
+) => {
+  const queryTokens = new Set(tokenize(query));
+  const rankedMaterials = materials
+    .map((material) => {
+      const name = readString(material, 'name');
+      const sheetUrl = readTechnicalSheetUrl(material);
+      return {
+        material,
+        name,
+        sheetUrl,
+        score: getSimilarity(name, query) + (queryTokens.size === 0 ? 0 : getSimilarity(formatMaterialForContext(material, 0), query) * 0.35),
+      };
+    })
+    .filter((item) => item.sheetUrl)
+    .sort((left, right) => right.score - left.score);
+
+  const selected = (rankedMaterials.some((item) => item.score > 0.05)
+    ? rankedMaterials.filter((item) => item.score > 0.05)
+    : rankedMaterials
+  ).slice(0, limit);
+
+  const markdownPdfLinks = await getKnowledgePdfLinks(query);
+  const pdfCandidates = [
+    ...selected
+      .filter((item) => isPdfUrl(item.sheetUrl))
+      .map((item) => ({
+        name: item.name || 'Ficha tecnica',
+        url: item.sheetUrl,
+        manufacturer: readString(item.material, 'manufacturer') || readString(item.material, 'brand'),
+        category: readString(item.material, 'category') || 'ficha_tecnica',
+      })),
+    ...markdownPdfLinks.map((item) => ({
+      name: item.name,
+      url: item.url,
+      manufacturer: '',
+      category: 'markdown_pdf_link',
+    })),
+  ];
+
+  const uniqueUrls = unique(pdfCandidates.map((item) => item.url));
+
+  return {
+    selected,
+    pdfCandidates: uniqueUrls
+      .map((url) => pdfCandidates.find((item) => item.url === url))
+      .filter(Boolean) as PdfCandidate[],
+  };
+};
+
+const indexPdfCandidates = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  userId: string,
+  candidates: PdfCandidate[],
+  limit = 2
+) => {
+  const results: string[] = [];
+
+  for (const candidate of candidates.slice(0, limit)) {
+    try {
+      const result = await indexPdfDocument(
+        supabaseUrl,
+        supabaseAnonKey,
+        authorization,
+        userId,
+        {
+          name: candidate.name,
+          sourceUrl: candidate.url,
+          manufacturer: candidate.manufacturer,
+          category: candidate.category,
+        }
+      );
+      results.push(`${candidate.name}: ${result.message}`);
+    } catch (error) {
+      results.push(`${candidate.name}: ${error instanceof Error ? error.message : 'falha ao indexar PDF'}`);
+    }
+  }
+
+  return results;
+};
+
 const buildTechnicalSheetContext = async (
   supabaseUrl: string,
   supabaseAnonKey: string,
   authorization: string,
+  userId: string,
   query: string
 ) => {
   if (!isTechnicalSheetRequest(query)) {
@@ -752,42 +909,54 @@ const buildTechnicalSheetContext = async (
     'materials',
     'select=*&order=name.asc'
   );
-  const queryTokens = new Set(tokenize(query));
-  const rankedMaterials = materials
-    .map((material) => {
-      const name = readString(material, 'name');
-      const sheetUrl = readTechnicalSheetUrl(material);
-      return {
-        material,
-        name,
-        sheetUrl,
-        score: getSimilarity(name, query) + (queryTokens.size === 0 ? 0 : getSimilarity(formatMaterialForContext(material, 0), query) * 0.35),
-      };
-    })
-    .filter((item) => item.sheetUrl)
-    .sort((left, right) => right.score - left.score);
+  const { selected, pdfCandidates } = await getPdfCandidatesForQuery(materials, query, 3);
 
-  const selected = (rankedMaterials.some((item) => item.score > 0.05)
-    ? rankedMaterials.filter((item) => item.score > 0.05)
-    : rankedMaterials
-  ).slice(0, 2);
+  const notes: string[] = [];
+  let matches: DocumentChunkMatch[] = [];
+
+  try {
+    matches = await searchDocumentChunks(supabaseUrl, supabaseAnonKey, authorization, query, 6);
+  } catch (error) {
+    notes.push(error instanceof Error ? error.message : 'Busca vetorial indisponivel.');
+  }
+
+  if (matches.length < 2 && pdfCandidates.length > 0) {
+    notes.push(...await indexPdfCandidates(
+      supabaseUrl,
+      supabaseAnonKey,
+      authorization,
+      userId,
+      pdfCandidates,
+      2
+    ));
+
+    try {
+      matches = await searchDocumentChunks(supabaseUrl, supabaseAnonKey, authorization, query, 6);
+    } catch (error) {
+      notes.push(error instanceof Error ? error.message : 'Busca vetorial indisponivel apos indexacao.');
+    }
+  }
 
   const loaded = await Promise.all(
-    selected.map(async (item, index) => {
-      const sheet = await fetchTechnicalSheetText(item.sheetUrl);
+    selected
+      .filter((item) => !isPdfUrl(item.sheetUrl))
+      .slice(0, 2)
+      .map(async (item, index) => {
+        const sheet = await fetchTechnicalSheetText(item.sheetUrl);
       return {
         name: item.name || `Material ${index + 1}`,
         url: item.sheetUrl,
         text: sheet.text,
         note: sheet.note,
       };
-    })
+      })
   );
 
-  const context = loaded.length
+  const vectorContext = formatDocumentMatchesForContext(matches);
+  const fallbackContext = loaded.length
     ? [
       'FICHAS TECNICAS',
-      'Use os textos abaixo para resumir fichas tecnicas quando houver conteudo legivel. Se houver apenas PDF sem texto extraido, explique a limitacao.',
+      'Use os textos abaixo como complemento quando nao houver trecho PDF indexado suficiente.',
       ...loaded.map((item, index) => [
         `${index + 1}. Material: ${item.name}`,
         `URL: ${item.url}`,
@@ -795,14 +964,27 @@ const buildTechnicalSheetContext = async (
         item.text ? `Conteudo lido: ${item.text}` : '',
       ].filter(Boolean).join('\n')),
     ].join('\n\n')
-    : 'FICHAS TECNICAS\nNenhuma ficha tecnica com URL foi encontrada para os materiais relacionados.';
+    : '';
+
+  const context = [
+    'FICHAS TECNICAS E DOCUMENTOS TECNICOS',
+    vectorContext || 'Nenhum trecho PDF indexado relevante foi encontrado para esta pergunta.',
+    fallbackContext,
+    notes.length ? `Observacoes do pipeline PDF: ${unique(notes).join(' | ')}` : '',
+  ].filter(Boolean).join('\n\n');
 
   return {
     text: trimContext(context, MAX_TECHNICAL_SHEET_CONTEXT_CHARS),
     stats: {
-      loadedCount: loaded.filter((item) => item.text || item.note).length,
-      matchedMaterials: loaded.map((item) => item.name),
-      notes: loaded.map((item) => item.note).filter(Boolean),
+      loadedCount: matches.length + loaded.filter((item) => item.text || item.note).length,
+      matchedMaterials: unique([
+        ...loaded.map((item) => item.name),
+        ...matches.map((item) => item.title),
+      ].filter(Boolean)),
+      notes: unique([
+        ...notes,
+        ...loaded.map((item) => item.note).filter(Boolean),
+      ]),
     },
   };
 };
@@ -838,15 +1020,28 @@ const buildBoundedSystemContent = (sections: string[]) => {
   return trimToBudget(selected.join('\n\n'), MAX_SYSTEM_CONTEXT_CHARS);
 };
 
+const getBaseFileName = (path: string) => path.split('/').pop() || path;
+
 const getKnowledgeFileNames = async () => {
-  try {
+  const walk = async (dirPath: string, prefix = ''): Promise<string[]> => {
     const fileNames: string[] = [];
 
-    for await (const entry of Deno.readDir('./knowledge')) {
+    for await (const entry of Deno.readDir(dirPath)) {
+      const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const childPath = `${dirPath}/${entry.name}`;
+
       if (entry.isFile && entry.name.toLowerCase().endsWith('.md')) {
-        fileNames.push(entry.name);
+        fileNames.push(relativePath);
+      } else if (entry.isDirectory) {
+        fileNames.push(...await walk(childPath, relativePath));
       }
     }
+
+    return fileNames;
+  };
+
+  try {
+    const fileNames = await walk('./knowledge');
 
     return fileNames.length ? fileNames.sort((left, right) => left.localeCompare(right)) : knowledgeFiles;
   } catch {
@@ -861,15 +1056,20 @@ const getRelevantKnowledgeFileNames = async (query: string, includeAll = false) 
 
   const normalizedQuery = normalizeTextForMatch(query);
   const selected = knowledgeMatchers
-    .filter((matcher) => availableFiles.includes(matcher.fileName))
+    .map((matcher) => ({
+      ...matcher,
+      availableFile: availableFiles.find((fileName) => getBaseFileName(fileName) === matcher.fileName),
+    }))
+    .filter((matcher) => Boolean(matcher.availableFile))
     .filter((matcher) => matcher.keywords.some((keyword) =>
       normalizedQuery.includes(normalizeTextForMatch(keyword))
     ))
-    .map((matcher) => matcher.fileName);
+    .map((matcher) => matcher.availableFile as string);
 
   if (selected.length > 0) return unique(selected).slice(0, 2);
 
-  return availableFiles.includes('ficar-materials.md') ? ['ficar-materials.md'] : [];
+  const defaultFile = availableFiles.find((fileName) => getBaseFileName(fileName) === 'ficar-materials.md');
+  return defaultFile ? [defaultFile] : [];
 };
 
 const buildKnowledgeContext = async (query: string, includeAll = false) => {
@@ -1089,12 +1289,86 @@ Deno.serve(async (req) => {
     lastUserMessage.includes('diagnostico da memoria') ||
     lastUserMessage.includes('debug memoria');
 
+  const isTechnicalSheetDiagnosticRequest =
+    lastUserMessage.includes('diagnostico de fichas tecnicas') ||
+    lastUserMessage.includes('diagnostico das fichas tecnicas') ||
+    lastUserMessage.includes('debug fichas tecnicas') ||
+    lastUserMessage.includes('debug pdf');
+
+  const isTechnicalSheetIndexRequest =
+    lastUserMessage.includes('indexar fichas tecnicas') ||
+    lastUserMessage.includes('indexar documentos tecnicos') ||
+    lastUserMessage.includes('indexar pdf');
+
+  if (isTechnicalSheetDiagnosticRequest || isTechnicalSheetIndexRequest) {
+    const materials = await fetchSupabaseRows(
+      supabaseUrl,
+      supabaseAnonKey,
+      authorization,
+      'materials',
+      'select=*&order=name.asc'
+    );
+    const materialsWithSheet = materials.filter((material) => readTechnicalSheetUrl(material));
+    const { pdfCandidates } = await getPdfCandidatesForQuery(
+      materials,
+      lastUserMessageRaw || 'ficha tecnica pdf',
+      isTechnicalSheetIndexRequest ? 20 : 8
+    );
+    const indexResults = isTechnicalSheetIndexRequest
+      ? await indexPdfCandidates(
+        supabaseUrl,
+        supabaseAnonKey,
+        authorization,
+        userId,
+        pdfCandidates,
+        10
+      )
+      : [];
+    let matches: DocumentChunkMatch[] = [];
+    let searchError = '';
+
+    try {
+      matches = await searchDocumentChunks(
+        supabaseUrl,
+        supabaseAnonKey,
+        authorization,
+        lastUserMessageRaw || 'ficha tecnica',
+        6
+      );
+    } catch (error) {
+      searchError = error instanceof Error ? error.message : 'Erro ao buscar documentos indexados.';
+    }
+
+    return jsonResponse({
+      text: [
+        isTechnicalSheetIndexRequest ? 'Indexacao de fichas tecnicas:' : 'Diagnostico de fichas tecnicas:',
+        `Materiais encontrados: ${materials.length}`,
+        `Materiais com campo de ficha tecnica: ${materialsWithSheet.length}`,
+        `PDFs candidatos encontrados: ${pdfCandidates.length}`,
+        `Candidatos: ${pdfCandidates.length ? pdfCandidates.slice(0, 8).map((item) => `${item.name} -> ${item.url}`).join(' | ') : 'nenhum'}`,
+        '',
+        isTechnicalSheetIndexRequest
+          ? `Resultado da indexacao: ${indexResults.length ? indexResults.join(' | ') : 'nenhum PDF foi indexado'}`
+          : 'Para indexar agora, envie: indexar fichas tecnicas',
+        '',
+        `Chunks encontrados na busca vetorial: ${matches.length}`,
+        `Documentos encontrados: ${matches.length ? unique(matches.map((item) => item.title)).join(', ') : 'nenhum'}`,
+        searchError ? `Erro de busca vetorial: ${searchError}` : '',
+        '',
+        pdfCandidates.length === 0
+          ? 'Se a lista de candidatos estiver vazia, verifique se os materiais possuem URL publica terminando em .pdf nos campos technical_sheet ou technical_sheet_file, ou links PDF dentro dos arquivos .md.'
+          : 'Se a indexacao falhar, confira se o usuario atual e admin, se a URL do PDF e publica, se o SQL de pgvector foi executado e se EMBEDDING_API_KEY/BASE_URL/MODEL estao configurados.',
+      ].filter(Boolean).join('\n'),
+      model: 'pdf-diagnostic',
+    });
+  }
+
   const attachmentContext = buildAttachmentContext(attachments);
   const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext, internetContext] = await Promise.all([
     buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
     buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest),
     getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
-    buildTechnicalSheetContext(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
+    buildTechnicalSheetContext(supabaseUrl, supabaseAnonKey, authorization, userId, lastUserMessageRaw),
     buildInternetContext(lastUserMessageRaw),
   ]);
 

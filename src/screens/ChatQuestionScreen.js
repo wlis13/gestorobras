@@ -491,7 +491,7 @@ export default function ChatQuestionScreen({ navigation }) {
             },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          keyboardDismissMode="none"
           showsVerticalScrollIndicator={false}
           ListFooterComponent={sending ? (
             <View style={s.typingWrap}>
