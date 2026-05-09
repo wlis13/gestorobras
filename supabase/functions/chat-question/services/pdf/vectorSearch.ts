@@ -18,7 +18,8 @@ export const searchDocumentChunks = async (
   supabaseAnonKey: string,
   authorization: string,
   query: string,
-  matchCount = 6
+  matchCount = 6,
+  matchThreshold = 0.5
 ) => {
   const embedding = await createEmbedding(query);
   const response = await fetch(`${supabaseUrl}/rest/v1/rpc/match_document_chunks`, {
@@ -31,7 +32,7 @@ export const searchDocumentChunks = async (
     body: JSON.stringify({
       query_embedding: embedding,
       match_count: matchCount,
-      match_threshold: 0.68,
+      match_threshold: matchThreshold,
     }),
   });
   const data = await response.json().catch(() => null);

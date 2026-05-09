@@ -798,6 +798,36 @@ const formatDocumentMatchesForContext = (matches: DocumentChunkMatch[]) => {
   ].join('\n\n');
 };
 
+const getDocumentIdentityScore = (match: DocumentChunkMatch, query: string) =>
+  Math.max(
+    getSimilarity(match.title || '', query),
+    getSimilarity(match.source_url || '', query),
+    getSimilarity(`${match.title || ''} ${match.source_url || ''}`, query)
+  );
+
+const rankDocumentMatches = (matches: DocumentChunkMatch[], query: string, preferredCandidates: PdfCandidate[] = []) => {
+  const preferredUrls = new Set(preferredCandidates.map((candidate) => candidate.url));
+  const preferredNames = preferredCandidates.map((candidate) => candidate.name);
+
+  return matches
+    .map((match) => {
+      const identityScore = Math.max(
+        getDocumentIdentityScore(match, query),
+        ...preferredNames.map((name) => getSimilarity(match.title || '', name)),
+        preferredUrls.has(match.source_url) ? 1 : 0
+      );
+
+      return {
+        match,
+        score: (match.similarity || 0) * 0.55 + identityScore * 0.45,
+      };
+    })
+    .filter((item) => item.score > 0.18 || preferredUrls.has(item.match.source_url))
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 8)
+    .map((item) => item.match);
+};
+
 const getPdfCandidatesForQuery = async (
   materials: Record<string, unknown>[],
   query: string,
@@ -915,7 +945,7 @@ const buildTechnicalSheetContext = async (
   let matches: DocumentChunkMatch[] = [];
 
   try {
-    matches = await searchDocumentChunks(supabaseUrl, supabaseAnonKey, authorization, query, 6);
+    matches = await searchDocumentChunks(supabaseUrl, supabaseAnonKey, authorization, query, 12, 0.42);
   } catch (error) {
     notes.push(error instanceof Error ? error.message : 'Busca vetorial indisponivel.');
   }
@@ -931,11 +961,13 @@ const buildTechnicalSheetContext = async (
     ));
 
     try {
-      matches = await searchDocumentChunks(supabaseUrl, supabaseAnonKey, authorization, query, 6);
+      matches = await searchDocumentChunks(supabaseUrl, supabaseAnonKey, authorization, query, 12, 0.42);
     } catch (error) {
       notes.push(error instanceof Error ? error.message : 'Busca vetorial indisponivel apos indexacao.');
     }
   }
+
+  matches = rankDocumentMatches(matches, query, pdfCandidates);
 
   const loaded = await Promise.all(
     selected
