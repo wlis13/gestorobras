@@ -38,6 +38,32 @@ const knowledgeFiles = [
   'ficar-materials.md',
 ];
 
+const MAX_MEMORY_ROWS = 80;
+const RELEVANT_MEMORY_LIMIT = 8;
+
+type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+type MemoryRecord = {
+  id: string;
+  user_id: string;
+  content: string;
+  category: string;
+  tags: string[];
+  importance: number;
+  created_at?: string;
+  updated_at?: string;
+};
+
+type MemoryCandidate = {
+  content: string;
+  category: string;
+  tags: string[];
+  importance: number;
+};
+
 const normalizeTextForMatch = (text: string) =>
   text
     .normalize('NFD')
@@ -50,6 +76,108 @@ const getLastUserMessage = (messages: Array<{ role: 'user' | 'assistant'; conten
   }
 
   return '';
+};
+
+const stopWords = new Set([
+  'a', 'as', 'o', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'do', 'da', 'dos', 'das',
+  'em', 'no', 'na', 'nos', 'nas', 'para', 'por', 'com', 'sem', 'que', 'isso', 'isto',
+  'meu', 'minha', 'meus', 'minhas', 'eu', 'ele', 'ela', 'eles', 'elas', 'voce', 'voces',
+  'sobre', 'como', 'quando', 'onde', 'qual', 'quais', 'tambem', 'mais', 'menos',
+]);
+
+const tokenize = (text: string) =>
+  normalizeTextForMatch(text)
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 3 && !stopWords.has(token));
+
+const unique = <T,>(items: T[]) => Array.from(new Set(items));
+
+const getTagsFromText = (text: string) =>
+  unique(tokenize(text)).slice(0, 10);
+
+const getSimilarity = (left: string, right: string) => {
+  const leftTokens = new Set(tokenize(left));
+  const rightTokens = new Set(tokenize(right));
+
+  if (leftTokens.size === 0 || rightTokens.size === 0) return 0;
+
+  const intersection = Array.from(leftTokens).filter((token) => rightTokens.has(token)).length;
+  const union = new Set([...leftTokens, ...rightTokens]).size;
+
+  return intersection / union;
+};
+
+const detectMemoryCategory = (text: string) => {
+  const normalized = normalizeTextForMatch(text);
+
+  if (normalized.includes('prefiro') || normalized.includes('gosto') || normalized.includes('nao gosto')) {
+    return 'preference';
+  }
+
+  if (normalized.includes('meu nome') || normalized.includes('me chamo') || normalized.includes('sou ')) {
+    return 'identity';
+  }
+
+  if (normalized.includes('trabalho') || normalized.includes('empresa') || normalized.includes('grupo bss')) {
+    return 'work';
+  }
+
+  if (normalized.includes('microcimento') || normalized.includes('epoxi') || normalized.includes('epoxy') || normalized.includes('pu')) {
+    return 'technical';
+  }
+
+  return 'general';
+};
+
+const cleanMemoryContent = (content: string) =>
+  content
+    .replace(/\s+/g, ' ')
+    .replace(/^[:,-]\s*/, '')
+    .trim()
+    .slice(0, 500);
+
+const buildMemoryCandidate = (lastUserMessage: string): MemoryCandidate | null => {
+  const message = cleanMemoryContent(lastUserMessage);
+  const normalized = normalizeTextForMatch(message);
+
+  const explicitPatterns = [
+    /(?:lembre que|lembra que|nao esqueca que|não esqueça que|guarde isso|guarde que|memorize que)\s+(.+)/i,
+    /(?:meu nome e|meu nome é|me chamo)\s+(.+)/i,
+    /(?:eu prefiro|prefiro)\s+(.+)/i,
+    /(?:eu trabalho com|trabalho com)\s+(.+)/i,
+  ];
+
+  const matched = explicitPatterns
+    .map((pattern) => message.match(pattern)?.[1])
+    .find(Boolean);
+
+  if (!matched && !normalized.includes('grupo bss atua com')) {
+    return null;
+  }
+
+  const matchedContent = cleanMemoryContent(matched || message);
+  const content = normalized.includes('meu nome') || normalized.includes('me chamo')
+    ? `O nome do usuario e ${matchedContent}`
+    : normalized.includes('prefiro') || normalized.includes('eu prefiro')
+      ? `O usuario prefere ${matchedContent}`
+      : normalized.includes('trabalho com') || normalized.includes('eu trabalho com')
+        ? `O usuario trabalha com ${matchedContent}`
+        : matchedContent;
+
+  if (content.length < 8 || content.endsWith('?')) {
+    return null;
+  }
+
+  return {
+    content,
+    category: detectMemoryCategory(message),
+    tags: getTagsFromText(content),
+    importance: normalized.includes('lembre') || normalized.includes('nao esqueca') || normalized.includes('guarde')
+      ? 5
+      : 4,
+  };
 };
 
 const stringifyCompact = (value: unknown, maxLength = 700) => {
@@ -90,6 +218,249 @@ const fetchSupabaseRows = async (
   }
 
   return Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
+};
+
+const supabaseRestRequest = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  path: string,
+  init: RequestInit = {}
+) => fetch(`${supabaseUrl}/rest/v1/${path}`, {
+  ...init,
+  headers: {
+    apikey: supabaseAnonKey,
+    Authorization: authorization,
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    ...(init.headers ?? {}),
+  },
+});
+
+const mapMemoryRows = (data: unknown): MemoryRecord[] => {
+  if (!Array.isArray(data)) return [];
+
+  return data
+    .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
+    .map((row) => ({
+      id: readString(row, 'id'),
+      user_id: readString(row, 'user_id'),
+      content: readString(row, 'content'),
+      category: readString(row, 'category') || 'general',
+      tags: Array.isArray(row.tags)
+        ? row.tags.filter((tag): tag is string => typeof tag === 'string')
+        : [],
+      importance: readNumber(row, 'importance') ?? 3,
+      created_at: readString(row, 'created_at'),
+      updated_at: readString(row, 'updated_at'),
+    }))
+    .filter((memory) => Boolean(memory.id && memory.content));
+};
+
+const fetchMemoryRows = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  limit = MAX_MEMORY_ROWS
+) => {
+  const response = await supabaseRestRequest(
+    supabaseUrl,
+    supabaseAnonKey,
+    authorization,
+    `memory?select=*&order=updated_at.desc&limit=${limit}`
+  );
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    console.warn('[chat-question] Could not load memory rows', data);
+    return [];
+  }
+
+  return mapMemoryRows(data);
+};
+
+const pruneMemoryRows = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  memories: MemoryRecord[]
+) => {
+  if (memories.length <= MAX_MEMORY_ROWS) return;
+
+  const overflow = memories
+    .slice()
+    .sort((left, right) => {
+      if (left.importance !== right.importance) return left.importance - right.importance;
+      return Date.parse(left.updated_at || '') - Date.parse(right.updated_at || '');
+    })
+    .slice(0, memories.length - MAX_MEMORY_ROWS);
+
+  await Promise.all(
+    overflow.map((memory) =>
+      supabaseRestRequest(
+        supabaseUrl,
+        supabaseAnonKey,
+        authorization,
+        `memory?id=eq.${encodeURIComponent(memory.id)}`,
+        { method: 'DELETE' }
+      ).catch((error) => console.warn('[chat-question] Could not prune memory row', error))
+    )
+  );
+};
+
+const saveMemory = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  userId: string,
+  candidate: MemoryCandidate
+) => {
+  const existing = await fetchMemoryRows(supabaseUrl, supabaseAnonKey, authorization, MAX_MEMORY_ROWS + 10);
+  const similar = existing
+    .map((memory) => ({
+      memory,
+      score: getSimilarity(memory.content, candidate.content),
+    }))
+    .sort((left, right) => right.score - left.score)[0];
+
+  if (similar && similar.score >= 0.55) {
+    const mergedTags = unique([...similar.memory.tags, ...candidate.tags]).slice(0, 12);
+    const response = await supabaseRestRequest(
+      supabaseUrl,
+      supabaseAnonKey,
+      authorization,
+      `memory?id=eq.${encodeURIComponent(similar.memory.id)}`,
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          content: candidate.content,
+          category: candidate.category || similar.memory.category,
+          tags: mergedTags,
+          importance: Math.max(similar.memory.importance, candidate.importance),
+        }),
+      }
+    );
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      console.warn('[chat-question] Could not update memory', data);
+      return { action: 'error' as const, memory: null };
+    }
+
+    return { action: 'updated' as const, memory: mapMemoryRows(data)[0] ?? null };
+  }
+
+  const response = await supabaseRestRequest(
+    supabaseUrl,
+    supabaseAnonKey,
+    authorization,
+    'memory',
+    {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({
+        user_id: userId,
+        content: candidate.content,
+        category: candidate.category,
+        tags: candidate.tags,
+        importance: candidate.importance,
+      }),
+    }
+  );
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    console.warn('[chat-question] Could not insert memory', data);
+    return { action: 'error' as const, memory: null };
+  }
+
+  await pruneMemoryRows(supabaseUrl, supabaseAnonKey, authorization, existing);
+  return { action: 'created' as const, memory: mapMemoryRows(data)[0] ?? null };
+};
+
+const deleteRelevantMemories = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  query: string
+) => {
+  const memories = await fetchMemoryRows(supabaseUrl, supabaseAnonKey, authorization, MAX_MEMORY_ROWS);
+  const normalized = normalizeTextForMatch(query);
+  const deleteAll = normalized.includes('limpar minha memoria') ||
+    normalized.includes('apague minha memoria') ||
+    normalized.includes('limpe minha memoria');
+
+  const selected = deleteAll
+    ? memories
+    : memories
+      .map((memory) => ({ memory, score: getSimilarity(memory.content, query) }))
+      .filter((item) => item.score >= 0.25)
+      .sort((left, right) => right.score - left.score)
+      .slice(0, 5)
+      .map((item) => item.memory);
+
+  await Promise.all(
+    selected.map((memory) =>
+      supabaseRestRequest(
+        supabaseUrl,
+        supabaseAnonKey,
+        authorization,
+        `memory?id=eq.${encodeURIComponent(memory.id)}`,
+        { method: 'DELETE' }
+      )
+    )
+  );
+
+  return selected.length;
+};
+
+const getRelevantMemories = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  query: string
+) => {
+  const memories = await fetchMemoryRows(supabaseUrl, supabaseAnonKey, authorization, MAX_MEMORY_ROWS);
+  const now = Date.now();
+
+  const ranked = memories
+    .map((memory) => {
+      const semanticScore = getSimilarity(memory.content, query);
+      const ageMs = now - Date.parse(memory.updated_at || memory.created_at || '');
+      const recencyScore = Number.isFinite(ageMs)
+        ? Math.max(0, 1 - ageMs / (1000 * 60 * 60 * 24 * 60))
+        : 0;
+      const importanceScore = memory.importance / 5;
+
+      return {
+        memory,
+        score: semanticScore * 0.65 + recencyScore * 0.15 + importanceScore * 0.2,
+      };
+    })
+    .filter((item) => item.score > 0.14 || item.memory.importance >= 5)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, RELEVANT_MEMORY_LIMIT)
+    .map((item) => item.memory);
+
+  const text = ranked.length
+    ? [
+      'MEMORIA PERSISTENTE DO USUARIO NO SUPABASE',
+      'Use estas memorias para personalizar a resposta quando forem relevantes. Nao mencione que usou memoria a menos que o usuario pergunte.',
+      ...ranked.map((memory, index) =>
+        `${index + 1}. [${memory.category}; importancia ${memory.importance}] ${memory.content}`
+      ),
+    ].join('\n')
+    : 'MEMORIA PERSISTENTE DO USUARIO NO SUPABASE\nNenhuma memoria relevante encontrada para esta mensagem.';
+
+  return {
+    text,
+    stats: {
+      totalCount: memories.length,
+      relevantCount: ranked.length,
+      relevantSample: ranked.slice(0, 5).map((memory) => memory.content),
+    },
+  };
 };
 
 const formatObraForContext = (row: Record<string, unknown>, index: number) => {
@@ -268,6 +639,12 @@ Deno.serve(async (req) => {
   if (!userResponse.ok) {
     return jsonResponse({ error: 'Unauthorized' }, 401);
   }
+  const userData = await userResponse.json().catch(() => null);
+  const userId = typeof userData?.id === 'string' ? userData.id : '';
+
+  if (!userId) {
+    return jsonResponse({ error: 'Unauthorized' }, 401);
+  }
 
   const body = await req.json().catch(() => ({}));
   const messages = normalizeMessages(body.messages);
@@ -276,11 +653,43 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Message is required' }, 400);
   }
 
-  const [appContext, knowledgeContext] = await Promise.all([
+  const lastUserMessageRaw = getLastUserMessage(messages);
+  const lastUserMessage = normalizeTextForMatch(lastUserMessageRaw);
+
+  if (
+    lastUserMessage.includes('limpar minha memoria') ||
+    lastUserMessage.includes('limpe minha memoria') ||
+    lastUserMessage.includes('apague minha memoria') ||
+    lastUserMessage.includes('esqueca que') ||
+    lastUserMessage.includes('esqueça que') ||
+    lastUserMessage.includes('remova da memoria') ||
+    lastUserMessage.includes('remova da memória')
+  ) {
+    const deletedCount = await deleteRelevantMemories(
+      supabaseUrl,
+      supabaseAnonKey,
+      authorization,
+      lastUserMessageRaw
+    );
+
+    return jsonResponse({
+      text: deletedCount > 0
+        ? `Removi ${deletedCount} memoria${deletedCount === 1 ? '' : 's'} relacionada${deletedCount === 1 ? '' : 's'}.`
+        : 'Nao encontrei memorias relacionadas para remover.',
+      model: 'memory-manager',
+    });
+  }
+
+  const memoryCandidate = buildMemoryCandidate(lastUserMessageRaw);
+  const memorySaveResult = memoryCandidate
+    ? await saveMemory(supabaseUrl, supabaseAnonKey, authorization, userId, memoryCandidate)
+    : null;
+
+  const [appContext, knowledgeContext, userMemoryContext] = await Promise.all([
     buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
     buildKnowledgeContext(),
+    getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
   ]);
-  const lastUserMessage = normalizeTextForMatch(getLastUserMessage(messages));
 
   if (
     lastUserMessage.includes('diagnostico do contexto') ||
@@ -300,6 +709,11 @@ Deno.serve(async (req) => {
         'Diagnostico da memoria persistente:',
         `Arquivos carregados: ${knowledgeContext.stats.filesCount}`,
         `Fontes: ${knowledgeContext.stats.files.length ? knowledgeContext.stats.files.join(', ') : 'nenhuma'}`,
+        '',
+        'Diagnostico da memoria do usuario no Supabase:',
+        `Memorias totais: ${userMemoryContext.stats.totalCount}`,
+        `Memorias relevantes para a ultima mensagem: ${userMemoryContext.stats.relevantCount}`,
+        `Exemplos: ${userMemoryContext.stats.relevantSample.length ? userMemoryContext.stats.relevantSample.join(' | ') : 'nenhum'}`,
         '',
         appContext.stats.obrasCount === 0 && appContext.stats.materialsCount === 0
           ? 'A Edge Function executou, mas nao conseguiu ler obras nem materiais para este usuario. Verifique deploy, login do usuario e policies RLS de SELECT nas tabelas obras e materials.'
@@ -328,10 +742,18 @@ Deno.serve(async (req) => {
             'Responda sempre em portugues, de forma clara e objetiva.',
             'Use o contexto do app abaixo para responder perguntas sobre obras, clientes, status, atividades, materiais e produtos.',
             'Use tambem a memoria persistente em Markdown para responder perguntas tecnicas, materiais, aplicacoes e padroes internos.',
+            'Use a memoria persistente do usuario no Supabase para adaptar tom, preferencias, identidade, contexto profissional e continuidade da conversa.',
+            memorySaveResult?.action === 'created'
+              ? 'A ultima mensagem gerou uma nova memoria persistente relevante.'
+              : '',
+            memorySaveResult?.action === 'updated'
+              ? 'A ultima mensagem atualizou uma memoria persistente semelhante.'
+              : '',
             'Nao invente dados. Se a informacao nao estiver no contexto, diga que nao encontrou essa informacao nos dados disponiveis.',
             appContext.text,
+            userMemoryContext.text,
             knowledgeContext.text,
-          ].join('\n\n'),
+          ].filter(Boolean).join('\n\n'),
         },
         ...messages,
       ],
