@@ -2,10 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+
+  Animated,
+
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -13,12 +18,25 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../styles/globalStyles';
+
 import { supabase } from '../services/supabase';
 
 const CHAT_STORAGE_KEY = '@gestor_obras:chat_question_messages';
+
+
+const theme = {
+  bg: '#EEF1F5',
+  panel: '#FFFFFF',
+  panelSoft: '#E3E8EF',
+  user: '#D9E6F7',
+  text: '#141923',
+  muted: '#6B7280',
+  border: '#D7DDE5',
+  accent: '#1F2937',
+};
 
 const initialMessages = [
   {
@@ -44,11 +62,82 @@ const toFunctionMessages = (messages) =>
       content: message.content,
     }));
 
-export default function ChatQuestionScreen() {
+function TypingDots() {
+  const dots = useRef([0, 1, 2].map(() => new Animated.Value(0.35))).current;
+
+  useEffect(() => {
+    const animations = dots.map((dot, index) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(index * 140),
+          Animated.timing(dot, {
+            toValue: 1,
+            duration: 260,
+            useNativeDriver: true,
+          }),
+          Animated.timing(dot, {
+            toValue: 0.35,
+            duration: 260,
+            useNativeDriver: true,
+          }),
+        ])
+      )
+    );
+
+    Animated.parallel(animations).start();
+    return () => animations.forEach((animation) => animation.stop());
+  }, [dots]);
+
+  return (
+    <View style={s.dotsRow}>
+      {dots.map((opacity, index) => (
+        <Animated.View key={index} style={[s.dot, { opacity }]} />
+      ))}
+    </View>
+  );
+}
+
+function MessageItem({ item }) {
+  const isUser = item.role === 'user';
+  const appear = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(appear, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [appear]);
+
+  const translateY = appear.interpolate({
+    inputRange: [0, 1],
+    outputRange: [8, 0],
+  });
+
+  return (
+    <Animated.View
+      style={[
+        s.messageWrap,
+        isUser ? s.userWrap : s.assistantWrap,
+        { opacity: appear, transform: [{ translateY }] },
+      ]}
+    >
+      <View style={[s.messageBlock, isUser ? s.userBlock : s.assistantBlock]}>
+        <Text style={[s.messageText, isUser ? s.userText : s.assistantText]}>
+          {item.content}
+        </Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+export default function ChatQuestionScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState(initialMessages);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [composerHeight, setComposerHeight] = useState(84);
+
   const listRef = useRef(null);
 
   useEffect(() => {
@@ -56,11 +145,12 @@ export default function ChatQuestionScreen() {
       try {
         const storedMessages = await AsyncStorage.getItem(CHAT_STORAGE_KEY);
 
-        if (storedMessages) {
-          const parsedMessages = JSON.parse(storedMessages);
-          if (Array.isArray(parsedMessages) && parsedMessages.length > 0) {
-            setMessages(parsedMessages);
-          }
+        if (!storedMessages) return;
+
+        const parsedMessages = JSON.parse(storedMessages);
+        if (Array.isArray(parsedMessages) && parsedMessages.length > 0) {
+          setMessages(parsedMessages);
+
         }
       } catch {
         setMessages(initialMessages);
@@ -75,25 +165,16 @@ export default function ChatQuestionScreen() {
   }, [messages]);
 
   useEffect(() => {
-    if (messages.length > 0) {
-      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-    }
-  }, [messages]);
+    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+  }, [messages, sending]);
 
   useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-    const showSub = Keyboard.addListener(showEvent, (event) => {
-      setKeyboardHeight(event.endCoordinates?.height ?? 0);
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
       requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     });
-    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
 
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
+    return () => showSub.remove();
+
   }, []);
 
   const clearChat = () => {
@@ -119,113 +200,121 @@ export default function ChatQuestionScreen() {
 
     try {
       const { data, error } = await supabase.functions.invoke('chat-question', {
-        body: {
-          messages: toFunctionMessages(nextMessages),
+
+        headers: {
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify({
+          messages: toFunctionMessages(nextMessages),
+        }),
       });
 
       if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
 
       const answer = data?.text || 'Nao consegui gerar uma resposta agora.';
       setMessages((current) => [...current, createMessage('assistant', answer)]);
     } catch (error) {
       console.warn('[ChatQuestion] Erro Edge Function:', error?.message ?? error);
-      setMessages((current) => [
-        ...current,
-        createMessage(
-          'assistant',
-          'Nao foi possivel enviar a mensagem. Verifique a conexao e a configuracao da Edge Function.'
-        ),
-      ]);
+
+      const errorMessage = error?.message
+        ? `Nao foi possivel enviar a mensagem: ${error.message}`
+        : 'Nao foi possivel enviar a mensagem. Verifique a conexao e a configuracao da Edge Function.';
+
+      setMessages((current) => [...current, createMessage('assistant', errorMessage)]);
+
     } finally {
       setSending(false);
     }
   };
 
-  const renderMessage = ({ item }) => {
-    const isUser = item.role === 'user';
 
-    return (
-      <View style={[s.messageRow, isUser ? s.userRow : s.assistantRow]}>
-        <View style={[s.bubble, isUser ? s.userBubble : s.assistantBubble]}>
-          <Text style={[s.messageText, isUser ? s.userText : s.assistantText]}>
-            {item.content}
-          </Text>
-        </View>
-      </View>
-    );
-  };
+  const hasText = input.trim().length > 0;
 
   return (
-    <SafeAreaView style={s.safe} edges={['bottom']}>
+    <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
-        style={s.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+        style={s.keyboardRoot}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       >
-        <View style={s.toolbar}>
-          <View style={s.toolbarStatus}>
-            <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
-            <Text style={s.toolbarStatusText}>OpenAI via Supabase</Text>
+        <View style={s.header}>
+          <TouchableOpacity style={s.headerIcon} onPress={() => navigation.goBack()} activeOpacity={0.75}>
+            <Ionicons name="chevron-back" size={24} color={theme.text} />
+          </TouchableOpacity>
+
+          <View style={s.headerTitleWrap}>
+            <Text style={s.headerTitle}>ChatQuestion</Text>
+            <Text style={s.headerSubtitle}>IA online</Text>
           </View>
 
-          <TouchableOpacity style={s.iconButton} onPress={clearChat} activeOpacity={0.75}>
-            <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
+          <TouchableOpacity style={s.headerIcon} onPress={clearChat} activeOpacity={0.75}>
+            <Ionicons name="ellipsis-horizontal" size={22} color={theme.text} />
+
           </TouchableOpacity>
         </View>
 
         <FlatList
           ref={listRef}
+
+          style={s.messages}
           data={messages}
           keyExtractor={(item) => item.id}
-          renderItem={renderMessage}
+          renderItem={({ item }) => <MessageItem item={item} />}
           contentContainerStyle={[
             s.list,
-            Platform.OS === 'android' && keyboardHeight > 0
-              ? { paddingBottom: keyboardHeight + 96 }
-              : null,
+            { paddingBottom: composerHeight + 20 },
           ]}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          showsVerticalScrollIndicator={false}
+          ListFooterComponent={sending ? (
+            <View style={s.typingWrap}>
+              <TypingDots />
+            </View>
+          ) : null}
         />
-
-        {sending && (
-          <View style={s.typingRow}>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={s.typingText}>Respondendo...</Text>
-          </View>
-        )}
 
         <View
           style={[
-            s.composer,
-            Platform.OS === 'android' && keyboardHeight > 0
-              ? { transform: [{ translateY: -keyboardHeight }] }
-              : null,
+            s.composerDock,
+            {
+              paddingBottom: Math.max(insets.bottom, 10),
+            },
           ]}
+          onLayout={(event) => setComposerHeight(event.nativeEvent.layout.height)}
         >
-          <TextInput
-            style={s.composerInput}
-            value={input}
-            onChangeText={setInput}
-            placeholder="Digite sua mensagem..."
-            multiline
-            maxLength={2000}
-            scrollEnabled
-            blurOnSubmit={false}
-          />
-          <TouchableOpacity
-            style={[s.sendButton, (!input.trim() || sending) && s.sendButtonDisabled]}
-            onPress={sendMessage}
-            disabled={!input.trim() || sending}
-            activeOpacity={0.8}
-          >
-            {sending ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Ionicons name="send" size={19} color="#fff" />
-            )}
-          </TouchableOpacity>
+          <View style={s.composer}>
+            <TextInput
+              style={s.composerInput}
+              value={input}
+              onChangeText={setInput}
+              placeholder="Mensagem"
+              placeholderTextColor={theme.muted}
+              multiline
+              maxLength={2000}
+              scrollEnabled
+              blurOnSubmit={false}
+            />
+
+            <Pressable
+              style={[s.sendButton, hasText && !sending && s.sendButtonActive]}
+              onPress={sendMessage}
+              disabled={!hasText || sending}
+            >
+              {sending ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Ionicons
+                  name="arrow-up"
+                  size={20}
+                  color={hasText ? '#FFFFFF' : theme.muted}
+                />
+              )}
+            </Pressable>
+          </View>
+
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -233,102 +322,147 @@ export default function ChatQuestionScreen() {
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  container: { flex: 1 },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  toolbarStatus: {
+
+  safe: {
     flex: 1,
+    backgroundColor: theme.bg,
+  },
+  keyboardRoot: {
+    flex: 1,
+  },
+  header: {
+    height: 58,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    paddingHorizontal: 12,
+    backgroundColor: theme.bg,
   },
-  toolbarStatusText: { fontSize: 13, fontWeight: '700', color: colors.primary },
-  iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
+  headerIcon: {
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FAFBFC',
+  },
+  headerTitleWrap: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    color: theme.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  headerSubtitle: {
+    color: theme.muted,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  messages: {
+    flex: 1,
+    backgroundColor: theme.bg,
   },
   list: {
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 12,
-    gap: 10,
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    gap: 18,
   },
-  messageRow: { flexDirection: 'row' },
-  userRow: { justifyContent: 'flex-end' },
-  assistantRow: { justifyContent: 'flex-start' },
-  bubble: {
-    maxWidth: '84%',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+  messageWrap: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
-  userBubble: {
-    backgroundColor: colors.primary,
-    borderBottomRightRadius: 5,
+  userWrap: {
+    alignItems: 'flex-end',
   },
-  assistantBubble: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderBottomLeftRadius: 5,
+  assistantWrap: {
+    alignItems: 'flex-start',
   },
-  messageText: { fontSize: 15, lineHeight: 21 },
-  userText: { color: '#fff' },
-  assistantText: { color: colors.text },
-  typingRow: {
+  messageBlock: {
+    maxWidth: '86%',
+  },
+  userBlock: {
+    backgroundColor: theme.user,
+    borderRadius: 18,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+  },
+  assistantBlock: {
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+  },
+  messageText: {
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  userText: {
+    color: theme.text,
+  },
+  assistantText: {
+    color: theme.text,
+  },
+  typingWrap: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    alignItems: 'flex-start',
+    marginTop: 2,
+  },
+  dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+    gap: 5,
+    paddingHorizontal: 3,
+    paddingVertical: 8,
   },
-  typingText: { fontSize: 12, color: colors.textSecondary },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: theme.muted,
+  },
+  composerDock: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    backgroundColor: theme.bg,
+  },
   composer: {
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    gap: 8,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.panel,
+    paddingLeft: 16,
+    paddingRight: 6,
+    paddingVertical: 6,
   },
   composerInput: {
     flex: 1,
-    minHeight: 44,
-    maxHeight: 120,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: colors.text,
-    backgroundColor: '#FAFBFC',
+    minHeight: 38,
+    maxHeight: 128,
+    paddingTop: 9,
+    paddingBottom: 8,
+    paddingHorizontal: 0,
+    color: theme.text,
+    fontSize: 16,
+    lineHeight: 22,
     textAlignVertical: 'top',
   },
   sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: theme.panelSoft,
   },
-  sendButtonDisabled: { opacity: 0.5 },
+  sendButtonActive: {
+    backgroundColor: theme.accent,
+  },
 });

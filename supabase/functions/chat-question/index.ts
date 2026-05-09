@@ -30,22 +30,28 @@ const normalizeMessages = (messages: unknown) => {
     }));
 };
 
-const getOpenAIText = (response: Record<string, unknown>) => {
-  if (typeof response.output_text === 'string') {
-    return response.output_text.trim();
+
+const getChatCompletionText = (response: Record<string, unknown>) => {
+  const choices = Array.isArray(response.choices) ? response.choices : [];
+  const firstChoice = choices[0] as { message?: { content?: unknown } } | undefined;
+  const content = firstChoice?.message?.content;
+
+  if (typeof content === 'string') return content.trim();
+
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (
+        part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string'
+          ? (part as { text: string }).text
+          : ''
+      ))
+      .filter(Boolean)
+      .join('\n')
+      .trim();
   }
 
-  const output = Array.isArray(response.output) ? response.output : [];
-  return output
-    .flatMap((item) => (
-      item && typeof item === 'object' && Array.isArray((item as { content?: unknown }).content)
-        ? (item as { content: Array<{ text?: string }> }).content
-        : []
-    ))
-    .map((content) => content.text ?? '')
-    .filter(Boolean)
-    .join('\n')
-    .trim();
+  return '';
+
 };
 
 Deno.serve(async (req) => {
@@ -57,13 +63,16 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
-  const openAIKey = Deno.env.get('OPENAI_API_KEY');
+
+  const groqKey = Deno.env.get('GROQ_API_KEY');
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const authorization = req.headers.get('Authorization');
 
-  if (!openAIKey) {
-    return jsonResponse({ error: 'OPENAI_API_KEY is not configured' }, 500);
+  if (!groqKey) {
+    return jsonResponse({ error: 'GROQ_API_KEY is not configured' }, 500);
+
   }
 
   if (!supabaseUrl || !supabaseAnonKey || !authorization) {
@@ -88,31 +97,48 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Message is required' }, 400);
   }
 
-  const model = Deno.env.get('OPENAI_MODEL') || 'gpt-4.1-mini';
-  const openAIResponse = await fetch('https://api.openai.com/v1/responses', {
+
+  const model = Deno.env.get('GROQ_MODEL') || 'llama-3.1-8b-instant';
+  const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${openAIKey}`,
+      Authorization: `Bearer ${groqKey}`,
+
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       model,
-      instructions: 'Voce e um assistente util dentro de um app de gestao de obras. Responda sempre em portugues, de forma clara e objetiva.',
-      input: messages,
+
+      messages: [
+        {
+          role: 'system',
+          content: 'Voce e um assistente util dentro de um app de gestao de obras. Responda sempre em portugues, de forma clara e objetiva.',
+        },
+        ...messages,
+      ],
     }),
   });
 
-  const data = await openAIResponse.json().catch(() => ({}));
+  const data = await groqResponse.json().catch(() => ({}));
 
-  if (!openAIResponse.ok) {
+  if (!groqResponse.ok) {
     return jsonResponse(
-      { error: data?.error?.message || 'OpenAI request failed' },
-      openAIResponse.status
+      { error: data?.error?.message || 'Groq request failed' },
+      groqResponse.status
     );
   }
 
-  return jsonResponse({
-    text: getOpenAIText(data) || 'Nao consegui gerar uma resposta agora.',
-    model,
-  });
+  const text = getChatCompletionText(data);
+
+  if (!text) {
+    console.warn('[chat-question] Groq chat completion without content', {
+      responseId: data?.id,
+      choicesLength: Array.isArray(data?.choices) ? data.choices.length : 0,
+      finishReason: Array.isArray(data?.choices) ? data.choices[0]?.finish_reason : null,
+    });
+
+    return jsonResponse({ error: 'Groq returned an empty response' }, 502);
+  }
+
+  return jsonResponse({ text, model });
 });
