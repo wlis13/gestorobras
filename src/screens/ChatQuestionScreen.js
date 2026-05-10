@@ -111,6 +111,30 @@ const inferMimeType = (asset) => {
   return mime || 'application/octet-stream';
 };
 
+const validateBase64ForUpload = ({ base64, name, size }) => {
+  const payload = (base64 || '').trim().replace(/\s/g, '');
+
+  if (!payload) {
+    throw new Error(`O arquivo ${name} foi lido sem conteudo Base64.`);
+  }
+
+  if (payload.length % 4 === 1) {
+    throw new Error(`O arquivo ${name} gerou Base64 com tamanho invalido.`);
+  }
+
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(payload) || /=/.test(payload.slice(0, -2))) {
+    throw new Error(`O arquivo ${name} gerou Base64 invalido.`);
+  }
+
+  const estimatedBytes = Math.floor((payload.length * 3) / 4) - (payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0);
+
+  if (size > 1024 && estimatedBytes < size * 0.65) {
+    throw new Error(`O arquivo ${name} parece ter sido lido incompleto. Tente selecionar novamente.`);
+  }
+
+  return payload;
+};
+
 function TypingDots() {
   const dots = useRef([0, 1, 2].map(() => new Animated.Value(0.35))).current;
 
@@ -358,8 +382,13 @@ export default function ChatQuestionScreen({ navigation }) {
           uriScheme: asset.uri?.split(':')[0],
         });
 
-        attachment.base64 = await FileSystem.readAsStringAsync(asset.uri, {
+        const base64 = await FileSystem.readAsStringAsync(asset.uri, {
           encoding: FILE_ENCODING.Base64,
+        });
+        attachment.base64 = validateBase64ForUpload({
+          base64,
+          name: attachment.name,
+          size: attachment.size,
         });
       } else if (isTextAttachment(asset)) {
         if ((asset.size || 0) > MAX_TEXT_ATTACHMENT_SIZE) {

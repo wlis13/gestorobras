@@ -53,21 +53,252 @@ const normalizeAttachments = (attachments: unknown): Attachment[] => {
     });
 };
 
-const cleanBase64 = (base64: string) => base64.includes(',') ? base64.split(',').pop() || '' : base64;
+const normalizeBase64Payload = (rawBase64: string) => {
+  const raw = rawBase64.trim();
 
-const decodeBase64ToBytes = (base64: string) => {
-  const binary = atob(cleanBase64(base64));
-  const bytes = new Uint8Array(binary.length);
-
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
+  if (!raw) {
+    return {
+      ok: false as const,
+      error: 'Base64 vazio.',
+    };
   }
 
-  return bytes;
+  if (raw.startsWith('data:')) {
+    const match = raw.match(/^data:([^;,]+)?;base64,(.*)$/s);
+
+    if (!match) {
+      return {
+        ok: false as const,
+        error: 'Data URI Base64 invalido.',
+      };
+    }
+
+    if (!match[2]?.trim()) {
+      return {
+        ok: false as const,
+        error: 'Data URI Base64 sem conteudo.',
+      };
+    }
+
+    return {
+      ok: true as const,
+      payload: match[2].replace(/\s/g, ''),
+      mimeType: match[1] || '',
+    };
+  }
+
+  if (raw.includes(',')) {
+    return {
+      ok: false as const,
+      error: 'Base64 contem virgula, mas nao e uma Data URI valida.',
+    };
+  }
+
+  return {
+    ok: true as const,
+    payload: raw.replace(/\s/g, ''),
+    mimeType: '',
+  };
 };
+
+const decodeValidatedBase64 = (
+  rawBase64: string | undefined,
+  options: {
+    label: string;
+    maxBase64Chars: number;
+    minBytes: number;
+  }
+) => {
+  if (!rawBase64) {
+    return {
+      ok: false as const,
+      error: `${options.label}: Base64 ausente.`,
+    };
+  }
+
+  const normalized = normalizeBase64Payload(rawBase64);
+
+  if (!normalized.ok) {
+    return {
+      ok: false as const,
+      error: `${options.label}: ${normalized.error}`,
+    };
+  }
+
+  let payload = normalized.payload.replace(/-/g, '+').replace(/_/g, '/');
+
+  if (!payload) {
+    return {
+      ok: false as const,
+      error: `${options.label}: Base64 vazio.`,
+    };
+  }
+
+  if (payload.length > options.maxBase64Chars) {
+    return {
+      ok: false as const,
+      error: `${options.label}: Base64 excede o limite permitido.`,
+    };
+  }
+
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(payload) || /=/.test(payload.slice(0, -2))) {
+    return {
+      ok: false as const,
+      error: `${options.label}: Base64 contem caracteres ou padding invalidos.`,
+    };
+  }
+
+  const remainder = payload.length % 4;
+
+  if (remainder === 1) {
+    return {
+      ok: false as const,
+      error: `${options.label}: Base64 com tamanho invalido.`,
+    };
+  }
+
+  if (remainder > 0) {
+    payload = payload.padEnd(payload.length + (4 - remainder), '=');
+  }
+
+  try {
+    const binary = atob(payload);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+
+    if (bytes.byteLength < options.minBytes) {
+      return {
+        ok: false as const,
+        error: `${options.label}: arquivo decodificado muito pequeno ou vazio.`,
+      };
+    }
+
+    return {
+      ok: true as const,
+      base64: payload,
+      bytes,
+      byteLength: bytes.byteLength,
+      mimeTypeFromDataUri: normalized.mimeType,
+    };
+  } catch (error) {
+    return {
+      ok: false as const,
+      error: `${options.label}: falha ao decodificar Base64 (${error instanceof Error ? error.message : 'erro desconhecido'}).`,
+    };
+  }
+};
+
+const detectMimeFromBytes = (bytes: Uint8Array) => {
+  if (
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46
+  ) return 'application/pdf';
+
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) return 'image/png';
+
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) return 'image/webp';
+
+  if (
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46
+  ) return 'image/gif';
+
+  return '';
+};
+
+const isImageMime = (mimeType: string) => mimeType.startsWith('image/');
 
 const isPdfAttachment = (attachment: Attachment) =>
   attachment.mimeType.includes('pdf') || attachment.name.toLowerCase().endsWith('.pdf');
+
+const validateBinaryAttachment = (
+  attachment: Attachment,
+  expectedKind: 'image' | 'pdf'
+) => {
+  const decoded = decodeValidatedBase64(attachment.base64, {
+    label: attachment.name,
+    maxBase64Chars: MAX_ATTACHMENT_BASE64_CHARS,
+    minBytes: expectedKind === 'pdf' ? 32 : 12,
+  });
+
+  if (!decoded.ok) {
+    return {
+      ok: false as const,
+      error: decoded.error,
+    };
+  }
+
+  const detectedMime = detectMimeFromBytes(decoded.bytes);
+  const declaredMime = decoded.mimeTypeFromDataUri || attachment.mimeType;
+  const isExpectedMime = expectedKind === 'pdf'
+    ? detectedMime === 'application/pdf'
+    : isImageMime(detectedMime);
+
+  if (!isExpectedMime) {
+    return {
+      ok: false as const,
+      error: `${attachment.name}: assinatura do arquivo nao corresponde a ${expectedKind === 'pdf' ? 'PDF' : 'imagem'} (detectado: ${detectedMime || 'desconhecido'}, declarado: ${declaredMime}).`,
+    };
+  }
+
+  if (attachment.size > 1024 && decoded.byteLength < attachment.size * 0.65) {
+    return {
+      ok: false as const,
+      error: `${attachment.name}: Base64 parece truncado (${decoded.byteLength} bytes decodificados para ${attachment.size} bytes informados).`,
+    };
+  }
+
+  return {
+    ok: true as const,
+    source: attachment,
+    attachment: {
+      ...attachment,
+      mimeType: detectedMime || declaredMime,
+      base64: decoded.base64,
+    },
+    bytes: decoded.bytes,
+    byteLength: decoded.byteLength,
+  };
+};
+
+const trimAttachmentText = (text: string, maxChars: number) => {
+  if (text.length <= maxChars) return {
+    text,
+    truncated: false,
+  };
+
+  const headLength = Math.floor(maxChars * 0.72);
+  const tailLength = Math.max(maxChars - headLength - 180, 400);
+
+  return {
+    text: [
+      text.slice(0, headLength),
+      '',
+      `[Trecho central omitido: PDF extraido com ${text.length} caracteres. Consulte o documento original/RAG para detalhes completos.]`,
+      '',
+      text.slice(-tailLength),
+    ].join('\n'),
+    truncated: true,
+  };
+};
 
 const buildAttachmentContext = async (attachments: Attachment[]) => {
   if (attachments.length === 0) {
@@ -77,25 +308,37 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
       stats: {
         count: 0,
         imagesCount: 0,
+        skippedImageCount: 0,
         pdfCount: 0,
         textCount: 0,
         unsupportedCount: 0,
+        truncatedPdfCount: 0,
+        scannedPdfCount: 0,
         files: [] as string[],
         errors: [] as string[],
       },
     };
   }
 
-  const imageAttachments = attachments.filter((attachment) =>
-    attachment.mimeType.startsWith('image/') &&
-    Boolean(attachment.base64) &&
-    (attachment.base64?.length ?? 0) <= MAX_ATTACHMENT_BASE64_CHARS
-  );
-  const pdfAttachments = attachments.filter((attachment) =>
-    isPdfAttachment(attachment) &&
-    Boolean(attachment.base64) &&
-    (attachment.base64?.length ?? 0) <= MAX_ATTACHMENT_BASE64_CHARS
-  );
+  const imageValidationResults = attachments
+    .filter((attachment) => attachment.mimeType.startsWith('image/') || attachment.name.toLowerCase().match(/\.(jpe?g|png|webp|gif)$/))
+    .map((attachment) => validateBinaryAttachment(attachment, 'image'));
+  const pdfValidationResults = attachments
+    .filter((attachment) => isPdfAttachment(attachment))
+    .map((attachment) => validateBinaryAttachment(attachment, 'pdf'));
+  const validImageAttachments = imageValidationResults
+    .filter((result): result is Extract<typeof result, { ok: true }> => result.ok)
+    .map((result) => result.attachment);
+  const imageAttachments = validImageAttachments.slice(0, MAX_IMAGES_FOR_MODEL);
+  const skippedImageCount = Math.max(validImageAttachments.length - imageAttachments.length, 0);
+  const pdfAttachments = pdfValidationResults
+    .filter((result): result is Extract<typeof result, { ok: true }> => result.ok);
+  const validationErrors = [
+    ...imageValidationResults,
+    ...pdfValidationResults,
+  ]
+    .filter((result): result is Extract<typeof result, { ok: false }> => !result.ok)
+    .map((result) => result.error);
   const textAttachments = attachments.filter((attachment) =>
     Boolean(attachment.text) &&
     (
@@ -111,26 +354,38 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
 
   const pdfTexts = await Promise.all(pdfAttachments.map(async (attachment) => {
     try {
-      const extracted = await extractPdfText(decodeBase64ToBytes(attachment.base64 || ''));
-      const text = trimToBudget(extracted.text, MAX_TEXT_ATTACHMENT_CHARS);
+      const extracted = await extractPdfText(attachment.bytes);
+      const trimmed = trimAttachmentText(extracted.text, MAX_TEXT_ATTACHMENT_CHARS);
 
-      if (!text) {
+      if (!trimmed.text) {
         return {
-          attachment,
+          attachment: attachment.attachment,
           text: '',
+          totalChars: 0,
+          pagesWithText: extracted.pages.length,
+          truncated: false,
+          scannedLike: true,
           error: 'PDF recebido, mas nenhum texto extraivel foi encontrado.',
         };
       }
 
       return {
-        attachment,
-        text,
+        attachment: attachment.attachment,
+        text: trimmed.text,
+        totalChars: extracted.text.length,
+        pagesWithText: extracted.pages.length,
+        truncated: trimmed.truncated,
+        scannedLike: extracted.pages.length === 0 || extracted.text.trim().length < 80,
         error: '',
       };
     } catch (error) {
       return {
-        attachment,
+        attachment: attachment.attachment,
         text: '',
+        totalChars: 0,
+        pagesWithText: 0,
+        truncated: false,
+        scannedLike: false,
         error: error instanceof Error ? error.message : 'Nao foi possivel extrair texto do PDF anexado.',
       };
     }
@@ -138,9 +393,16 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
   const pdfErrors = pdfTexts
     .filter((item) => item.error)
     .map((item) => `${item.attachment.name}: ${item.error}`);
+  const allAttachmentErrors = [
+    ...validationErrors,
+    ...pdfErrors,
+    skippedImageCount > 0
+      ? `${skippedImageCount} imagem(ns) valida(s) nao foram enviadas ao modelo por limite de ${MAX_IMAGES_FOR_MODEL} imagem(ns).`
+      : '',
+  ].filter(Boolean);
   const unsupported = attachments.filter((attachment) =>
-    !imageAttachments.includes(attachment) &&
-    !pdfAttachments.includes(attachment) &&
+    !imageValidationResults.some((item) => item.ok && item.source === attachment) &&
+    !pdfAttachments.some((item) => item.source === attachment) &&
     !textAttachments.includes(attachment)
   );
 
@@ -155,7 +417,10 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
     ...pdfTexts.map((item, index) => [
       `${index + 1}. PDF anexado: ${item.attachment.name}`,
       `Tipo: ${item.attachment.mimeType}`,
-      item.error ? `Erro de leitura: ${item.error}` : `Texto extraido: ${item.text}`,
+      `Paginas com texto: ${item.pagesWithText}`,
+      item.totalChars ? `Total extraido: ${item.totalChars} caracteres${item.truncated ? ' (contexto reduzido com inicio e fim do PDF)' : ''}` : '',
+      item.scannedLike ? 'Observacao: o PDF parece escaneado/sem camada textual suficiente; OCR ainda nao esta disponivel neste pipeline.' : '',
+      item.error ? `Erro de leitura: ${item.error}` : `Conteudo extraido: ${item.text}`,
     ].join('\n')),
     ...imageAttachments.map((attachment, index) =>
       `Imagem ${index + 1}: ${attachment.name} (${attachment.mimeType}, ${attachment.size || 'tamanho desconhecido'} bytes).`
@@ -173,16 +438,19 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
   ].filter(Boolean).join('\n\n');
 
   return {
-    text: trimContext(text, 4200),
+    text: trimContext(text, MAX_ATTACHMENT_CONTEXT_CHARS),
     imageAttachments,
     stats: {
       count: attachments.length,
       imagesCount: imageAttachments.length,
+      skippedImageCount,
       pdfCount: pdfAttachments.length,
       textCount: textAttachments.length,
       unsupportedCount: unsupported.length,
+      truncatedPdfCount: pdfTexts.filter((item) => item.truncated).length,
+      scannedPdfCount: pdfTexts.filter((item) => item.scannedLike).length,
       files: attachments.map((attachment) => attachment.name),
-      errors: pdfErrors,
+      errors: allAttachmentErrors,
     },
   };
 };
@@ -248,8 +516,12 @@ const MAX_KNOWLEDGE_FILE_CHARS = 1800;
 const MAX_TECHNICAL_SHEET_CONTEXT_CHARS = 3600;
 const MAX_TECHNICAL_SHEET_TEXT_CHARS = 2200;
 const MAX_TEXT_ATTACHMENT_CHARS = 3500;
+const MAX_ATTACHMENT_CONTEXT_CHARS = 8000;
 const MAX_ATTACHMENT_BASE64_CHARS = 6 * 1024 * 1024;
 const MAX_ATTACHMENTS = 3;
+const MAX_IMAGES_FOR_MODEL = 2;
+const MAX_IMAGE_OCR_CONTEXT_CHARS = 2200;
+const MAX_USER_CONTEXT_CHARS = 12000;
 
 type ChatMessage = {
   role: 'user' | 'assistant';
@@ -1050,12 +1322,12 @@ const buildTechnicalSheetContext = async (
       .slice(0, 2)
       .map(async (item, index) => {
         const sheet = await fetchTechnicalSheetText(item.sheetUrl);
-      return {
-        name: item.name || `Material ${index + 1}`,
-        url: item.sheetUrl,
-        text: sheet.text,
-        note: sheet.note,
-      };
+        return {
+          name: item.name || `Material ${index + 1}`,
+          url: item.sheetUrl,
+          text: sheet.text,
+          note: sheet.note,
+        };
       })
   );
 
@@ -1125,6 +1397,128 @@ const buildBoundedSystemContent = (sections: string[]) => {
   });
 
   return trimToBudget(selected.join('\n\n'), MAX_SYSTEM_CONTEXT_CHARS);
+};
+
+const buildBoundedUserContext = (sections: string[]) => {
+  const availableSections = sections
+    .map((section) => section.trim())
+    .filter(Boolean);
+
+  return trimToBudget(availableSections.join('\n\n---\n\n'), MAX_USER_CONTEXT_CHARS);
+};
+
+const buildUserMessageWithContext = (userText: string, contextText: string) => {
+  const trimmedContext = contextText.trim();
+
+  if (!trimmedContext) return userText;
+
+  return [
+    'CONTEXTO DISPONIVEL PARA RESPONDER',
+    trimmedContext,
+    '',
+    'PERGUNTA DO USUARIO',
+    userText,
+  ].join('\n');
+};
+
+const extractImageTextContext = async (
+  groqKey: string,
+  visionModel: string,
+  imageAttachments: Attachment[]
+) => {
+  if (imageAttachments.length === 0) {
+    return {
+      text: 'OCR/LEITURA DE IMAGENS\nNenhuma imagem valida foi enviada.',
+      stats: {
+        attempted: 0,
+        extracted: false,
+        error: '',
+      },
+    };
+  }
+
+  try {
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${groqKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: visionModel,
+        messages: [
+          {
+            role: 'system',
+            content: [
+              'Extraia texto, numeros, tabelas, codigos, nomes de produtos, unidades e observacoes tecnicas das imagens.',
+              'Responda em portugues.',
+              'Se nao conseguir ler algum trecho, diga explicitamente.',
+              'Nao invente valores ausentes.',
+            ].join('\n'),
+          },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: 'Faça OCR e uma leitura tecnica objetiva destas imagens. Priorize texto pequeno, tabelas, medidas, consumos, misturas, datas, nomes e avisos.',
+              },
+              ...imageAttachments.map((attachment) => ({
+                type: 'image_url' as const,
+                image_url: {
+                  url: `data:${attachment.mimeType};base64,${attachment.base64}`,
+                },
+              })),
+            ],
+          },
+        ],
+        temperature: 0,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      const error = data?.error?.message || `Vision OCR falhou (${response.status}).`;
+      console.warn('[chat-question] Image OCR request failed', error);
+
+      return {
+        text: `OCR/LEITURA DE IMAGENS\nErro ao extrair texto das imagens: ${error}`,
+        stats: {
+          attempted: imageAttachments.length,
+          extracted: false,
+          error,
+        },
+      };
+    }
+
+    const text = getChatCompletionText(data);
+
+    return {
+      text: [
+        'OCR/LEITURA AUXILIAR DAS IMAGENS',
+        text
+          ? trimToBudget(text, MAX_IMAGE_OCR_CONTEXT_CHARS)
+          : 'O modelo de visao nao retornou texto extraido das imagens.',
+      ].join('\n'),
+      stats: {
+        attempted: imageAttachments.length,
+        extracted: Boolean(text),
+        error: text ? '' : 'Resposta de OCR vazia.',
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erro desconhecido ao extrair texto das imagens.';
+    console.warn('[chat-question] Image OCR failed', error);
+
+    return {
+      text: `OCR/LEITURA DE IMAGENS\nErro ao extrair texto das imagens: ${message}`,
+      stats: {
+        attempted: imageAttachments.length,
+        extracted: false,
+        error: message,
+      },
+    };
+  }
 };
 
 const getBaseFileName = (path: string) => path.split('/').pop() || path;
@@ -1768,7 +2162,10 @@ Deno.serve(async (req) => {
         'Diagnostico de anexos:',
         `Arquivos recebidos: ${attachmentContext.stats.count}`,
         `Imagens interpretaveis: ${attachmentContext.stats.imagesCount}`,
+        `Imagens validas ignoradas por limite: ${attachmentContext.stats.skippedImageCount}`,
         `PDFs recebidos: ${attachmentContext.stats.pdfCount}`,
+        `PDFs truncados no contexto: ${attachmentContext.stats.truncatedPdfCount}`,
+        `PDFs possivelmente escaneados/sem texto: ${attachmentContext.stats.scannedPdfCount}`,
         `Textos interpretaveis: ${attachmentContext.stats.textCount}`,
         `Nao suportados diretamente: ${attachmentContext.stats.unsupportedCount}`,
         `Arquivos: ${attachmentContext.stats.files.length ? attachmentContext.stats.files.join(', ') : 'nenhum'}`,
@@ -1783,17 +2180,20 @@ Deno.serve(async (req) => {
   }
 
   const model = Deno.env.get('GROQ_MODEL') || 'llama-3.1-8b-instant';
-  const modelForRequest = attachmentContext.imageAttachments.length > 0
-    ? Deno.env.get('GROQ_VISION_MODEL') || 'meta-llama/llama-4-scout-17b-16e-instruct'
-    : model;
+  const visionModel = Deno.env.get('GROQ_VISION_MODEL') || 'meta-llama/llama-4-scout-17b-16e-instruct';
+  const modelForRequest = attachmentContext.imageAttachments.length > 0 ? visionModel : model;
+  const imageOcrContext = await extractImageTextContext(
+    groqKey,
+    visionModel,
+    attachmentContext.imageAttachments
+  );
   const instructionContext = buildBoundedSystemContent([
     [
       'Voce e um assistente util dentro de um app de gestao de obras.',
       'Responda sempre em portugues, de forma clara e objetiva.',
-      'Use o contexto do app abaixo para responder perguntas sobre obras, clientes, status, atividades, materiais e produtos.',
-      'Use tambem a memoria persistente em Markdown apenas quando ela for relevante para a pergunta atual.',
-      'Use a memoria persistente do usuario no Supabase para adaptar tom, preferencias, identidade, contexto profissional e continuidade da conversa.',
-      'Use informacoes externas somente quando elas aparecerem no bloco de internet controlada. Nao invente dados externos em tempo real.',
+      'Use o contexto enviado pelo usuario nesta requisicao para responder perguntas sobre anexos, obras, clientes, status, atividades, materiais e produtos.',
+      'Priorize anexos e a pergunta atual quando houver conflito com memoria, Knowledge ou dados historicos.',
+      'Use informacoes externas somente quando elas aparecerem no contexto de internet controlada. Nao invente dados externos em tempo real.',
       memorySaveResult?.action === 'created'
         ? 'A ultima mensagem gerou uma nova memoria persistente relevante.'
         : '',
@@ -1802,16 +2202,20 @@ Deno.serve(async (req) => {
         : '',
       'Nao invente dados. Se a informacao nao estiver no contexto, diga que nao encontrou essa informacao nos dados disponiveis.',
     ].filter(Boolean).join('\n'),
+  ]);
+  const userContextText = buildBoundedUserContext([
+    attachmentContext.text,
+    imageOcrContext.text,
     userMemoryContext.text,
     appContext.text,
     technicalSheetContext.text,
     internetContext.text,
-    attachmentContext.text,
     knowledgeContext.text,
   ]);
   const estimatedRequestTokens = estimateTokens(
     [
       instructionContext,
+      userContextText,
       ...messages.map((message) => message.content),
     ].join('\n')
   );
@@ -1830,20 +2234,20 @@ Deno.serve(async (req) => {
     },
     ...messages,
   ];
+  const lastUserIndex = messagesForGroq.map((message) => message.role).lastIndexOf('user');
 
-  if (attachmentContext.imageAttachments.length > 0) {
-    const lastUserIndex = messagesForGroq.map((message) => message.role).lastIndexOf('user');
+  if (lastUserIndex !== -1) {
+    const lastUserMessageForGroq = messagesForGroq[lastUserIndex];
+    const text = typeof lastUserMessageForGroq.content === 'string'
+      ? lastUserMessageForGroq.content
+      : lastUserMessageRaw;
+    const userTextWithContext = buildUserMessageWithContext(text, userContextText);
 
-    if (lastUserIndex !== -1) {
-      const lastUserMessageForGroq = messagesForGroq[lastUserIndex];
-      const text = typeof lastUserMessageForGroq.content === 'string'
-        ? lastUserMessageForGroq.content
-        : lastUserMessageRaw;
-
+    if (attachmentContext.imageAttachments.length > 0) {
       messagesForGroq[lastUserIndex] = {
         role: 'user',
         content: [
-          { type: 'text', text },
+          { type: 'text', text: userTextWithContext },
           ...attachmentContext.imageAttachments.map((attachment) => ({
             type: 'image_url' as const,
             image_url: {
@@ -1851,6 +2255,11 @@ Deno.serve(async (req) => {
             },
           })),
         ],
+      };
+    } else {
+      messagesForGroq[lastUserIndex] = {
+        role: 'user',
+        content: userTextWithContext,
       };
     }
   }
