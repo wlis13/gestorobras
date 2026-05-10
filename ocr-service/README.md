@@ -5,13 +5,7 @@ Servico Node.js separado para OCR de PDFs escaneados usando Google Vision.
 ## Seguranca
 
 Nunca coloque o JSON da service account no GitHub, no app mobile ou no frontend.
-Coloque o arquivo apenas no servidor OCR, por exemplo:
-
-```text
-ocr-service/google-ocr.json
-```
-
-Esse caminho ja esta ignorado pelo `.gitignore`.
+Use o conteudo do JSON apenas como variavel secreta no servidor OCR.
 
 ## Configuracao local
 
@@ -26,16 +20,14 @@ Edite `.env`:
 ```env
 PORT=8787
 OCR_API_KEY=um-segredo-forte
-GOOGLE_APPLICATION_CREDENTIALS=./google-ocr.json
+GOOGLE_CREDENTIALS_JSON={"type":"service_account","project_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n","client_email":"..."}
 MAX_PDF_BASE64_CHARS=10485760
 MAX_PDF_PAGES=5
 ```
 
-Coloque o JSON baixado do Google Cloud em:
+No deploy, crie a variavel `GOOGLE_CREDENTIALS_JSON` com o conteudo completo do arquivo JSON em uma unica linha.
 
-```text
-ocr-service/google-ocr.json
-```
+O codigo tambem aceita `GOOGLE_APPLICATION_CREDENTIALS` como fallback implicito do SDK do Google, mas o caminho recomendado para deploy e `GOOGLE_CREDENTIALS_JSON`.
 
 ## Rodar
 

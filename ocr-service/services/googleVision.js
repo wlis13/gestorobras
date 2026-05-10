@@ -1,6 +1,20 @@
 import vision from '@google-cloud/vision';
 
-const client = new vision.ImageAnnotatorClient();
+const createVisionClient = () => {
+  const credentialsJson = process.env.GOOGLE_CREDENTIALS_JSON;
+
+  if (credentialsJson) {
+    const credentials = JSON.parse(credentialsJson);
+
+    return new vision.ImageAnnotatorClient({
+      credentials,
+    });
+  }
+
+  return new vision.ImageAnnotatorClient();
+};
+
+const client = createVisionClient();
 
 const getPageText = (pageResponse) => {
   const fullText = pageResponse?.fullTextAnnotation?.text;
