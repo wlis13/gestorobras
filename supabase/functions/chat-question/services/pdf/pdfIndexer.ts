@@ -129,6 +129,12 @@ export const indexPdfDocument = async (
   const existingChunksCount = existing ? getDocumentChunksCount(existing) : 0;
 
   if (existing?.id && existingChunksCount > 0) {
+    console.log('[chat-question] PDF already indexed', {
+      title: material.name,
+      sourceUrl: material.sourceUrl,
+      chunksCount: existingChunksCount,
+    });
+
     return {
       documentId: existing.id,
       indexed: false,
@@ -140,6 +146,13 @@ export const indexPdfDocument = async (
   const downloaded = await downloadPdf(material.sourceUrl);
   const extracted = await extractPdfText(downloaded.bytes);
   const chunks = chunkPdfPages(extracted.pages).slice(0, 80);
+
+  console.log('[chat-question] PDF extracted for indexing', {
+    title: material.name,
+    sourceUrl: material.sourceUrl,
+    pagesWithText: extracted.pages.length,
+    chunksCount: chunks.length,
+  });
 
   if (chunks.length === 0) {
     throw new Error('Nenhum texto util foi extraido do PDF.');
@@ -154,6 +167,13 @@ export const indexPdfDocument = async (
   );
 
   const embeddings = await createEmbeddings(chunks.map((chunk) => chunk.chunkText));
+  console.log('[chat-question] Embeddings created for PDF', {
+    title: material.name,
+    chunksCount: chunks.length,
+    embeddingsCount: embeddings.length,
+    embeddingDimensions: embeddings[0]?.length || 0,
+  });
+
   const rows = chunks.map((chunk, index) => ({
     document_id: documentId,
     chunk_text: chunk.chunkText,

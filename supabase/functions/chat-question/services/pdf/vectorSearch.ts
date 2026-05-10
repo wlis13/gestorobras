@@ -22,6 +22,13 @@ export const searchDocumentChunks = async (
   matchThreshold = 0.5
 ) => {
   const embedding = await createEmbedding(query);
+  console.log('[chat-question] Searching document_chunks', {
+    queryLength: query.length,
+    embeddingDimensions: embedding.length,
+    matchCount,
+    matchThreshold,
+  });
+
   const response = await fetch(`${supabaseUrl}/rest/v1/rpc/match_document_chunks`, {
     method: 'POST',
     headers: {
@@ -38,8 +45,16 @@ export const searchDocumentChunks = async (
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    console.warn('[chat-question] match_document_chunks failed', data);
     throw new Error(data?.message || 'Erro ao buscar chunks de documentos.');
   }
 
-  return Array.isArray(data) ? data as DocumentChunkMatch[] : [];
+  const matches = Array.isArray(data) ? data as DocumentChunkMatch[] : [];
+
+  console.log('[chat-question] document_chunks search finished', {
+    matchesCount: matches.length,
+    documents: Array.from(new Set(matches.map((match) => match.title).filter(Boolean))),
+  });
+
+  return matches;
 };

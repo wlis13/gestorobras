@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +30,10 @@ import { supabase } from '../services/supabase';
 const CHAT_STORAGE_KEY = '@gestor_obras:chat_question_messages';
 const MAX_ATTACHMENT_SIZE = 4 * 1024 * 1024;
 const MAX_TEXT_ATTACHMENT_SIZE = 900 * 1024;
+const FILE_ENCODING = FileSystem.EncodingType || {
+  Base64: 'base64',
+  UTF8: 'utf8',
+};
 
 
 const theme = {
@@ -66,6 +70,46 @@ const toFunctionMessages = (messages) =>
       role: message.role === 'assistant' ? 'assistant' : 'user',
       content: message.content,
     }));
+
+const getChatFunctionHeaders = async () => {
+  const session = supabase.auth.session?.();
+  const token = session?.access_token;
+
+  if (!token) {
+    throw new Error('Sessao expirada. Inicie sessao novamente para usar a IA.');
+  }
+
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+};
+
+const invokeChatQuestion = async (body) => {
+  const headers = await getChatFunctionHeaders();
+
+  return supabase.functions.invoke('chat-question', {
+    headers,
+    body: JSON.stringify(body),
+  });
+};
+
+const inferMimeType = (asset) => {
+  const mime = asset.mimeType || '';
+  const name = asset.name || '';
+
+  if (mime && mime !== 'application/octet-stream') return mime;
+  if (/\.jpe?g$/i.test(name)) return 'image/jpeg';
+  if (/\.png$/i.test(name)) return 'image/png';
+  if (/\.webp$/i.test(name)) return 'image/webp';
+  if (/\.pdf$/i.test(name)) return 'application/pdf';
+  if (/\.md$/i.test(name)) return 'text/markdown';
+  if (/\.txt$/i.test(name)) return 'text/plain';
+  if (/\.json$/i.test(name)) return 'application/json';
+  if (/\.csv$/i.test(name)) return 'text/csv';
+
+  return mime || 'application/octet-stream';
+};
 
 function TypingDots() {
   const dots = useRef([0, 1, 2].map(() => new Animated.Value(0.35))).current;
@@ -240,18 +284,13 @@ export default function ChatQuestionScreen({ navigation }) {
     setSavingPersonalization(true);
 
     try {
-      const { data, error } = await supabase.functions.invoke('chat-question', {
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      const { data, error } = await invokeChatQuestion({
           messages: [
             {
               role: 'user',
               content: `salvar memoria: ${text}`,
             },
           ],
-        }),
       });
 
       if (error) throw error;
@@ -303,13 +342,24 @@ export default function ChatQuestionScreen({ navigation }) {
       const attachment = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         name: asset.name || 'arquivo',
-        mimeType: asset.mimeType || 'application/octet-stream',
+        mimeType: inferMimeType(asset),
         size: asset.size || 0,
       };
 
-      if (asset.mimeType?.startsWith('image/')) {
+      const isImage = attachment.mimeType.startsWith('image/');
+      const isPdf = attachment.mimeType.includes('pdf') || /\.pdf$/i.test(attachment.name);
+
+      if (isImage || isPdf) {
+        console.log('[ChatQuestion] Lendo anexo binario como Base64', {
+          name: attachment.name,
+          mimeType: attachment.mimeType,
+          size: attachment.size,
+          kind: isImage ? 'image' : 'pdf',
+          uriScheme: asset.uri?.split(':')[0],
+        });
+
         attachment.base64 = await FileSystem.readAsStringAsync(asset.uri, {
-          encoding: FileSystem.EncodingType.Base64,
+          encoding: FILE_ENCODING.Base64,
         });
       } else if (isTextAttachment(asset)) {
         if ((asset.size || 0) > MAX_TEXT_ATTACHMENT_SIZE) {
@@ -318,9 +368,17 @@ export default function ChatQuestionScreen({ navigation }) {
         }
 
         attachment.text = await FileSystem.readAsStringAsync(asset.uri, {
-          encoding: FileSystem.EncodingType.UTF8,
+          encoding: FILE_ENCODING.UTF8,
         });
       }
+
+      console.log('[ChatQuestion] Anexo preparado para IA', {
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        size: attachment.size,
+        hasBase64: Boolean(attachment.base64),
+        hasText: Boolean(attachment.text),
+      });
 
       setAttachments((current) => [...current.slice(-2), attachment]);
     } catch (error) {
@@ -346,15 +404,9 @@ export default function ChatQuestionScreen({ navigation }) {
     setSending(true);
 
     try {
-      const { data, error } = await supabase.functions.invoke('chat-question', {
-
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      const { data, error } = await invokeChatQuestion({
           messages: toFunctionMessages(nextMessages),
           attachments: attachmentsToSend.map(({ id: _id, ...attachment }) => attachment),
-        }),
       });
 
       if (error) throw error;

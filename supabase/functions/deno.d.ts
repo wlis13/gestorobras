@@ -9,6 +9,8 @@ declare namespace Deno {
 
   export function readTextFile(path: string | URL): Promise<string>;
 
+  export function readFile(path: string | URL): Promise<Uint8Array>;
+
   export function readDir(path: string | URL): AsyncIterable<{
     name: string;
     isFile: boolean;

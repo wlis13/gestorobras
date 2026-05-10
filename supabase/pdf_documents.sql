@@ -99,6 +99,10 @@ as $$
   limit match_count;
 $$;
 
+grant select on public.documents to authenticated;
+grant select on public.document_chunks to authenticated;
+grant execute on function public.match_document_chunks(vector(768), int, float) to authenticated;
+
 alter table public.documents enable row level security;
 alter table public.document_chunks enable row level security;
 

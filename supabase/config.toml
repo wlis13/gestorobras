@@ -1,5 +1,23 @@
 [functions.chat-question]
 static_files = [
   "./functions/chat-question/knowledge/*.md",
-  "./functions/chat-question/knowledge/**/*.md"
+  "./functions/chat-question/knowledge/**/*.md",
+  "./functions/chat-question/knowledge/*.txt",
+  "./functions/chat-question/knowledge/**/*.txt",
+  "./functions/chat-question/knowledge/*.json",
+  "./functions/chat-question/knowledge/**/*.json",
+  "./functions/chat-question/knowledge/*.csv",
+  "./functions/chat-question/knowledge/**/*.csv",
+  "./functions/chat-question/knowledge/*.yaml",
+  "./functions/chat-question/knowledge/**/*.yaml",
+  "./functions/chat-question/knowledge/*.yml",
+  "./functions/chat-question/knowledge/**/*.yml",
+  "./functions/chat-question/knowledge/*.xml",
+  "./functions/chat-question/knowledge/**/*.xml",
+  "./functions/chat-question/knowledge/*.html",
+  "./functions/chat-question/knowledge/**/*.html",
+  "./functions/chat-question/knowledge/*.htm",
+  "./functions/chat-question/knowledge/**/*.htm",
+  "./functions/chat-question/knowledge/*.pdf",
+  "./functions/chat-question/knowledge/**/*.pdf"
 ]

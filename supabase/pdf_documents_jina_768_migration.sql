@@ -55,3 +55,7 @@ as $$
   order by dc.embedding <=> query_embedding
   limit match_count;
 $$;
+
+grant select on public.documents to authenticated;
+grant select on public.document_chunks to authenticated;
+grant execute on function public.match_document_chunks(vector(768), int, float) to authenticated;

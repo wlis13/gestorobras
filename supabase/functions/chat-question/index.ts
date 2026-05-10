@@ -1,4 +1,5 @@
 import { buildInternetContext } from './services/internet/internetRouter.ts';
+import { extractPdfText } from './services/pdf/pdfExtractor.ts';
 import { indexPdfDocument } from './services/pdf/pdfIndexer.ts';
 import { searchDocumentChunks, type DocumentChunkMatch } from './services/pdf/vectorSearch.ts';
 
@@ -52,7 +53,23 @@ const normalizeAttachments = (attachments: unknown): Attachment[] => {
     });
 };
 
-const buildAttachmentContext = (attachments: Attachment[]) => {
+const cleanBase64 = (base64: string) => base64.includes(',') ? base64.split(',').pop() || '' : base64;
+
+const decodeBase64ToBytes = (base64: string) => {
+  const binary = atob(cleanBase64(base64));
+  const bytes = new Uint8Array(binary.length);
+
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+
+  return bytes;
+};
+
+const isPdfAttachment = (attachment: Attachment) =>
+  attachment.mimeType.includes('pdf') || attachment.name.toLowerCase().endsWith('.pdf');
+
+const buildAttachmentContext = async (attachments: Attachment[]) => {
   if (attachments.length === 0) {
     return {
       text: 'ANEXOS DO USUARIO\nNenhum arquivo foi anexado nesta mensagem.',
@@ -60,9 +77,11 @@ const buildAttachmentContext = (attachments: Attachment[]) => {
       stats: {
         count: 0,
         imagesCount: 0,
+        pdfCount: 0,
         textCount: 0,
         unsupportedCount: 0,
         files: [] as string[],
+        errors: [] as string[],
       },
     };
   }
@@ -70,7 +89,12 @@ const buildAttachmentContext = (attachments: Attachment[]) => {
   const imageAttachments = attachments.filter((attachment) =>
     attachment.mimeType.startsWith('image/') &&
     Boolean(attachment.base64) &&
-    (attachment.base64?.length ?? 0) <= MAX_IMAGE_BASE64_CHARS
+    (attachment.base64?.length ?? 0) <= MAX_ATTACHMENT_BASE64_CHARS
+  );
+  const pdfAttachments = attachments.filter((attachment) =>
+    isPdfAttachment(attachment) &&
+    Boolean(attachment.base64) &&
+    (attachment.base64?.length ?? 0) <= MAX_ATTACHMENT_BASE64_CHARS
   );
   const textAttachments = attachments.filter((attachment) =>
     Boolean(attachment.text) &&
@@ -84,8 +108,40 @@ const buildAttachmentContext = (attachments: Attachment[]) => {
       attachment.name.toLowerCase().endsWith('.csv')
     )
   );
+
+  const pdfTexts = await Promise.all(pdfAttachments.map(async (attachment) => {
+    try {
+      const extracted = await extractPdfText(decodeBase64ToBytes(attachment.base64 || ''));
+      const text = trimToBudget(extracted.text, MAX_TEXT_ATTACHMENT_CHARS);
+
+      if (!text) {
+        return {
+          attachment,
+          text: '',
+          error: 'PDF recebido, mas nenhum texto extraivel foi encontrado.',
+        };
+      }
+
+      return {
+        attachment,
+        text,
+        error: '',
+      };
+    } catch (error) {
+      return {
+        attachment,
+        text: '',
+        error: error instanceof Error ? error.message : 'Nao foi possivel extrair texto do PDF anexado.',
+      };
+    }
+  }));
+  const pdfErrors = pdfTexts
+    .filter((item) => item.error)
+    .map((item) => `${item.attachment.name}: ${item.error}`);
   const unsupported = attachments.filter((attachment) =>
-    !imageAttachments.includes(attachment) && !textAttachments.includes(attachment)
+    !imageAttachments.includes(attachment) &&
+    !pdfAttachments.includes(attachment) &&
+    !textAttachments.includes(attachment)
   );
 
   const text = [
@@ -95,6 +151,11 @@ const buildAttachmentContext = (attachments: Attachment[]) => {
       `${index + 1}. Arquivo de texto: ${attachment.name}`,
       `Tipo: ${attachment.mimeType}`,
       `Conteudo: ${attachment.text}`,
+    ].join('\n')),
+    ...pdfTexts.map((item, index) => [
+      `${index + 1}. PDF anexado: ${item.attachment.name}`,
+      `Tipo: ${item.attachment.mimeType}`,
+      item.error ? `Erro de leitura: ${item.error}` : `Texto extraido: ${item.text}`,
     ].join('\n')),
     ...imageAttachments.map((attachment, index) =>
       `Imagem ${index + 1}: ${attachment.name} (${attachment.mimeType}, ${attachment.size || 'tamanho desconhecido'} bytes).`
@@ -117,9 +178,11 @@ const buildAttachmentContext = (attachments: Attachment[]) => {
     stats: {
       count: attachments.length,
       imagesCount: imageAttachments.length,
+      pdfCount: pdfAttachments.length,
       textCount: textAttachments.length,
       unsupportedCount: unsupported.length,
       files: attachments.map((attachment) => attachment.name),
+      errors: pdfErrors,
     },
   };
 };
@@ -131,6 +194,18 @@ const knowledgeFiles = [
   'terrazzo.md',
   'ficar-materials.md',
 ];
+const KNOWLEDGE_TEXT_EXTENSIONS = new Set([
+  '.md',
+  '.txt',
+  '.json',
+  '.csv',
+  '.yaml',
+  '.yml',
+  '.xml',
+  '.html',
+  '.htm',
+]);
+const KNOWLEDGE_PDF_EXTENSION = '.pdf';
 
 const knowledgeMatchers: Array<{ fileName: string; keywords: string[] }> = [
   {
@@ -173,7 +248,7 @@ const MAX_KNOWLEDGE_FILE_CHARS = 1800;
 const MAX_TECHNICAL_SHEET_CONTEXT_CHARS = 3600;
 const MAX_TECHNICAL_SHEET_TEXT_CHARS = 2200;
 const MAX_TEXT_ATTACHMENT_CHARS = 3500;
-const MAX_IMAGE_BASE64_CHARS = 4 * 1024 * 1024;
+const MAX_ATTACHMENT_BASE64_CHARS = 6 * 1024 * 1024;
 const MAX_ATTACHMENTS = 3;
 
 type ChatMessage = {
@@ -391,14 +466,14 @@ const isTechnicalSheetRequest = (query: string) => {
 
 const fetchSupabaseRows = async (
   supabaseUrl: string,
-  supabaseAnonKey: string,
+  supabaseApiKey: string,
   authorization: string,
   table: string,
   query = 'select=*'
 ) => {
   const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${query}`, {
     headers: {
-      apikey: supabaseAnonKey,
+      apikey: supabaseApiKey,
       Authorization: authorization,
       Accept: 'application/json',
     },
@@ -416,14 +491,14 @@ const fetchSupabaseRows = async (
 
 const supabaseRestRequest = async (
   supabaseUrl: string,
-  supabaseAnonKey: string,
+  supabaseApiKey: string,
   authorization: string,
   path: string,
   init: RequestInit = {}
 ) => fetch(`${supabaseUrl}/rest/v1/${path}`, {
   ...init,
   headers: {
-    apikey: supabaseAnonKey,
+    apikey: supabaseApiKey,
     Authorization: authorization,
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -751,7 +826,7 @@ const getKnowledgePdfLinks = async (query: string) => {
 
   await Promise.all(fileNames.map(async (fileName) => {
     try {
-      const content = await Deno.readTextFile(`./knowledge/${fileName}`);
+      const { content } = await readKnowledgeFileContent(fileName);
       const score = Math.max(
         getSimilarity(fileName, query),
         getSimilarity(content.slice(0, 4000), query),
@@ -770,8 +845,8 @@ const getKnowledgePdfLinks = async (query: string) => {
           score,
         });
       });
-    } catch {
-      // Arquivos Markdown ausentes ou ilegíveis não devem quebrar o chat.
+    } catch (error) {
+      console.warn(`[chat-question] Could not inspect knowledge PDF links in ${fileName}`, error);
     }
   }));
 
@@ -1054,15 +1129,75 @@ const buildBoundedSystemContent = (sections: string[]) => {
 
 const getBaseFileName = (path: string) => path.split('/').pop() || path;
 
+const getFileExtension = (path: string) => {
+  const fileName = getBaseFileName(path).toLowerCase();
+  const dotIndex = fileName.lastIndexOf('.');
+
+  return dotIndex >= 0 ? fileName.slice(dotIndex) : '';
+};
+
+const readKnowledgeBytes = async (fileName: string) => {
+  try {
+    return await Deno.readFile(`./knowledge/${fileName}`);
+  } catch {
+    return await Deno.readFile(new URL(`./knowledge/${fileName}`, import.meta.url));
+  }
+};
+
+const readKnowledgeTextFile = async (fileName: string) => {
+  try {
+    return await Deno.readTextFile(`./knowledge/${fileName}`);
+  } catch {
+    return await Deno.readTextFile(new URL(`./knowledge/${fileName}`, import.meta.url));
+  }
+};
+
+const readKnowledgeFileContent = async (fileName: string) => {
+  const extension = getFileExtension(fileName);
+
+  if (extension === KNOWLEDGE_PDF_EXTENSION) {
+    const bytes = await readKnowledgeBytes(fileName);
+    const extracted = await extractPdfText(bytes);
+
+    return {
+      content: extracted.text,
+      type: 'pdf',
+      note: `PDF extraido com ${extracted.pages.length} pagina(s) com texto.`,
+    };
+  }
+
+  if (KNOWLEDGE_TEXT_EXTENSIONS.has(extension)) {
+    return {
+      content: await readKnowledgeTextFile(fileName),
+      type: extension.replace('.', '') || 'text',
+      note: '',
+    };
+  }
+
+  return {
+    content: '',
+    type: extension.replace('.', '') || 'unknown',
+    note: 'Formato binario ou nao textual nao incluido no contexto da IA.',
+  };
+};
+
 const getKnowledgeFileNames = async () => {
-  const walk = async (dirPath: string, prefix = ''): Promise<string[]> => {
+  const buildChildPath = (dirPath: string | URL, entryName: string, isDirectory: boolean) => {
+    if (dirPath instanceof URL) {
+      return new URL(`${entryName}${isDirectory ? '/' : ''}`, dirPath);
+    }
+
+    return `${dirPath}/${entryName}`;
+  };
+
+  const walk = async (dirPath: string | URL, prefix = ''): Promise<string[]> => {
     const fileNames: string[] = [];
 
     for await (const entry of Deno.readDir(dirPath)) {
       const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-      const childPath = `${dirPath}/${entry.name}`;
+      const childPath = buildChildPath(dirPath, entry.name, entry.isDirectory);
 
-      if (entry.isFile && entry.name.toLowerCase().endsWith('.md')) {
+      if (entry.isFile) {
         fileNames.push(relativePath);
       } else if (entry.isDirectory) {
         fileNames.push(...await walk(childPath, relativePath));
@@ -1072,13 +1207,31 @@ const getKnowledgeFileNames = async () => {
     return fileNames;
   };
 
-  try {
-    const fileNames = await walk('./knowledge');
+  const roots: Array<string | URL> = [
+    './knowledge',
+    new URL('./knowledge/', import.meta.url),
+  ];
 
-    return fileNames.length ? fileNames.sort((left, right) => left.localeCompare(right)) : knowledgeFiles;
-  } catch {
-    return knowledgeFiles;
+  for (const root of roots) {
+    try {
+      const fileNames = await walk(root);
+
+      console.log('[chat-question] Knowledge scan finished', {
+        directory: root instanceof URL ? root.href : root,
+        filesCount: fileNames.length,
+        files: fileNames,
+      });
+
+      if (fileNames.length) return fileNames.sort((left, right) => left.localeCompare(right));
+    } catch (error) {
+      console.warn('[chat-question] Knowledge scan failed for root', {
+        root: root instanceof URL ? root.href : root,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
+
+  return knowledgeFiles;
 };
 
 const getRelevantKnowledgeFileNames = async (query: string, includeAll = false) => {
@@ -1100,6 +1253,48 @@ const getRelevantKnowledgeFileNames = async (query: string, includeAll = false) 
 
   if (selected.length > 0) return unique(selected).slice(0, 2);
 
+  const rankedByName = availableFiles
+    .map((fileName) => ({
+      fileName,
+      score: Math.max(
+        getSimilarity(fileName, query),
+        getSimilarity(getBaseFileName(fileName), query)
+      ),
+    }))
+    .filter((item) => item.score > 0.08)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 4)
+    .map((item) => item.fileName);
+
+  if (rankedByName.length > 0) return rankedByName;
+
+  const rankedByContent = await Promise.all(
+    availableFiles.map(async (fileName) => {
+      try {
+        const { content } = await readKnowledgeFileContent(fileName);
+
+        return {
+          fileName,
+          score: getSimilarity(content.slice(0, 5000), query),
+        };
+      } catch (error) {
+        console.warn(`[chat-question] Could not score knowledge file ${fileName}`, error);
+        return {
+          fileName,
+          score: 0,
+        };
+      }
+    })
+  );
+
+  const contentMatches = rankedByContent
+    .filter((item) => item.score > 0.05)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 4)
+    .map((item) => item.fileName);
+
+  if (contentMatches.length > 0) return contentMatches;
+
   const defaultFile = availableFiles.find((fileName) => getBaseFileName(fileName) === 'ficar-materials.md');
   return defaultFile ? [defaultFile] : [];
 };
@@ -1110,20 +1305,20 @@ const buildKnowledgeContext = async (query: string, includeAll = false) => {
   const loadedFiles = await Promise.all(
     fileNames.map(async (fileName) => {
       try {
-        let content = '';
+        const loaded = await readKnowledgeFileContent(fileName);
+        const trimmed = loaded.content.trim();
 
-        try {
-          content = await Deno.readTextFile(`./knowledge/${fileName}`);
-        } catch {
-          content = await Deno.readTextFile(new URL(`./knowledge/${fileName}`, import.meta.url));
+        if (!trimmed) {
+          return {
+            fileName,
+            error: loaded.note || 'Arquivo vazio ou sem texto extraivel.',
+          };
         }
-
-        const trimmed = content.trim();
-
-        if (!trimmed) return null;
 
         return {
           fileName,
+          type: loaded.type,
+          note: loaded.note,
           preview: trimmed.slice(0, 180).replace(/\s+/g, ' '),
           content: `# Fonte: ${fileName}\n${trimContext(trimmed, MAX_KNOWLEDGE_FILE_CHARS)}`,
         };
@@ -1137,7 +1332,7 @@ const buildKnowledgeContext = async (query: string, includeAll = false) => {
     })
   );
 
-  const files = loadedFiles.filter((file): file is { fileName: string; preview: string; content: string } =>
+  const files = loadedFiles.filter((file): file is { fileName: string; type: string; note: string; preview: string; content: string } =>
     Boolean(file && 'content' in file)
   );
   const errors = loadedFiles.filter((file): file is { fileName: string; error: string } =>
@@ -1145,11 +1340,20 @@ const buildKnowledgeContext = async (query: string, includeAll = false) => {
   );
   const text = files.length
     ? [
-      'MEMORIA PERSISTENTE EM ARQUIVOS MARKDOWN',
+      'MEMORIA PERSISTENTE EM ARQUIVOS KNOWLEDGE',
       'Use estas informacoes somente quando forem relevantes para a pergunta atual.',
       ...files.map((file) => file.content),
     ].join('\n\n---\n\n')
-    : 'MEMORIA PERSISTENTE EM ARQUIVOS MARKDOWN\nNenhum arquivo de conhecimento foi necessario para esta pergunta.';
+    : 'MEMORIA PERSISTENTE EM ARQUIVOS KNOWLEDGE\nNenhum arquivo de conhecimento foi necessario para esta pergunta.';
+
+  console.log('[chat-question] Knowledge context built', {
+    selectedFilesCount: fileNames.length,
+    loadedFilesCount: files.length,
+    availableFilesCount: allFileNames.length,
+    errorsCount: errors.length,
+    files: files.map((file) => file.fileName),
+    errors: errors.map((file) => `${file.fileName}: ${file.error}`),
+  });
 
   return {
     text: trimContext(text, MAX_KNOWLEDGE_CONTEXT_CHARS),
@@ -1160,6 +1364,90 @@ const buildKnowledgeContext = async (query: string, includeAll = false) => {
       previews: files.map((file) => `${file.fileName}: ${file.preview}`),
       errors: errors.map((file) => `${file.fileName}: ${file.error}`),
     },
+  };
+};
+
+const fetchSupabaseCount = async (
+  supabaseUrl: string,
+  supabaseApiKey: string,
+  authorization: string,
+  table: string
+) => {
+  const response = await fetch(`${supabaseUrl}/rest/v1/${table}?select=id&limit=1`, {
+    headers: {
+      apikey: supabaseApiKey,
+      Authorization: authorization,
+      Accept: 'application/json',
+      Prefer: 'count=exact',
+    },
+  });
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    console.warn(`[chat-question] Could not count ${table}`, data);
+    return {
+      count: 0,
+      error: data?.message || `Erro ao contar ${table}.`,
+    };
+  }
+
+  const contentRange = response.headers.get('content-range') || '';
+  const countText = contentRange.split('/')[1];
+  const count = Number(countText);
+
+  return {
+    count: Number.isFinite(count) ? count : (Array.isArray(data) ? data.length : 0),
+    error: '',
+  };
+};
+
+const buildDocumentStoreDiagnostics = async (
+  supabaseUrl: string,
+  supabaseApiKey: string,
+  authorization: string,
+  query: string
+) => {
+  const [documentsCount, chunksCount] = await Promise.all([
+    fetchSupabaseCount(supabaseUrl, supabaseApiKey, authorization, 'documents'),
+    fetchSupabaseCount(supabaseUrl, supabaseApiKey, authorization, 'document_chunks'),
+  ]);
+
+  let matches: DocumentChunkMatch[] = [];
+  let searchError = '';
+
+  try {
+    matches = await searchDocumentChunks(
+      supabaseUrl,
+      supabaseApiKey,
+      authorization,
+      query || 'ficha tecnica',
+      8,
+      0.35
+    );
+  } catch (error) {
+    searchError = error instanceof Error ? error.message : 'Erro ao buscar chunks de documentos.';
+    console.warn('[chat-question] Document chunk diagnostic search failed', error);
+  }
+
+  console.log('[chat-question] Document store diagnostics', {
+    documentsCount: documentsCount.count,
+    chunksCount: chunksCount.count,
+    matchesCount: matches.length,
+    documentsError: documentsCount.error,
+    chunksError: chunksCount.error,
+    searchError,
+  });
+
+  return {
+    documentsCount: documentsCount.count,
+    chunksCount: chunksCount.count,
+    matchesCount: matches.length,
+    matchedDocuments: unique(matches.map((match) => match.title).filter(Boolean)),
+    errors: [
+      documentsCount.error ? `documents: ${documentsCount.error}` : '',
+      chunksCount.error ? `document_chunks: ${chunksCount.error}` : '',
+      searchError ? `busca vetorial: ${searchError}` : '',
+    ].filter(Boolean),
   };
 };
 
@@ -1235,6 +1523,7 @@ Deno.serve(async (req) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
   const authorization = req.headers.get('Authorization');
 
   if (!groqKey) {
@@ -1263,9 +1552,31 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'Unauthorized' }, 401);
   }
 
+  const documentSupabaseKey = supabaseServiceRoleKey || supabaseAnonKey;
+  const documentAuthorization = supabaseServiceRoleKey
+    ? `Bearer ${supabaseServiceRoleKey}`
+    : authorization;
+
+  if (!supabaseServiceRoleKey) {
+    console.warn('[chat-question] SUPABASE_SERVICE_ROLE_KEY nao configurada; documents/document_chunks seguem sujeitos a RLS do usuario.');
+  }
+
   const body = await req.json().catch(() => ({}));
   const messages = normalizeMessages(body.messages);
   const attachments = normalizeAttachments(body.attachments);
+
+  console.log('[chat-question] Request received', {
+    userId,
+    messagesCount: messages.length,
+    attachmentsCount: attachments.length,
+    attachmentTypes: attachments.map((attachment) => ({
+      name: attachment.name,
+      mimeType: attachment.mimeType,
+      size: attachment.size,
+      hasBase64: Boolean(attachment.base64),
+      hasText: Boolean(attachment.text),
+    })),
+  });
 
   if (messages.length === 0) {
     return jsonResponse({ error: 'Message is required' }, 400);
@@ -1349,8 +1660,8 @@ Deno.serve(async (req) => {
     const indexResults = isTechnicalSheetIndexRequest
       ? await indexPdfCandidates(
         supabaseUrl,
-        supabaseAnonKey,
-        authorization,
+        documentSupabaseKey,
+        documentAuthorization,
         userId,
         pdfCandidates,
         10
@@ -1362,8 +1673,8 @@ Deno.serve(async (req) => {
     try {
       matches = await searchDocumentChunks(
         supabaseUrl,
-        supabaseAnonKey,
-        authorization,
+        documentSupabaseKey,
+        documentAuthorization,
         lastUserMessageRaw || 'ficha tecnica',
         6
       );
@@ -1395,13 +1706,23 @@ Deno.serve(async (req) => {
     });
   }
 
-  const attachmentContext = buildAttachmentContext(attachments);
-  const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext, internetContext] = await Promise.all([
+  const attachmentContext = await buildAttachmentContext(attachments);
+  const emptyDocumentStoreContext = {
+    documentsCount: 0,
+    chunksCount: 0,
+    matchesCount: 0,
+    matchedDocuments: [] as string[],
+    errors: [] as string[],
+  };
+  const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext, internetContext, documentStoreContext] = await Promise.all([
     buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
     buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest),
     getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
-    buildTechnicalSheetContext(supabaseUrl, supabaseAnonKey, authorization, userId, lastUserMessageRaw),
+    buildTechnicalSheetContext(supabaseUrl, documentSupabaseKey, documentAuthorization, userId, lastUserMessageRaw),
     buildInternetContext(lastUserMessageRaw),
+    isDiagnosticRequest
+      ? buildDocumentStoreDiagnostics(supabaseUrl, documentSupabaseKey, documentAuthorization, lastUserMessageRaw)
+      : Promise.resolve(emptyDocumentStoreContext),
   ]);
 
   if (isDiagnosticRequest) {
@@ -1430,6 +1751,14 @@ Deno.serve(async (req) => {
         `Materiais relacionados: ${technicalSheetContext.stats.matchedMaterials.length ? technicalSheetContext.stats.matchedMaterials.join(', ') : 'nenhum'}`,
         `Observacoes: ${technicalSheetContext.stats.notes.length ? technicalSheetContext.stats.notes.join(' | ') : 'nenhuma'}`,
         '',
+        'Diagnostico de documents/document_chunks:',
+        `Documentos indexados: ${documentStoreContext.documentsCount}`,
+        `Chunks indexados: ${documentStoreContext.chunksCount}`,
+        `Chunks encontrados por similaridade: ${documentStoreContext.matchesCount}`,
+        `Documentos encontrados: ${documentStoreContext.matchedDocuments.length ? documentStoreContext.matchedDocuments.join(', ') : 'nenhum'}`,
+        `Erros: ${documentStoreContext.errors.length ? documentStoreContext.errors.join(' | ') : 'nenhum'}`,
+        `Acesso interno: ${supabaseServiceRoleKey ? 'service role' : 'RLS do usuario autenticado'}`,
+        '',
         'Diagnostico de internet controlada:',
         `Usou internet: ${internetContext.used ? 'sim' : 'nao'}`,
         `Motivo: ${internetContext.reason}`,
@@ -1439,9 +1768,11 @@ Deno.serve(async (req) => {
         'Diagnostico de anexos:',
         `Arquivos recebidos: ${attachmentContext.stats.count}`,
         `Imagens interpretaveis: ${attachmentContext.stats.imagesCount}`,
+        `PDFs recebidos: ${attachmentContext.stats.pdfCount}`,
         `Textos interpretaveis: ${attachmentContext.stats.textCount}`,
         `Nao suportados diretamente: ${attachmentContext.stats.unsupportedCount}`,
         `Arquivos: ${attachmentContext.stats.files.length ? attachmentContext.stats.files.join(', ') : 'nenhum'}`,
+        `Erros de anexos: ${attachmentContext.stats.errors.length ? attachmentContext.stats.errors.join(' | ') : 'nenhum'}`,
         '',
         appContext.stats.obrasCount === 0 && appContext.stats.materialsCount === 0
           ? 'A Edge Function executou, mas nao conseguiu ler obras nem materiais para este usuario. Verifique deploy, login do usuario e policies RLS de SELECT nas tabelas obras e materials.'
