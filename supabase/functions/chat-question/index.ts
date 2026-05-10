@@ -300,6 +300,96 @@ const trimAttachmentText = (text: string, maxChars: number) => {
   };
 };
 
+const extractScannedPdfWithExternalOcr = async (attachment: Attachment) => {
+  const endpoint = Deno.env.get('PDF_OCR_ENDPOINT') || '';
+  const apiKey = Deno.env.get('PDF_OCR_API_KEY') || '';
+
+  if (!endpoint) {
+    return {
+      text: '',
+      provider: '',
+      error: 'PDF escaneado detectado, mas PDF_OCR_ENDPOINT nao esta configurado.',
+    };
+  }
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        base64: attachment.base64,
+      }),
+    });
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      return {
+        text: '',
+        provider: 'external',
+        error: data?.error || data?.message || `OCR externo retornou ${response.status}.`,
+      };
+    }
+
+    const text = typeof data?.text === 'string'
+      ? data.text.trim()
+      : typeof data?.content === 'string'
+        ? data.content.trim()
+        : '';
+
+    if (!text) {
+      return {
+        text: '',
+        provider: typeof data?.provider === 'string' ? data.provider : 'external',
+        error: 'OCR externo nao retornou texto utilizavel.',
+      };
+    }
+
+    return {
+      text,
+      provider: typeof data?.provider === 'string' ? data.provider : 'external',
+      error: '',
+    };
+  } catch (error) {
+    return {
+      text: '',
+      provider: 'external',
+      error: error instanceof Error ? error.message : 'Falha ao chamar OCR externo.',
+    };
+  }
+};
+
+const isAttachmentFocusedRequest = (query: string, attachmentsCount: number) => {
+  if (attachmentsCount === 0) return false;
+
+  const normalized = normalizeTextForMatch(query);
+
+  return [
+    'anexo',
+    'arquivo',
+    'ficheiro',
+    'pdf',
+    'documento',
+    'imagem',
+    'foto',
+    'resuma',
+    'resume',
+    'resumo',
+    'interprete',
+    'interpretar',
+    'analise',
+    'analisar',
+    'leia',
+    'ler',
+    'o que diz',
+    'o que tem',
+  ].some((keyword) => normalized.includes(normalizeTextForMatch(keyword)));
+};
+
 const buildAttachmentContext = async (attachments: Attachment[]) => {
   if (attachments.length === 0) {
     return {
@@ -314,6 +404,9 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
         unsupportedCount: 0,
         truncatedPdfCount: 0,
         scannedPdfCount: 0,
+        ocrPdfCount: 0,
+        failedPdfCount: 0,
+        hasUsableAttachmentContent: false,
         files: [] as string[],
         errors: [] as string[],
       },
@@ -358,6 +451,23 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
       const trimmed = trimAttachmentText(extracted.text, MAX_TEXT_ATTACHMENT_CHARS);
 
       if (!trimmed.text) {
+        const ocr = await extractScannedPdfWithExternalOcr(attachment.attachment);
+        const ocrTrimmed = trimAttachmentText(ocr.text, MAX_TEXT_ATTACHMENT_CHARS);
+
+        if (ocrTrimmed.text) {
+          return {
+            attachment: attachment.attachment,
+            text: ocrTrimmed.text,
+            totalChars: ocr.text.length,
+            pagesWithText: extracted.pages.length,
+            truncated: ocrTrimmed.truncated,
+            scannedLike: true,
+            ocrUsed: true,
+            ocrProvider: ocr.provider,
+            error: '',
+          };
+        }
+
         return {
           attachment: attachment.attachment,
           text: '',
@@ -365,7 +475,9 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
           pagesWithText: extracted.pages.length,
           truncated: false,
           scannedLike: true,
-          error: 'PDF recebido, mas nenhum texto extraivel foi encontrado.',
+          ocrUsed: false,
+          ocrProvider: ocr.provider,
+          error: ocr.error || 'PDF recebido, mas nenhum texto extraivel foi encontrado.',
         };
       }
 
@@ -376,6 +488,8 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
         pagesWithText: extracted.pages.length,
         truncated: trimmed.truncated,
         scannedLike: extracted.pages.length === 0 || extracted.text.trim().length < 80,
+        ocrUsed: false,
+        ocrProvider: '',
         error: '',
       };
     } catch (error) {
@@ -386,6 +500,8 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
         pagesWithText: 0,
         truncated: false,
         scannedLike: false,
+        ocrUsed: false,
+        ocrProvider: '',
         error: error instanceof Error ? error.message : 'Nao foi possivel extrair texto do PDF anexado.',
       };
     }
@@ -419,7 +535,8 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
       `Tipo: ${item.attachment.mimeType}`,
       `Paginas com texto: ${item.pagesWithText}`,
       item.totalChars ? `Total extraido: ${item.totalChars} caracteres${item.truncated ? ' (contexto reduzido com inicio e fim do PDF)' : ''}` : '',
-      item.scannedLike ? 'Observacao: o PDF parece escaneado/sem camada textual suficiente; OCR ainda nao esta disponivel neste pipeline.' : '',
+      item.ocrUsed ? `OCR externo aplicado${item.ocrProvider ? ` (${item.ocrProvider})` : ''}.` : '',
+      item.scannedLike && !item.ocrUsed ? 'Observacao: o PDF parece escaneado/sem camada textual suficiente; OCR externo nao retornou texto utilizavel.' : '',
       item.error ? `Erro de leitura: ${item.error}` : `Conteudo extraido: ${item.text}`,
     ].join('\n')),
     ...imageAttachments.map((attachment, index) =>
@@ -449,6 +566,13 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
       unsupportedCount: unsupported.length,
       truncatedPdfCount: pdfTexts.filter((item) => item.truncated).length,
       scannedPdfCount: pdfTexts.filter((item) => item.scannedLike).length,
+      ocrPdfCount: pdfTexts.filter((item) => item.ocrUsed).length,
+      failedPdfCount: pdfTexts.filter((item) => item.error).length,
+      hasUsableAttachmentContent: Boolean(
+        imageAttachments.length > 0 ||
+        textAttachments.length > 0 ||
+        pdfTexts.some((item) => item.text)
+      ),
       files: attachments.map((attachment) => attachment.name),
       errors: allAttachmentErrors,
     },
@@ -2101,6 +2225,33 @@ Deno.serve(async (req) => {
   }
 
   const attachmentContext = await buildAttachmentContext(attachments);
+  const isAttachmentFocused = isAttachmentFocusedRequest(lastUserMessageRaw, attachmentContext.stats.count);
+
+  if (
+    isAttachmentFocused &&
+    attachmentContext.stats.count > 0 &&
+    !attachmentContext.stats.hasUsableAttachmentContent
+  ) {
+    return jsonResponse({
+      text: [
+        'Nao consegui interpretar o arquivo anexado.',
+        '',
+        attachmentContext.stats.scannedPdfCount > 0
+          ? 'O PDF parece ser escaneado ou nao possui camada textual utilizavel.'
+          : 'Nenhum texto ou imagem valida foi extraido do anexo.',
+        attachmentContext.stats.ocrPdfCount === 0
+          ? 'OCR para PDFs escaneados ainda nao esta habilitado neste ambiente.'
+          : '',
+        attachmentContext.stats.errors.length
+          ? `Detalhes tecnicos: ${attachmentContext.stats.errors.join(' | ')}`
+          : '',
+        '',
+        'Para este tipo de pedido, nao vou usar memoria, Supabase ou Knowledge para preencher a resposta, porque isso poderia misturar informacoes que nao vieram do documento.',
+      ].filter(Boolean).join('\n'),
+      model: 'attachment-reader',
+    });
+  }
+
   const emptyDocumentStoreContext = {
     documentsCount: 0,
     chunksCount: 0,
@@ -2166,6 +2317,9 @@ Deno.serve(async (req) => {
         `PDFs recebidos: ${attachmentContext.stats.pdfCount}`,
         `PDFs truncados no contexto: ${attachmentContext.stats.truncatedPdfCount}`,
         `PDFs possivelmente escaneados/sem texto: ${attachmentContext.stats.scannedPdfCount}`,
+        `PDFs lidos por OCR externo: ${attachmentContext.stats.ocrPdfCount}`,
+        `PDFs com falha de leitura: ${attachmentContext.stats.failedPdfCount}`,
+        `Conteudo utilizavel nos anexos: ${attachmentContext.stats.hasUsableAttachmentContent ? 'sim' : 'nao'}`,
         `Textos interpretaveis: ${attachmentContext.stats.textCount}`,
         `Nao suportados diretamente: ${attachmentContext.stats.unsupportedCount}`,
         `Arquivos: ${attachmentContext.stats.files.length ? attachmentContext.stats.files.join(', ') : 'nenhum'}`,
