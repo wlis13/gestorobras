@@ -32,6 +32,11 @@ yarn-error.*
 
 # local env files
 .env*.local
+ocr-service/.env
+ocr-service/.env.*
+!ocr-service/.env.example
+ocr-service/google-ocr.json
+ocr-service/*.service-account.json
 
 # typescript
 *.tsbuildinfo

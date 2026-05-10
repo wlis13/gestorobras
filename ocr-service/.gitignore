@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+!.env.example
+google-ocr.json
+*.service-account.json
+temp/*
+!temp/.gitkeep
