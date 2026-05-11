@@ -1,5 +1,5 @@
 // src/screens/ObraDetalhesScreen.js
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator,
 } from 'react-native';
@@ -11,6 +11,7 @@ import { useObras } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../styles/globalStyles';
 import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
+import { getServicesProgress, normalizeServiceItems } from '../utils/services';
 
 const TABS = [
   { key: 'info',       label: 'Info',       iconName: 'information-circle-outline' },
@@ -245,13 +246,19 @@ export default function ObraDetalhesScreen({ route, navigation }) {
 // ─── Sub-componente: Aba Info ─────────────────────────────────────────────────
 function InfoTab({ obra, navigation, isAdmin }) {
   const obraId = obra.id;
+  const { updateObra } = useObras();
   const [generatingPDF, setGeneratingPDF] = useState(false);
+  const services = useMemo(
+    () => normalizeServiceItems(obra.services, obra.description),
+    [obra.services, obra.description]
+  );
+  const servicesProgress = useMemo(() => getServicesProgress(services), [services]);
 
   const counters = [
+    { n: servicesProgress.completed, l: 'Serviços', iconName: 'checkbox-outline' },
     { n: obra.activities?.length ?? 0, l: 'Atividades', iconName: 'flash-outline' },
     { n: obra.photos?.length ?? 0,     l: 'Fotos',      iconName: 'camera-outline' },
     { n: obra.documents?.length ?? 0,  l: 'Documentos', iconName: 'document-outline' },
-    { n: obra.materials?.length ?? 0,  l: 'Materiais',  iconName: 'cube-outline' },
   ];
   const quickActions = [
     { iconName: 'flash-outline',    label: 'Atividades', screen: 'Atividades' },
@@ -290,6 +297,12 @@ function InfoTab({ obra, navigation, isAdmin }) {
           <td>${fmtDate(d.uploadedAt)}</td>
         </tr>`).join('');
 
+      const servicosRows = services.map((service) => `
+        <tr>
+          <td>${service.title}</td>
+          <td>${service.completed ? 'Concluído' : 'Pendente'}</td>
+        </tr>`).join('');
+
       const html = `
         <!DOCTYPE html>
         <html lang="pt">
@@ -320,10 +333,10 @@ function InfoTab({ obra, navigation, isAdmin }) {
           <p class="subtitle">Relatório gerado em ${new Date().toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric' })}</p>
 
           <div class="counters">
+            <div class="counter"><div class="counter-n">${servicesProgress.percentage}%</div><div class="counter-l">Serviços</div></div>
             <div class="counter"><div class="counter-n">${obra.activities?.length ?? 0}</div><div class="counter-l">Atividades</div></div>
             <div class="counter"><div class="counter-n">${obra.photos?.length ?? 0}</div><div class="counter-l">Fotos</div></div>
             <div class="counter"><div class="counter-n">${obra.documents?.length ?? 0}</div><div class="counter-l">Documentos</div></div>
-            <div class="counter"><div class="counter-n">${obra.materials?.length ?? 0}</div><div class="counter-l">Materiais</div></div>
           </div>
 
           <div class="section">
@@ -336,10 +349,13 @@ function InfoTab({ obra, navigation, isAdmin }) {
             ${obra.endDate ? `<div class="row"><span class="label">Data de fim:</span><span class="value">${fmtDate(obra.endDate)}</span></div>` : ''}
           </div>
 
-          ${obra.description ? `
+          ${services.length > 0 ? `
           <div class="section">
-            <div class="section-title">Descrição</div>
-            <p style="font-size:13px; color:#374151; line-height:1.6;">${obra.description}</p>
+            <div class="section-title">Serviços (${servicesProgress.percentage}% concluído)</div>
+            <table>
+              <thead><tr><th>Serviço</th><th>Estado</th></tr></thead>
+              <tbody>${servicosRows}</tbody>
+            </table>
           </div>` : ''}
 
           ${(obra.activities?.length ?? 0) > 0 ? `
@@ -387,6 +403,20 @@ function InfoTab({ obra, navigation, isAdmin }) {
     }
   };
 
+  const toggleService = async (serviceId) => {
+    const updatedServices = services.map((service) => (
+      service.id === serviceId
+        ? { ...service, completed: !service.completed, updatedAt: new Date().toISOString() }
+        : service
+    ));
+
+    try {
+      await updateObra(obraId, { services: updatedServices });
+    } catch {
+      Alert.alert('Erro', 'Nao foi possivel atualizar o servico. Tente novamente.');
+    }
+  };
+
   return (
     <View style={{ gap: 14 }}>
       {/* Contadores rápidos */}
@@ -400,8 +430,66 @@ function InfoTab({ obra, navigation, isAdmin }) {
         ))}
       </View>
 
+      {/* Serviços */}
+      {services.length > 0 ? (
+        <View style={styles.infoCard}>
+          <View style={styles.serviceHeader}>
+            <View style={styles.cardTitleRow}>
+              <Ionicons name="checkbox-outline" size={15} color={colors.text} />
+              <Text style={styles.cardTitle}>Serviços</Text>
+            </View>
+            <Text style={styles.serviceProgressText}>
+              {servicesProgress.completed}/{servicesProgress.total}
+            </Text>
+          </View>
+
+          <View style={styles.serviceList}>
+            {services.map((service) => (
+              <TouchableOpacity
+                key={service.id}
+                style={[
+                  styles.serviceItem,
+                  service.completed && styles.serviceItemDone,
+                ]}
+                onPress={() => toggleService(service.id)}
+                activeOpacity={0.75}
+              >
+                <View style={[
+                  styles.serviceCheckbox,
+                  service.completed && styles.serviceCheckboxDone,
+                ]}>
+                  {service.completed ? (
+                    <Ionicons name="checkmark" size={15} color="#fff" />
+                  ) : null}
+                </View>
+                <Text style={[
+                  styles.serviceTitle,
+                  service.completed && styles.serviceTitleDone,
+                ]}>
+                  {service.title}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={styles.serviceProgressBox}>
+            <View style={styles.serviceProgressTrack}>
+              <View
+                style={[
+                  styles.serviceProgressFill,
+                  { width: `${servicesProgress.percentage}%` },
+                ]}
+              />
+            </View>
+            <Text style={styles.serviceProgressFooter}>
+              {servicesProgress.percentage}% concluído
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
       {/* Descrição */}
-      {obra.description ? (
+      {obra.description && services.length === 0 ? (
         <View style={styles.infoCard}>
           <View style={styles.cardTitleRow}>
             <Ionicons name="create-outline" size={15} color={colors.text} />
@@ -554,6 +642,75 @@ const styles = StyleSheet.create({
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
   cardTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
   cardBody: { fontSize: 14, color: colors.textSecondary, lineHeight: 21 },
+  serviceHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  serviceProgressText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.success,
+  },
+  serviceList: { gap: 8 },
+  serviceItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: colors.background,
+  },
+  serviceItemDone: {
+    borderColor: colors.success + '40',
+    backgroundColor: colors.success + '10',
+  },
+  serviceCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
+  serviceCheckboxDone: {
+    borderColor: colors.success,
+    backgroundColor: colors.success,
+  },
+  serviceTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.text,
+    lineHeight: 20,
+  },
+  serviceTitleDone: {
+    color: colors.success,
+    textDecorationLine: 'line-through',
+  },
+  serviceProgressBox: { marginTop: 12, gap: 8 },
+  serviceProgressTrack: {
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+    backgroundColor: colors.success + '20',
+  },
+  serviceProgressFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: colors.success,
+  },
+  serviceProgressFooter: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.success,
+    textAlign: 'right',
+  },
   quickActions: { flexDirection: 'row', gap: 10 },
   quickAction: {
     flex: 1, alignItems: 'center', backgroundColor: colors.background,

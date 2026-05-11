@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,7 +18,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 
@@ -26,8 +25,12 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 
 import { supabase } from '../services/supabase';
+import { useAuth } from '../context/AuthContext';
+import {
+  aiConversationService,
+  buildConversationTitle,
+} from '../services/aiConversationService';
 
-const CHAT_STORAGE_KEY = '@gestor_obras:chat_question_messages';
 const MAX_ATTACHMENT_SIZE = 4 * 1024 * 1024;
 const MAX_TEXT_ATTACHMENT_SIZE = 900 * 1024;
 const FILE_ENCODING = FileSystem.EncodingType || {
@@ -206,11 +209,17 @@ function MessageItem({ item }) {
 
 export default function ChatQuestionScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const [messages, setMessages] = useState(initialMessages);
+  const [conversations, setConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState(null);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [loadingConversations, setLoadingConversations] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(false);
   const [composerHeight, setComposerHeight] = useState(84);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [conversationsVisible, setConversationsVisible] = useState(false);
   const [personalizationVisible, setPersonalizationVisible] = useState(false);
   const [personalizationText, setPersonalizationText] = useState('');
   const [savingPersonalization, setSavingPersonalization] = useState(false);
@@ -226,6 +235,24 @@ export default function ChatQuestionScreen({ navigation }) {
           <Text style={s.nativeHeaderSubtitle}>IA online</Text>
         </View>
       ),
+      headerLeft: () => (
+        <View style={s.nativeHeaderLeftGroup}>
+          <TouchableOpacity
+            style={s.nativeHeaderIcon}
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={s.nativeHeaderIcon}
+            onPress={() => setConversationsVisible(true)}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="ellipsis-horizontal" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+        </View>
+      ),
       headerRight: () => (
         <TouchableOpacity
           style={s.nativeHeaderIcon}
@@ -238,29 +265,24 @@ export default function ChatQuestionScreen({ navigation }) {
     });
   }, [navigation]);
 
-  useEffect(() => {
-    async function loadChat() {
-      try {
-        const storedMessages = await AsyncStorage.getItem(CHAT_STORAGE_KEY);
+  const loadConversations = useCallback(async () => {
+    if (!user?.id) return;
 
-        if (!storedMessages) return;
-
-        const parsedMessages = JSON.parse(storedMessages);
-        if (Array.isArray(parsedMessages) && parsedMessages.length > 0) {
-          setMessages(parsedMessages);
-
-        }
-      } catch {
-        setMessages(initialMessages);
-      }
+    setLoadingConversations(true);
+    try {
+      const rows = await aiConversationService.listConversations();
+      setConversations(rows);
+    } catch (error) {
+      console.warn('[ChatQuestion] Erro ao carregar conversas:', error?.message ?? error);
+      Alert.alert('Conversas indisponíveis', 'Não foi possível carregar o histórico. Verifique se a tabela ai_conversations foi criada no Supabase.');
+    } finally {
+      setLoadingConversations(false);
     }
-
-    loadChat();
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
-    AsyncStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages)).catch(() => { });
-  }, [messages]);
+    loadConversations();
+  }, [loadConversations]);
 
   useEffect(() => {
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
@@ -284,14 +306,93 @@ export default function ChatQuestionScreen({ navigation }) {
 
   }, []);
 
-  const clearChat = () => {
+  const openConversation = async (conversationId) => {
+    setConversationsVisible(false);
+    setLoadingMessages(true);
+
+    try {
+      const rows = await aiConversationService.listMessages(conversationId);
+      setActiveConversationId(conversationId);
+      setMessages(rows.length > 0 ? [initialMessages[0], ...rows] : initialMessages);
+      setAttachments([]);
+      setInput('');
+    } catch (error) {
+      console.warn('[ChatQuestion] Erro ao abrir conversa:', error?.message ?? error);
+      Alert.alert('Erro', 'Não foi possível abrir esta conversa.');
+    } finally {
+      setLoadingMessages(false);
+    }
+  };
+
+  const startNewConversation = () => {
+    setConversationsVisible(false);
     setSettingsVisible(false);
-    Alert.alert('Limpar conversa', 'Deseja apagar todas as mensagens deste chat?', [
+    setActiveConversationId(null);
+    setMessages(initialMessages);
+    setInput('');
+    setAttachments([]);
+  };
+
+  const deleteConversation = (conversation) => {
+    Alert.alert('Excluir conversa', `Deseja excluir "${conversation.title}"?`, [
       { text: 'Cancelar', style: 'cancel' },
       {
-        text: 'Limpar',
+        text: 'Excluir',
         style: 'destructive',
-        onPress: () => setMessages(initialMessages),
+        onPress: async () => {
+          try {
+            await aiConversationService.deleteConversation(conversation.id);
+            setConversations((current) => current.filter((item) => item.id !== conversation.id));
+            if (activeConversationId === conversation.id) startNewConversation();
+          } catch (error) {
+            console.warn('[ChatQuestion] Erro ao excluir conversa:', error?.message ?? error);
+            Alert.alert('Erro', 'Não foi possível excluir a conversa.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const ensureConversation = async (firstMessageText) => {
+    if (activeConversationId) return activeConversationId;
+
+    if (!user?.id) {
+      throw new Error('Sessão expirada. Inicie sessão novamente para usar a IA.');
+    }
+
+    const conversation = await aiConversationService.createConversation({
+      userId: user.id,
+      title: buildConversationTitle(firstMessageText),
+    });
+
+    if (!conversation?.id) {
+      throw new Error('Não foi possível criar a conversa.');
+    }
+
+    setActiveConversationId(conversation.id);
+    setConversations((current) => [conversation, ...current]);
+    return conversation.id;
+  };
+
+  const refreshConversationList = async (conversationId) => {
+    try {
+      const rows = await aiConversationService.listConversations();
+      setConversations(rows);
+      if (conversationId && !rows.some((conversation) => conversation.id === conversationId)) {
+        setActiveConversationId(null);
+      }
+    } catch {
+      // A mensagem ja foi salva; a lista pode ser recarregada na proxima abertura.
+    }
+  };
+
+  const clearChat = () => {
+    setSettingsVisible(false);
+    Alert.alert('Nova conversa', 'Deseja iniciar uma conversa limpa?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Iniciar',
+        onPress: startNewConversation,
       },
     ]);
   };
@@ -432,8 +533,26 @@ export default function ChatQuestionScreen({ navigation }) {
     setAttachments([]);
     setSending(true);
 
+    let persistedConversationId = activeConversationId;
+
     try {
+      const conversationId = await ensureConversation(userMessage.content);
+      persistedConversationId = conversationId;
+      const savedUserMessage = await aiConversationService.addMessage({
+        conversationId,
+        userId: user.id,
+        role: 'user',
+        content: userMessage.content,
+      });
+
+      if (savedUserMessage) {
+        setMessages((current) => current.map((message) => (
+          message.id === userMessage.id ? savedUserMessage : message
+        )));
+      }
+
       const { data, error } = await invokeChatQuestion({
+          conversationId,
           messages: toFunctionMessages(nextMessages),
           attachments: attachmentsToSend.map(({ id: _id, ...attachment }) => attachment),
       });
@@ -443,7 +562,28 @@ export default function ChatQuestionScreen({ navigation }) {
 
 
       const answer = data?.text || 'Nao consegui gerar uma resposta agora.';
-      setMessages((current) => [...current, createMessage('assistant', answer)]);
+      const localAssistantMessage = createMessage('assistant', answer);
+      setMessages((current) => [...current, localAssistantMessage]);
+
+      try {
+        const assistantMessage = await aiConversationService.addMessage({
+          conversationId,
+          userId: user.id,
+          role: 'assistant',
+          content: answer,
+        });
+
+        if (assistantMessage) {
+          setMessages((current) => current.map((message) => (
+            message.id === localAssistantMessage.id ? assistantMessage : message
+          )));
+        }
+      } catch (saveError) {
+        console.warn('[ChatQuestion] Resposta exibida, mas nao salva:', saveError?.message ?? saveError);
+        Alert.alert('Histórico não sincronizado', 'A resposta apareceu na tela, mas não foi salva no Supabase.');
+      }
+
+      refreshConversationList(conversationId);
     } catch (error) {
       console.warn('[ChatQuestion] Erro Edge Function:', error?.message ?? error);
 
@@ -451,7 +591,17 @@ export default function ChatQuestionScreen({ navigation }) {
         ? `Nao foi possivel enviar a mensagem: ${error.message}`
         : 'Nao foi possivel enviar a mensagem. Verifique a conexao e a configuracao da Edge Function.';
 
-      setMessages((current) => [...current, createMessage('assistant', errorMessage)]);
+      const localErrorMessage = createMessage('assistant', errorMessage);
+      setMessages((current) => [...current, localErrorMessage]);
+
+      if (persistedConversationId && user?.id) {
+        aiConversationService.addMessage({
+          conversationId: persistedConversationId,
+          userId: user.id,
+          role: 'assistant',
+          content: errorMessage,
+        }).catch(() => {});
+      }
 
     } finally {
       setSending(false);
@@ -470,6 +620,94 @@ export default function ChatQuestionScreen({ navigation }) {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 60}
       >
         <Modal
+          visible={conversationsVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setConversationsVisible(false)}
+        >
+          <Pressable style={s.conversationsBackdrop} onPress={() => setConversationsVisible(false)}>
+            <Pressable style={s.conversationsPanel}>
+              <View style={s.conversationsHeader}>
+                <View>
+                  <Text style={s.conversationsTitle}>Conversas</Text>
+                  <Text style={s.conversationsSubtitle}>Histórico da sua IA</Text>
+                </View>
+
+                <TouchableOpacity
+                  style={s.newConversationButton}
+                  onPress={startNewConversation}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="add" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+
+              {loadingConversations ? (
+                <View style={s.conversationsLoading}>
+                  <ActivityIndicator size="small" color={theme.accent} />
+                  <Text style={s.conversationsLoadingText}>Carregando conversas...</Text>
+                </View>
+              ) : (
+                <FlatList
+                  data={conversations}
+                  keyExtractor={(item) => item.id}
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={s.conversationsList}
+                  ListEmptyComponent={(
+                    <View style={s.emptyConversations}>
+                      <Ionicons name="chatbubbles-outline" size={28} color={theme.muted} />
+                      <Text style={s.emptyConversationsText}>Nenhuma conversa ainda.</Text>
+                    </View>
+                  )}
+                  renderItem={({ item }) => {
+                    const active = item.id === activeConversationId;
+                    return (
+                      <Pressable
+                        style={[s.conversationItem, active && s.conversationItemActive]}
+                        onPress={() => openConversation(item.id)}
+                      >
+                        <View style={s.conversationIcon}>
+                          <Ionicons
+                            name={active ? 'chatbubble' : 'chatbubble-outline'}
+                            size={18}
+                            color={active ? '#FFFFFF' : theme.accent}
+                          />
+                        </View>
+                        <View style={s.conversationTextWrap}>
+                          <Text
+                            style={[s.conversationTitle, active && s.conversationTitleActive]}
+                            numberOfLines={1}
+                          >
+                            {item.title}
+                          </Text>
+                          <Text
+                            style={[s.conversationDate, active && s.conversationDateActive]}
+                            numberOfLines={1}
+                          >
+                            {new Date(item.updatedAt).toLocaleDateString('pt-PT')}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={s.deleteConversationButton}
+                          onPress={() => deleteConversation(item)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={18}
+                            color={active ? '#FFFFFF' : '#B42318'}
+                          />
+                        </TouchableOpacity>
+                      </Pressable>
+                    );
+                  }}
+                />
+              )}
+            </Pressable>
+          </Pressable>
+        </Modal>
+
+        <Modal
           visible={settingsVisible}
           transparent
           animationType="fade"
@@ -477,14 +715,25 @@ export default function ChatQuestionScreen({ navigation }) {
         >
           <Pressable style={s.menuBackdrop} onPress={() => setSettingsVisible(false)}>
             <View style={s.settingsMenu}>
+              <Pressable
+                style={s.settingsItem}
+                onPress={() => {
+                  setSettingsVisible(false);
+                  setConversationsVisible(true);
+                }}
+              >
+                <Ionicons name="chatbubbles-outline" size={20} color={theme.text} />
+                <Text style={s.settingsItemText}>Conversas</Text>
+              </Pressable>
+
               <Pressable style={s.settingsItem} onPress={openPersonalization}>
                 <Ionicons name="person-circle-outline" size={20} color={theme.text} />
-                <Text style={s.settingsItemText}>Personalizacao</Text>
+                <Text style={s.settingsItemText}>Personalização</Text>
               </Pressable>
 
               <Pressable style={s.settingsItem} onPress={clearChat}>
-                <Ionicons name="trash-outline" size={20} color="#B42318" />
-                <Text style={[s.settingsItemText, s.dangerText]}>Limpar conversa</Text>
+                <Ionicons name="add-circle-outline" size={20} color={theme.text} />
+                <Text style={s.settingsItemText}>Nova conversa</Text>
               </Pressable>
             </View>
           </Pressable>
@@ -504,7 +753,7 @@ export default function ChatQuestionScreen({ navigation }) {
               <Pressable style={s.personalizationCard}>
                 <View style={s.modalHeader}>
                   <View>
-                    <Text style={s.modalTitle}>Personalizacao</Text>
+                  <Text style={s.modalTitle}>Personalização</Text>
                     <Text style={s.modalSubtitle}>Adicione algo que a IA deve lembrar.</Text>
                   </View>
 
@@ -580,6 +829,13 @@ export default function ChatQuestionScreen({ navigation }) {
             </View>
           ) : null}
         />
+
+        {loadingMessages ? (
+          <View style={s.loadingMessagesOverlay}>
+            <ActivityIndicator size="small" color="#FFFFFF" />
+            <Text style={s.loadingMessagesText}>Abrindo conversa...</Text>
+          </View>
+        ) : null}
 
         <View
           style={[
@@ -687,6 +943,138 @@ const s = StyleSheet.create({
   nativeHeaderIcon: {
     width: 42,
     height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nativeHeaderLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: -8,
+  },
+  conversationsBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.28)',
+    justifyContent: 'flex-start',
+    alignItems: 'flex-start',
+    paddingTop: Platform.OS === 'android' ? 12 : 46,
+  },
+  conversationsPanel: {
+    width: 306,
+    maxHeight: '88%',
+    marginLeft: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.panel,
+    padding: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  conversationsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 4,
+    paddingBottom: 10,
+  },
+  conversationsTitle: {
+    color: theme.text,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  conversationsSubtitle: {
+    color: theme.muted,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  newConversationButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.accent,
+  },
+  conversationsList: {
+    gap: 8,
+    paddingBottom: 4,
+  },
+  conversationsLoading: {
+    minHeight: 160,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  conversationsLoadingText: {
+    color: theme.muted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  emptyConversations: {
+    minHeight: 150,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  emptyConversationsText: {
+    color: theme.muted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  conversationItem: {
+    minHeight: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  conversationItemActive: {
+    borderColor: theme.accent,
+    backgroundColor: theme.accent,
+  },
+  conversationIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.72)',
+  },
+  conversationTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  conversationTitle: {
+    color: theme.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  conversationTitleActive: {
+    color: '#FFFFFF',
+  },
+  conversationDate: {
+    color: theme.muted,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 3,
+  },
+  conversationDateActive: {
+    color: 'rgba(255,255,255,0.78)',
+  },
+  deleteConversationButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -869,6 +1257,23 @@ const s = StyleSheet.create({
     alignSelf: 'center',
     alignItems: 'flex-start',
     marginTop: 2,
+  },
+  loadingMessagesOverlay: {
+    position: 'absolute',
+    top: 14,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 18,
+    backgroundColor: 'rgba(31, 41, 55, 0.9)',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  loadingMessagesText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   dotsRow: {
     flexDirection: 'row',

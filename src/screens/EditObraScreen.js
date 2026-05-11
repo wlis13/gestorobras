@@ -10,9 +10,11 @@ import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import StatusSelector from '../components/StatusSelector';
+import ServiceListEditor from '../components/ServiceListEditor';
 import { colors } from '../styles/globalStyles';
 import { resolveAutomaticStatus, resolveStatus } from '../utils/helpers';
 import { formatNumberForInput, parseNumericInput } from '../utils/materials';
+import { normalizeServiceItems, servicesToDescription } from '../utils/services';
 
 function isoToInputDate(dateString) {
   if (!dateString) return '';
@@ -31,7 +33,7 @@ function createFormFromObra(obra) {
   return {
     name: obra?.name || '',
     client: obra?.client || '',
-    description: obra?.description || '',
+    services: normalizeServiceItems(obra?.services, obra?.description),
     address: obra?.address || '',
     totalAreaM2: obra ? formatNumberForInput(obra.totalAreaM2, 2) : '',
     startDate: isoToInputDate(obra?.startDate) || new Date().toISOString().split('T')[0],
@@ -57,7 +59,8 @@ function buildObraUpdates(form, fallbackStartDate) {
   return {
     name: form.name.trim(),
     client: form.client.trim(),
-    description: form.description.trim(),
+    services: normalizeServiceItems(form.services),
+    description: servicesToDescription(form.services),
     address: form.address.trim(),
     totalAreaM2: parseNumericInput(form.totalAreaM2),
     manualStatus: form.manualStatus,
@@ -294,13 +297,9 @@ export default function EditObraScreen({ route, navigation }) {
               required
               error={errors.client}
             />
-            <Input
-              label="Descrição do Serviço"
-              value={form.description}
-              onChangeText={(value) => set('description', value)}
-              placeholder="Descreva o serviço a ser realizado..."
-              multiline
-              numberOfLines={4}
+            <ServiceListEditor
+              services={form.services}
+              onChange={(items) => set('services', items)}
             />
             <Input
               label="Endereço"

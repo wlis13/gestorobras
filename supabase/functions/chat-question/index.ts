@@ -28,7 +28,7 @@ const normalizeMessages = (messages: unknown) => {
       ['user', 'assistant'].includes((message as { role?: string }).role ?? '') &&
       typeof (message as { content?: unknown }).content === 'string'
     ))
-    .slice(-8)
+    .slice(-16)
     .map((message) => ({
       role: (message as { role: 'user' | 'assistant' }).role,
       content: (message as { content: string }).content.slice(0, MAX_HISTORY_MESSAGE_CHARS),
@@ -1133,6 +1133,7 @@ const formatObraForContext = (row: Record<string, unknown>, index: number) => {
   const materials = Array.isArray(row.materials) ? row.materials : [];
   const documents = Array.isArray(row.documents) ? row.documents : [];
   const photos = Array.isArray(row.photos) ? row.photos : [];
+  const services = Array.isArray(row.services) ? row.services : [];
   const totalArea = readNumber(row, 'total_area_m2');
 
   return [
@@ -1144,6 +1145,7 @@ const formatObraForContext = (row: Record<string, unknown>, index: number) => {
     `inicio: ${readString(row, 'start_date') || 'nao informado'}`,
     `fim: ${readString(row, 'end_date') || 'nao informado'}`,
     `descricao: ${stringifyCompact(row.description, 500) || 'nao informada'}`,
+    `servicos: ${stringifyCompact(services, 900) || '[]'}`,
     `atividades: ${stringifyCompact(activities, 900) || '[]'}`,
     `materiais_da_obra: ${stringifyCompact(materials, 1200) || '[]'}`,
     `documentos: ${documents.length}`,
@@ -2080,11 +2082,13 @@ Deno.serve(async (req) => {
   }
 
   const body = await req.json().catch(() => ({}));
+  const conversationId = typeof body.conversationId === 'string' ? body.conversationId : '';
   const messages = normalizeMessages(body.messages);
   const attachments = normalizeAttachments(body.attachments);
 
   console.log('[chat-question] Request received', {
     userId,
+    conversationId,
     messagesCount: messages.length,
     attachmentsCount: attachments.length,
     attachmentTypes: attachments.map((attachment) => ({

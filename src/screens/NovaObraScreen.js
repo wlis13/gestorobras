@@ -11,14 +11,16 @@ import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import StatusSelector from '../components/StatusSelector';
+import ServiceListEditor from '../components/ServiceListEditor';
 import { colors } from '../styles/globalStyles';
 import { resolveAutomaticStatus, resolveStatus } from '../utils/helpers';
 import { parseNumericInput } from '../utils/materials';
+import { normalizeServiceItems, servicesToDescription } from '../utils/services';
 
 const initialForm = {
   name: '',
   client: '',
-  description: '',
+  services: [],
   address: '',
   totalAreaM2: '',
   startDate: new Date().toISOString().split('T')[0],
@@ -151,6 +153,8 @@ export default function NovaObraScreen({ navigation }) {
     try {
       const obra = await addObra({
         ...form,
+        services: normalizeServiceItems(form.services),
+        description: servicesToDescription(form.services),
         totalAreaM2: parseNumericInput(form.totalAreaM2),
         manualStatus: form.manualStatus,
         startDate: form.startDate
@@ -208,13 +212,9 @@ export default function NovaObraScreen({ navigation }) {
               required
               error={errors.client}
             />
-            <Input
-              label="Descrição do Serviço"
-              value={form.description}
-              onChangeText={(v) => set('description', v)}
-              placeholder="Descreva o serviço a ser realizado..."
-              multiline
-              numberOfLines={4}
+            <ServiceListEditor
+              services={form.services}
+              onChange={(items) => set('services', items)}
             />
             <Input
               label="Endereço"

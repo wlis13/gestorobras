@@ -89,6 +89,7 @@ function toSupabaseRow(obra, userId) {
     manual_status: obra.manualStatus || null,
     start_date: obra.startDate,
     end_date: obra.endDate || null,
+    services: obra.services ?? [],
     activities: obra.activities ?? [],
     photos: obra.photos ?? [],
     documents: obra.documents ?? [],
@@ -109,6 +110,20 @@ function toSupabaseUpdateRow(obra) {
   return row;
 }
 
+function withoutServicesColumn(row) {
+  const { services: _services, ...rest } = row;
+  return rest;
+}
+
+function isMissingServicesColumnError(error) {
+  const message = `${error?.message ?? ''} ${error?.details ?? ''}`;
+  return message.includes('services') && (
+    message.includes('column') ||
+    message.includes('schema cache') ||
+    message.includes('Could not find')
+  );
+}
+
 function fromSupabaseRow(row) {
   return {
     id: row.id,
@@ -121,6 +136,7 @@ function fromSupabaseRow(row) {
     manualStatus: row.manual_status || null,
     startDate: row.start_date,
     endDate: row.end_date || null,
+    services: row.services ?? [],
     activities: row.activities ?? [],
     photos: row.photos ?? [],
     documents: row.documents ?? [],
@@ -173,9 +189,18 @@ export function ObraProvider({ children }) {
   // Envia uma obra normalizada ao Supabase (upsert)
   const syncNewObraToSupabase = useCallback(async (obra) => {
     if (!user?.id) return;
+    const row = toSupabaseRow(obra, user.id);
     const { error } = await supabase
       .from('obras')
-      .upsert(toSupabaseRow(obra, user.id));
+      .upsert(row);
+    if (error && isMissingServicesColumnError(error)) {
+      console.warn('[ObraContext] Coluna services ausente no Supabase. Aplique a migracao supabase/obras_services_migration.sql para sincronizar a lista estruturada.');
+      const { error: fallbackError } = await supabase.from('obras').upsert(withoutServicesColumn(row));
+      if (fallbackError) {
+        console.error('[ObraContext] Erro ao sincronizar com Supabase:', fallbackError.message, fallbackError);
+      }
+      return;
+    }
     if (error) {
       console.error('[ObraContext] Erro ao sincronizar com Supabase:', error.message, error);
     }
@@ -184,10 +209,19 @@ export function ObraProvider({ children }) {
   const syncExistingObraToSupabase = useCallback(async (obra) => {
     if (!user?.id || !obra?.id) return;
 
-    const { data, error } = await supabase
+    const row = toSupabaseUpdateRow(obra);
+    let { data, error } = await supabase
       .from('obras')
-      .update(toSupabaseUpdateRow(obra), { returning: 'representation' })
+      .update(row, { returning: 'representation' })
       .eq('id', obra.id);
+
+    if (error && isMissingServicesColumnError(error)) {
+      console.warn('[ObraContext] Coluna services ausente no Supabase. Aplique a migracao supabase/obras_services_migration.sql para sincronizar a lista estruturada.');
+      ({ data, error } = await supabase
+        .from('obras')
+        .update(withoutServicesColumn(row), { returning: 'representation' })
+        .eq('id', obra.id));
+    }
 
     if (error) {
       console.warn('[ObraContext] Erro ao sincronizar com Supabase:', error.message, error);

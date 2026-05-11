@@ -20,6 +20,7 @@ import {
   parseNumericInput,
   resolveQuantityDisplayUnit,
 } from '../utils/materials';
+import { normalizeServiceItems, servicesToDescription } from '../utils/services';
 
 const normalizeText = (value) => (value ?? '').toString().trim().toLowerCase();
 
@@ -28,6 +29,20 @@ const ensureArray = (value) => (Array.isArray(value) ? value : []);
 const hasValue = (value) => value !== null && value !== undefined;
 
 const normalizeAreaValue = (value) => parseNumericInput(value);
+
+const haveServicesChanged = (currentServices, normalizedServices) => {
+  if (!Array.isArray(currentServices)) return normalizedServices.length > 0;
+  if (currentServices.length !== normalizedServices.length) return true;
+
+  return normalizedServices.some((service, index) => {
+    const current = currentServices[index] ?? {};
+    return (
+      (current.id ?? '') !== service.id ||
+      (current.title ?? current.description ?? current.text ?? '') !== service.title ||
+      Boolean(current.completed) !== service.completed
+    );
+  });
+};
 
 const getConsumptionUnit = (material) =>
   normalizeMaterialUnit(material?.consumptionUnit ?? material?.unit);
@@ -228,6 +243,7 @@ const normalizeObra = (obra, catalogMaterials) => {
   const documents = ensureArray(obra.documents);
   const activities = ensureArray(obra.activities);
   const photos = ensureArray(obra.photos);
+  const services = normalizeServiceItems(obra.services, obra.description);
   const originalMaterials = ensureArray(obra.materials);
   const totalAreaM2 = normalizeAreaValue(obra.totalAreaM2);
   const manualStatus = resolveLegacyManualStatus(
@@ -260,6 +276,8 @@ const normalizeObra = (obra, catalogMaterials) => {
     documents !== obra.documents ||
     activities !== obra.activities ||
     photos !== obra.photos ||
+    haveServicesChanged(obra.services, services) ||
+    servicesToDescription(services) !== (obra.description ?? '') ||
     totalAreaM2 !== obra.totalAreaM2 ||
     materialsChanged ||
     materials.length !== originalMaterials.length ||
@@ -277,6 +295,8 @@ const normalizeObra = (obra, catalogMaterials) => {
     documents,
     activities,
     photos,
+    services,
+    description: servicesToDescription(services),
     materials,
     updatedAt: new Date().toISOString(),
   };
@@ -315,11 +335,13 @@ export const obraService = {
     const startDate = obraData.startDate || new Date().toISOString();
     const endDate = obraData.endDate || null;
     const manualStatus = normalizeStatus(obraData.manualStatus);
+    const services = normalizeServiceItems(obraData.services, obraData.description);
     const newObra = {
       id: generateId(),
       name: obraData.name?.trim() || '',
       client: obraData.client?.trim() || '',
-      description: obraData.description?.trim() || '',
+      description: servicesToDescription(services),
+      services,
       address: obraData.address?.trim() || '',
       totalAreaM2: normalizeAreaValue(obraData.totalAreaM2),
       manualStatus,
