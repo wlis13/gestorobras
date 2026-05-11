@@ -25,8 +25,8 @@ const mapConversation = (row) => ({
 const mapMessage = (row) => ({
   id: row.id,
   conversationId: row.conversation_id,
-  role: row.role,
-  content: row.content || '',
+  role: row.role === 'assistant' ? 'assistant' : 'user',
+  content: (row.content || '').trim(),
   createdAt: row.created_at,
 });
 
@@ -103,19 +103,28 @@ export const aiConversationService = {
       .limit(limit);
 
     if (error) throw error;
-    return (data ?? []).reverse().map(mapMessage);
+    return (data ?? [])
+      .reverse()
+      .map(mapMessage)
+      .filter((message) => message.content.length > 0);
   },
 
   addMessage: async ({ conversationId, role, content }) => {
     const userId = getCurrentUserId();
+    const safeRole = role === 'assistant' ? 'assistant' : 'user';
+    const safeContent = (content || '').trim();
+
+    if (!safeContent) {
+      throw new Error('Mensagem vazia nao pode ser salva.');
+    }
 
     const { data, error } = await supabase
       .from('ai_messages')
       .insert([{
         conversation_id: conversationId,
         user_id: userId,
-        role,
-        content,
+        role: safeRole,
+        content: safeContent,
       }])
       .select();
 

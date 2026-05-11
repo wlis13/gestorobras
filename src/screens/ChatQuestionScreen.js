@@ -69,6 +69,12 @@ const createMessage = (role, content) => ({
 const toFunctionMessages = (messages) =>
   messages
     .filter((message) => message.id !== 'welcome')
+    .filter((message) => ['user', 'assistant'].includes(message.role))
+    .map((message) => ({
+      ...message,
+      content: (message.content || '').trim(),
+    }))
+    .filter((message) => message.content.length > 0)
     .map((message) => ({
       role: message.role === 'assistant' ? 'assistant' : 'user',
       content: message.content,

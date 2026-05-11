@@ -21,18 +21,29 @@ const jsonResponse = (body: unknown, status = 200) =>
 const normalizeMessages = (messages: unknown) => {
   if (!Array.isArray(messages)) return [];
 
-  return messages
+  const normalized = messages
     .filter((message) => (
       message &&
       typeof message === 'object' &&
       ['user', 'assistant'].includes((message as { role?: string }).role ?? '') &&
       typeof (message as { content?: unknown }).content === 'string'
     ))
-    .slice(-16)
     .map((message) => ({
       role: (message as { role: 'user' | 'assistant' }).role,
-      content: (message as { content: string }).content.slice(0, MAX_HISTORY_MESSAGE_CHARS),
-    }));
+      content: (message as { content: string }).content.trim().slice(0, MAX_HISTORY_MESSAGE_CHARS),
+    }))
+    .filter((message) => message.content.length > 0)
+    .filter((message, index, list) => {
+      const previous = list[index - 1];
+      return !previous || previous.role !== message.role || previous.content !== message.content;
+    });
+
+  return normalized
+    .slice(-MAX_HISTORY_MESSAGES)
+    .filter((message, index, list) => (
+      index === list.length - 1 ||
+      !(message.role === 'assistant' && list[index + 1]?.role === 'assistant')
+    ));
 };
 
 const normalizeAttachments = (attachments: unknown): Attachment[] => {
@@ -628,24 +639,33 @@ const knowledgeMatchers: Array<{ fileName: string; keywords: string[] }> = [
 
 const MAX_MEMORY_ROWS = 80;
 const RELEVANT_MEMORY_LIMIT = 8;
+const MIN_MEMORY_RELEVANCE_SCORE = 0.24;
+const MIN_KNOWLEDGE_NAME_SCORE = 0.14;
+const MIN_KNOWLEDGE_CONTENT_SCORE = 0.12;
+const TECHNICAL_SHEET_MATCH_COUNT = 3;
+const TECHNICAL_SHEET_MATCH_THRESHOLD = 0.52;
 const MAX_MODEL_CONTEXT_TOKENS = 6000;
+const TARGET_MODEL_TOKENS_PER_REQUEST = 3600;
 const TOKEN_CHAR_RATIO = 3.4;
 const SYSTEM_CONTEXT_TOKEN_BUDGET = 4200;
 const MAX_SYSTEM_CONTEXT_CHARS = Math.floor(SYSTEM_CONTEXT_TOKEN_BUDGET * TOKEN_CHAR_RATIO);
-const MAX_HISTORY_MESSAGE_CHARS = 900;
-const MAX_APP_CONTEXT_CHARS = 5200;
-const MAX_USER_MEMORY_CONTEXT_CHARS = 1800;
-const MAX_KNOWLEDGE_CONTEXT_CHARS = 3800;
-const MAX_KNOWLEDGE_FILE_CHARS = 1800;
-const MAX_TECHNICAL_SHEET_CONTEXT_CHARS = 3600;
-const MAX_TECHNICAL_SHEET_TEXT_CHARS = 2200;
+const MAX_HISTORY_MESSAGE_CHARS = 450;
+const MAX_HISTORY_MESSAGES = 10;
+const MAX_APP_CONTEXT_CHARS = 1500;
+const MAX_USER_MEMORY_CONTEXT_CHARS = 500;
+const MAX_KNOWLEDGE_CONTEXT_CHARS = 900;
+const MAX_KNOWLEDGE_FILE_CHARS = 800;
+const MAX_TECHNICAL_SHEET_CONTEXT_CHARS = 2500;
+const MAX_TECHNICAL_SHEET_TEXT_CHARS = 700;
+const MAX_TECHNICAL_CHUNK_CONTEXT_CHARS = 650;
 const MAX_TEXT_ATTACHMENT_CHARS = 3500;
 const MAX_ATTACHMENT_CONTEXT_CHARS = 8000;
 const MAX_ATTACHMENT_BASE64_CHARS = 6 * 1024 * 1024;
 const MAX_ATTACHMENTS = 3;
 const MAX_IMAGES_FOR_MODEL = 2;
 const MAX_IMAGE_OCR_CONTEXT_CHARS = 2200;
-const MAX_USER_CONTEXT_CHARS = 12000;
+const MAX_USER_CONTEXT_CHARS = 6200;
+const MAX_MODEL_OUTPUT_TOKENS = 450;
 
 type ChatMessage = {
   role: 'user' | 'assistant';
@@ -833,6 +853,55 @@ const readNumber = (row: Record<string, unknown>, key: string) =>
 
 const readTechnicalSheetUrl = (row: Record<string, unknown>) =>
   readString(row, 'technical_sheet') || readString(row, 'technical_sheet_file');
+
+const readAnyString = (row: Record<string, unknown>, keys: string[]) =>
+  keys.map((key) => readString(row, key)).find(Boolean) || '';
+
+const readAnyNumber = (row: Record<string, unknown>, keys: string[]) => {
+  for (const key of keys) {
+    const value = row[key];
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string') {
+      const normalized = Number(value.replace(',', '.'));
+      if (Number.isFinite(normalized)) return normalized;
+    }
+  }
+
+  return null;
+};
+
+const formatObraMaterialForContext = (value: unknown, index: number) => {
+  if (!value || typeof value !== 'object') {
+    return `${index + 1}. Material sem detalhes`;
+  }
+
+  const material = value as Record<string, unknown>;
+  const name = readAnyString(material, ['name', 'nome']) || 'Material sem nome';
+  const requiredQuantity = readAnyNumber(material, ['requiredQuantity', 'quantity']);
+  const consumptionUnit = readAnyString(material, ['consumptionUnit', 'unit']);
+  const purchaseUnit = readAnyString(material, ['purchaseUnit']);
+  const purchaseUnitsNeeded = readAnyNumber(material, ['purchaseUnitsNeeded']);
+  const totalCost = readAnyNumber(material, ['totalCost']);
+
+  return [
+    `${index + 1}. ${name}`,
+    requiredQuantity !== null
+      ? `quantidade_necessaria: ${requiredQuantity}${consumptionUnit ? ` ${consumptionUnit}` : ''}`
+      : '',
+    purchaseUnitsNeeded !== null
+      ? `unidades_compra: ${purchaseUnitsNeeded}${purchaseUnit ? ` ${purchaseUnit}` : ''}`
+      : '',
+    totalCost !== null ? `custo_total: ${totalCost}` : '',
+  ].filter(Boolean).join(' | ');
+};
+
+const formatObraMaterialsForContext = (materials: unknown[]) => {
+  if (materials.length === 0) return '[]';
+
+  return materials
+    .map(formatObraMaterialForContext)
+    .join('; ');
+};
 
 const stripHtml = (html: string) =>
   html
@@ -1103,9 +1172,9 @@ const getRelevantMemories = async (
         score: semanticScore * 0.65 + recencyScore * 0.15 + importanceScore * 0.2,
       };
     })
-    .filter((item) => item.score > 0.14 || item.memory.importance >= 5)
+    .filter((item) => item.score >= MIN_MEMORY_RELEVANCE_SCORE)
     .sort((left, right) => right.score - left.score)
-    .slice(0, RELEVANT_MEMORY_LIMIT)
+    .slice(0, Math.min(RELEVANT_MEMORY_LIMIT, 5))
     .map((item) => item.memory);
 
   const text = ranked.length
@@ -1147,7 +1216,8 @@ const formatObraForContext = (row: Record<string, unknown>, index: number) => {
     `descricao: ${stringifyCompact(row.description, 500) || 'nao informada'}`,
     `servicos: ${stringifyCompact(services, 900) || '[]'}`,
     `atividades: ${stringifyCompact(activities, 900) || '[]'}`,
-    `materiais_da_obra: ${stringifyCompact(materials, 1200) || '[]'}`,
+    `total_materiais_da_obra: ${materials.length}`,
+    `materiais_da_obra: ${formatObraMaterialsForContext(materials)}`,
     `documentos: ${documents.length}`,
     `fotos: ${photos.length}`,
     `atualizado_em: ${readString(row, 'updated_at') || 'nao informado'}`,
@@ -1169,6 +1239,39 @@ const formatMaterialForContext = (row: Record<string, unknown>, index: number) =
     `atualizado_em: ${readString(row, 'updated_at') || readString(row, 'created_at') || 'nao informado'}`,
   ].filter(Boolean).join(' | ');
 };
+
+const getObraSearchText = (obra: Record<string, unknown>) => [
+  readString(obra, 'name'),
+  readString(obra, 'client'),
+  readString(obra, 'address'),
+  stringifyCompact(obra.description, 300),
+  stringifyCompact(obra.services, 500),
+  stringifyCompact(obra.materials, 900),
+].filter(Boolean).join(' ');
+
+const getMaterialSearchText = (material: Record<string, unknown>) => [
+  readString(material, 'name'),
+  readString(material, 'manufacturer'),
+  readString(material, 'brand'),
+  readString(material, 'category'),
+  readString(material, 'technical_sheet'),
+  readString(material, 'technical_sheet_file'),
+].filter(Boolean).join(' ');
+
+const rankRowsForQuery = (
+  rows: Record<string, unknown>[],
+  query: string,
+  getSearchText: (row: Record<string, unknown>) => string,
+  limit: number
+) => rows
+  .map((row) => ({
+    row,
+    score: getSimilarity(getSearchText(row), query),
+  }))
+  .filter((item) => item.score >= 0.08)
+  .sort((left, right) => right.score - left.score)
+  .slice(0, limit)
+  .map((item) => item.row);
 
 const fetchTechnicalSheetText = async (url: string) => {
   if (!/^https?:\/\//i.test(url)) {
@@ -1256,17 +1359,26 @@ const getKnowledgePdfLinks = async (query: string) => {
 const formatDocumentMatchesForContext = (matches: DocumentChunkMatch[]) => {
   if (matches.length === 0) return '';
 
+  const seen = new Set<string>();
+  const uniqueMatches = matches.filter((match) => {
+    const key = normalizeTextForMatch(match.chunk_text)
+      .replace(/\s+/g, ' ')
+      .slice(0, 220);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, TECHNICAL_SHEET_MATCH_COUNT);
+
   return [
     'TRECHOS TECNICOS INDEXADOS EM PDF',
-    'Use estes trechos reais extraidos de documentos tecnicos. Cite o documento/fabricante quando for util. Nao invente informacoes que nao aparecam nos trechos.',
-    ...matches.map((match, index) => [
+    'Use apenas estes trechos tecnicos diretamente relevantes. Nao extrapole para informacoes que nao aparecam aqui.',
+    ...uniqueMatches.map((match, index) => [
       `${index + 1}. ${match.title || 'Documento tecnico'}`,
       match.manufacturer ? `Fabricante: ${match.manufacturer}` : '',
       match.category ? `Categoria: ${match.category}` : '',
       match.page ? `Pagina: ${match.page}` : '',
       `Similaridade: ${Math.round((match.similarity || 0) * 100)}%`,
-      `Fonte: ${match.source_url}`,
-      `Trecho: ${trimToBudget(match.chunk_text, 900)}`,
+      `Trecho: ${trimToBudget(match.chunk_text.replace(/\s+/g, ' ').trim(), MAX_TECHNICAL_CHUNK_CONTEXT_CHARS)}`,
     ].filter(Boolean).join('\n')),
   ].join('\n\n');
 };
@@ -1295,9 +1407,9 @@ const rankDocumentMatches = (matches: DocumentChunkMatch[], query: string, prefe
         score: (match.similarity || 0) * 0.55 + identityScore * 0.45,
       };
     })
-    .filter((item) => item.score > 0.18 || preferredUrls.has(item.match.source_url))
+    .filter((item) => item.score >= 0.4 || preferredUrls.has(item.match.source_url))
     .sort((left, right) => right.score - left.score)
-    .slice(0, 8)
+    .slice(0, TECHNICAL_SHEET_MATCH_COUNT)
     .map((item) => item.match);
 };
 
@@ -1418,7 +1530,14 @@ const buildTechnicalSheetContext = async (
   let matches: DocumentChunkMatch[] = [];
 
   try {
-    matches = await searchDocumentChunks(supabaseUrl, supabaseAnonKey, authorization, query, 12, 0.42);
+    matches = await searchDocumentChunks(
+      supabaseUrl,
+      supabaseAnonKey,
+      authorization,
+      query,
+      TECHNICAL_SHEET_MATCH_COUNT,
+      TECHNICAL_SHEET_MATCH_THRESHOLD
+    );
   } catch (error) {
     notes.push(error instanceof Error ? error.message : 'Busca vetorial indisponivel.');
   }
@@ -1434,7 +1553,14 @@ const buildTechnicalSheetContext = async (
     ));
 
     try {
-      matches = await searchDocumentChunks(supabaseUrl, supabaseAnonKey, authorization, query, 12, 0.42);
+      matches = await searchDocumentChunks(
+        supabaseUrl,
+        supabaseAnonKey,
+        authorization,
+        query,
+        TECHNICAL_SHEET_MATCH_COUNT,
+        TECHNICAL_SHEET_MATCH_THRESHOLD
+      );
     } catch (error) {
       notes.push(error instanceof Error ? error.message : 'Busca vetorial indisponivel apos indexacao.');
     }
@@ -1525,12 +1651,30 @@ const buildBoundedSystemContent = (sections: string[]) => {
   return trimToBudget(selected.join('\n\n'), MAX_SYSTEM_CONTEXT_CHARS);
 };
 
-const buildBoundedUserContext = (sections: string[]) => {
+const buildBoundedUserContext = (sections: Array<{ label: string; text: string }>) => {
   const availableSections = sections
-    .map((section) => section.trim())
-    .filter(Boolean);
+    .map((section) => ({
+      ...section,
+      text: section.text.trim(),
+    }))
+    .filter((section) => section.text);
 
-  return trimToBudget(availableSections.join('\n\n---\n\n'), MAX_USER_CONTEXT_CHARS);
+  console.log('[chat-question] Context token budget by category', Object.fromEntries(
+    availableSections.map((section) => [
+      section.label,
+      {
+        chars: section.text.length,
+        estimatedTokens: estimateTokens(section.text),
+      },
+    ])
+  ));
+
+  return trimToBudget(
+    availableSections
+      .map((section) => `${section.label}\n${section.text}`)
+      .join('\n\n---\n\n'),
+    MAX_USER_CONTEXT_CHARS
+  );
 };
 
 const buildUserMessageWithContext = (userText: string, contextText: string) => {
@@ -1781,9 +1925,9 @@ const getRelevantKnowledgeFileNames = async (query: string, includeAll = false) 
         getSimilarity(getBaseFileName(fileName), query)
       ),
     }))
-    .filter((item) => item.score > 0.08)
+    .filter((item) => item.score >= MIN_KNOWLEDGE_NAME_SCORE)
     .sort((left, right) => right.score - left.score)
-    .slice(0, 4)
+    .slice(0, 2)
     .map((item) => item.fileName);
 
   if (rankedByName.length > 0) return rankedByName;
@@ -1808,15 +1952,14 @@ const getRelevantKnowledgeFileNames = async (query: string, includeAll = false) 
   );
 
   const contentMatches = rankedByContent
-    .filter((item) => item.score > 0.05)
+    .filter((item) => item.score >= MIN_KNOWLEDGE_CONTENT_SCORE)
     .sort((left, right) => right.score - left.score)
-    .slice(0, 4)
+    .slice(0, 2)
     .map((item) => item.fileName);
 
   if (contentMatches.length > 0) return contentMatches;
 
-  const defaultFile = availableFiles.find((fileName) => getBaseFileName(fileName) === 'ficar-materials.md');
-  return defaultFile ? [defaultFile] : [];
+  return [];
 };
 
 const buildKnowledgeContext = async (query: string, includeAll = false) => {
@@ -1974,24 +2117,27 @@ const buildDocumentStoreDiagnostics = async (
 const buildAppContext = async (
   supabaseUrl: string,
   supabaseAnonKey: string,
-  authorization: string
+  authorization: string,
+  query: string
 ) => {
   const [obras, materials] = await Promise.all([
     fetchSupabaseRows(supabaseUrl, supabaseAnonKey, authorization, 'obras', 'select=*&order=created_at.desc'),
     fetchSupabaseRows(supabaseUrl, supabaseAnonKey, authorization, 'materials', 'select=*&order=name.asc'),
   ]);
+  const selectedObras = rankRowsForQuery(obras, query, getObraSearchText, 3);
+  const selectedMaterials = rankRowsForQuery(materials, query, getMaterialSearchText, 5);
 
   const context = [
     'CONTEXTO DO APP GESTOR DE OBRAS',
     `Total de obras disponiveis para este usuario: ${obras.length}`,
-    obras.length
-      ? obras.map(formatObraForContext).join('\n')
-      : 'Nenhuma obra encontrada para este usuario.',
+    selectedObras.length
+      ? selectedObras.map(formatObraForContext).join('\n')
+      : 'Nenhuma obra diretamente relevante para a pergunta atual foi incluida no contexto.',
     '',
     `Total de produtos/materiais disponiveis para este usuario: ${materials.length}`,
-    materials.length
-      ? materials.map(formatMaterialForContext).join('\n')
-      : 'Nenhum produto/material encontrado para este usuario.',
+    selectedMaterials.length
+      ? selectedMaterials.map(formatMaterialForContext).join('\n')
+      : 'Nenhum produto/material diretamente relevante para a pergunta atual foi incluido no contexto.',
   ].join('\n');
 
   return {
@@ -1999,6 +2145,8 @@ const buildAppContext = async (
     stats: {
       obrasCount: obras.length,
       materialsCount: materials.length,
+      selectedObrasCount: selectedObras.length,
+      selectedMaterialsCount: selectedMaterials.length,
       obrasSample: obras.slice(0, 5).map((obra) => readString(obra, 'name') || 'Obra sem nome'),
       materialsSample: materials.slice(0, 5).map((material) => readString(material, 'name') || 'Produto sem nome'),
     },
@@ -2264,7 +2412,7 @@ Deno.serve(async (req) => {
     errors: [] as string[],
   };
   const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext, internetContext, documentStoreContext] = await Promise.all([
-    buildAppContext(supabaseUrl, supabaseAnonKey, authorization),
+    buildAppContext(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
     buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest),
     getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
     buildTechnicalSheetContext(supabaseUrl, documentSupabaseKey, documentAuthorization, userId, lastUserMessageRaw),
@@ -2347,10 +2495,15 @@ Deno.serve(async (req) => {
   );
   const instructionContext = buildBoundedSystemContent([
     [
-      'Voce e um assistente util dentro de um app de gestao de obras.',
-      'Responda sempre em portugues, de forma clara e objetiva.',
-      'Use o contexto enviado pelo usuario nesta requisicao para responder perguntas sobre anexos, obras, clientes, status, atividades, materiais e produtos.',
-      'Priorize anexos e a pergunta atual quando houver conflito com memoria, Knowledge ou dados historicos.',
+      'Voce e um assistente tecnico dentro de um app de gestao de obras.',
+      'Responda sempre em portugues, de forma curta, objetiva e verificavel.',
+      'Modo resposta tecnica curta: use no maximo 5 topicos, sem introducoes longas, sem repetir o contexto e sem conclusoes criativas.',
+      'Use apenas informacoes presentes no contexto desta requisicao, nos anexos enviados ou na conversa recente.',
+      'Nunca invente nomes de obras, produtos, quantidades, precos, fornecedores, datas, documentos ou conclusoes tecnicas.',
+      'Se a resposta nao estiver claramente suportada pelo contexto, diga exatamente: "Nao encontrei essa informacao nos dados disponiveis."',
+      'Quando houver conflito entre fontes, priorize nesta ordem: pergunta atual, anexos, dados do app GestorObras, documentos tecnicos/RAG, memoria do usuario, Knowledge, historico da conversa.',
+      'Ignore trechos de RAG, Knowledge ou memoria que nao tenham relacao direta com a pergunta atual.',
+      'Para listas pedidas pelo usuario, liste somente itens presentes no contexto e preserve contagens explicitas quando existirem.',
       'Use informacoes externas somente quando elas aparecerem no contexto de internet controlada. Nao invente dados externos em tempo real.',
       memorySaveResult?.action === 'created'
         ? 'A ultima mensagem gerou uma nova memoria persistente relevante.'
@@ -2358,19 +2511,18 @@ Deno.serve(async (req) => {
       memorySaveResult?.action === 'updated'
         ? 'A ultima mensagem atualizou uma memoria persistente semelhante.'
         : '',
-      'Nao invente dados. Se a informacao nao estiver no contexto, diga que nao encontrou essa informacao nos dados disponiveis.',
     ].filter(Boolean).join('\n'),
   ]);
-  const userContextText = buildBoundedUserContext([
-    attachmentContext.text,
-    imageOcrContext.text,
-    userMemoryContext.text,
-    appContext.text,
-    technicalSheetContext.text,
-    internetContext.text,
-    knowledgeContext.text,
+  let userContextText = buildBoundedUserContext([
+    { label: 'ANEXOS', text: attachmentContext.text },
+    { label: 'OCR DE IMAGENS', text: imageOcrContext.text },
+    { label: 'MEMORIA', text: userMemoryContext.text },
+    { label: 'DADOS DO APP', text: appContext.text },
+    { label: 'RAG TECNICO', text: technicalSheetContext.text },
+    { label: 'INTERNET CONTROLADA', text: internetContext.text },
+    { label: 'KNOWLEDGE', text: knowledgeContext.text },
   ]);
-  const estimatedRequestTokens = estimateTokens(
+  let estimatedRequestTokens = estimateTokens(
     [
       instructionContext,
       userContextText,
@@ -2384,6 +2536,41 @@ Deno.serve(async (req) => {
       maxTokens: MAX_MODEL_CONTEXT_TOKENS,
     });
   }
+  if (estimatedRequestTokens + MAX_MODEL_OUTPUT_TOKENS > TARGET_MODEL_TOKENS_PER_REQUEST) {
+    const nonContextTokens = estimateTokens([
+      instructionContext,
+      ...messages.map((message) => message.content),
+    ].join('\n'));
+    const contextBudgetTokens = Math.max(
+      TARGET_MODEL_TOKENS_PER_REQUEST - MAX_MODEL_OUTPUT_TOKENS - nonContextTokens,
+      600
+    );
+
+    userContextText = trimToBudget(
+      userContextText,
+      Math.floor(contextBudgetTokens * TOKEN_CHAR_RATIO)
+    );
+    estimatedRequestTokens = estimateTokens(
+      [
+        instructionContext,
+        userContextText,
+        ...messages.map((message) => message.content),
+      ].join('\n')
+    );
+
+    console.warn('[chat-question] Request may approach Groq TPM budget', {
+      estimatedInputTokens: estimatedRequestTokens,
+      maxOutputTokens: MAX_MODEL_OUTPUT_TOKENS,
+      targetTokensPerRequest: TARGET_MODEL_TOKENS_PER_REQUEST,
+      contextBudgetTokens,
+    });
+  }
+  console.log('[chat-question] Final token estimate', {
+    estimatedInputTokens: estimatedRequestTokens,
+    maxOutputTokens: MAX_MODEL_OUTPUT_TOKENS,
+    estimatedTotalTokens: estimatedRequestTokens + MAX_MODEL_OUTPUT_TOKENS,
+    targetTokensPerRequest: TARGET_MODEL_TOKENS_PER_REQUEST,
+  });
 
   const messagesForGroq: ChatMessageForGroq[] = [
     {
@@ -2432,12 +2619,28 @@ Deno.serve(async (req) => {
     body: JSON.stringify({
       model: modelForRequest,
       messages: messagesForGroq,
+      temperature: attachmentContext.imageAttachments.length > 0 ? 0.1 : 0.2,
+      top_p: 0.8,
+      max_tokens: MAX_MODEL_OUTPUT_TOKENS,
     }),
   });
 
   const data = await groqResponse.json().catch(() => ({}));
 
   if (!groqResponse.ok) {
+    if (groqResponse.status === 429) {
+      const message = typeof data?.error?.message === 'string' ? data.error.message : '';
+      const retryMatch = message.match(/try again in ([0-9.]+)s/i);
+      const retrySeconds = retryMatch ? Math.ceil(Number(retryMatch[1])) : 15;
+
+      return jsonResponse(
+        {
+          error: `Limite temporario de tokens da IA atingido. Tente novamente em cerca de ${retrySeconds} segundos. O contexto desta pergunta ja foi reduzido para as proximas tentativas.`,
+        },
+        429
+      );
+    }
+
     return jsonResponse(
       { error: data?.error?.message || 'Groq request failed' },
       groqResponse.status

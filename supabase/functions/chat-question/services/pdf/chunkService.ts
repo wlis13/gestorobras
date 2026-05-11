@@ -7,8 +7,18 @@ export type DocumentChunkInput = {
   chunkIndex: number;
 };
 
-const MAX_CHUNK_CHARS = 1200;
-const CHUNK_OVERLAP_CHARS = 180;
+const MAX_CHUNK_CHARS = 800;
+const CHUNK_OVERLAP_CHARS = 100;
+
+const sectionMatchers: Array<{ section: string; keywords: string[] }> = [
+  { section: 'preparacao', keywords: ['preparacao', 'preparação', 'preparo', 'substrato', 'suporte', 'base'] },
+  { section: 'mistura', keywords: ['mistura', 'misturar', 'homogeneizar', 'componente a', 'componente b', 'relacao de mistura', 'relação de mistura'] },
+  { section: 'aplicacao', keywords: ['aplicacao', 'aplicação', 'aplicar', 'rolo', 'espátula', 'espatula', 'trincha', 'camada'] },
+  { section: 'consumo', keywords: ['consumo', 'rendimento', 'dosagem', 'kg/m', 'kg / m', 'm2', 'm²', 'espessura'] },
+  { section: 'cura', keywords: ['cura', 'secagem', 'tempo de espera', 'trafego', 'tráfego', 'pot life', 'vida util', 'vida útil'] },
+  { section: 'seguranca', keywords: ['seguranca', 'segurança', 'epi', 'toxico', 'tóxico', 'inflamavel', 'inflamável', 'ventilacao', 'ventilação'] },
+  { section: 'limpeza', keywords: ['limpeza', 'limpar', 'solvente', 'ferramentas', 'equipamentos'] },
+];
 
 const normalizeText = (text: string) =>
   text
@@ -17,6 +27,18 @@ const normalizeText = (text: string) =>
     .trim();
 
 const detectSection = (text: string) => {
+  const normalized = normalizeText(text)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const matched = sectionMatchers.find((item) =>
+    item.keywords.some((keyword) =>
+      normalized.includes(keyword.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())
+    )
+  );
+
+  if (matched) return matched.section;
+
   const candidates = text
     .split(/\n|\. /)
     .map((line) => line.trim())
