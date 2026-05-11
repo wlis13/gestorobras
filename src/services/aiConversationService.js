@@ -3,6 +3,17 @@ import { supabase } from './supabase';
 const CONVERSATION_LIMIT = 40;
 const MESSAGE_LIMIT = 80;
 
+const getCurrentUserId = () => {
+  const session = supabase.auth.session?.();
+  const userId = session?.user?.id;
+
+  if (!userId) {
+    throw new Error('Sessao expirada. Inicie sessao novamente para usar a IA.');
+  }
+
+  return userId;
+};
+
 const mapConversation = (row) => ({
   id: row.id,
   userId: row.user_id,
@@ -42,7 +53,9 @@ export const aiConversationService = {
     return (data ?? []).map(mapConversation);
   },
 
-  createConversation: async ({ title, userId }) => {
+  createConversation: async ({ title }) => {
+    const userId = getCurrentUserId();
+
     const { data, error } = await supabase
       .from('ai_conversations')
       .insert([{ title: title || 'Nova conversa', user_id: userId }])
@@ -93,7 +106,9 @@ export const aiConversationService = {
     return (data ?? []).reverse().map(mapMessage);
   },
 
-  addMessage: async ({ conversationId, userId, role, content }) => {
+  addMessage: async ({ conversationId, role, content }) => {
+    const userId = getCurrentUserId();
+
     const { data, error } = await supabase
       .from('ai_messages')
       .insert([{

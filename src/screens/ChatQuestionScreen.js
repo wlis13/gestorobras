@@ -361,7 +361,6 @@ export default function ChatQuestionScreen({ navigation }) {
     }
 
     const conversation = await aiConversationService.createConversation({
-      userId: user.id,
       title: buildConversationTitle(firstMessageText),
     });
 
@@ -540,7 +539,6 @@ export default function ChatQuestionScreen({ navigation }) {
       persistedConversationId = conversationId;
       const savedUserMessage = await aiConversationService.addMessage({
         conversationId,
-        userId: user.id,
         role: 'user',
         content: userMessage.content,
       });
@@ -568,7 +566,6 @@ export default function ChatQuestionScreen({ navigation }) {
       try {
         const assistantMessage = await aiConversationService.addMessage({
           conversationId,
-          userId: user.id,
           role: 'assistant',
           content: answer,
         });
@@ -597,7 +594,6 @@ export default function ChatQuestionScreen({ navigation }) {
       if (persistedConversationId && user?.id) {
         aiConversationService.addMessage({
           conversationId: persistedConversationId,
-          userId: user.id,
           role: 'assistant',
           content: errorMessage,
         }).catch(() => {});
