@@ -277,7 +277,23 @@ function QuantityField({
   canConvert,
   onPressConvert,
   placeholder,
+  popupKeyboard = false,
 }) {
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const addKey = (key) => {
+    if (key === 'backspace') {
+      onChangeText(String(value || '').slice(0, -1));
+      return;
+    }
+    if (key === 'clear') {
+      onChangeText('');
+      return;
+    }
+    if ((key === ',' || key === '.') && /[,.]/.test(String(value || ''))) return;
+    onChangeText(`${value || ''}${key}`);
+  };
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'backspace'];
+
   return (
     <View style={styles.quantityFieldWrap}>
       <Text style={styles.quantityFieldLabel}>
@@ -286,14 +302,26 @@ function QuantityField({
       </Text>
 
       <View style={styles.quantityField}>
-        <TextInput
-          style={styles.quantityInput}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={colors.textSecondary}
-          keyboardType="decimal-pad"
-        />
+        {popupKeyboard ? (
+          <TouchableOpacity
+            style={styles.quantityInputTouch}
+            onPress={() => setKeyboardVisible(true)}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.quantityInputText, !value && styles.quantityPlaceholder]}>
+              {value || placeholder}
+            </Text>
+          </TouchableOpacity>
+        ) : (
+          <TextInput
+            style={styles.quantityInput}
+            value={value}
+            onChangeText={onChangeText}
+            placeholder={placeholder}
+            placeholderTextColor={colors.textSecondary}
+            keyboardType="decimal-pad"
+          />
+        )}
 
         <View style={styles.quantityDivider} />
 
@@ -312,6 +340,52 @@ function QuantityField({
           </View>
         )}
       </View>
+      <Modal
+        visible={keyboardVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setKeyboardVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.numericOverlay}
+          activeOpacity={1}
+          onPress={() => setKeyboardVisible(false)}
+        >
+          <TouchableOpacity style={styles.numericPad} activeOpacity={1}>
+            <View style={styles.numericHeader}>
+              <Text style={styles.numericTitle}>{label}</Text>
+              <TouchableOpacity onPress={() => setKeyboardVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.numericValue}>{value || placeholder || '0'}</Text>
+            <View style={styles.numericGrid}>
+              {keys.map((key) => (
+                <TouchableOpacity
+                  key={key}
+                  style={styles.numericKey}
+                  onPress={() => addKey(key)}
+                  activeOpacity={0.72}
+                >
+                  {key === 'backspace' ? (
+                    <Ionicons name="backspace-outline" size={20} color={colors.text} />
+                  ) : (
+                    <Text style={styles.numericKeyText}>{key}</Text>
+                  )}
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={styles.numericActions}>
+              <TouchableOpacity style={styles.numericClearBtn} onPress={() => addKey('clear')}>
+                <Text style={styles.numericClearText}>Limpar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.numericDoneBtn} onPress={() => setKeyboardVisible(false)}>
+                <Text style={styles.numericDoneText}>Concluir</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -1646,6 +1720,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   unitLabel={getUnitShortLabel(pickedConsumptionUnit)}
                   canConvert={false}
                   placeholder="Ex: 100"
+                  popupKeyboard
                 />
 
                 <ChoiceSelector
@@ -1670,6 +1745,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   unitLabel={getAreaUnitLabel(pickedAreaUnit)}
                   canConvert={false}
                   placeholder="Ex: 120"
+                  popupKeyboard
                 />
               </View>
 
@@ -1681,6 +1757,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 canConvert={pickedCanConvert}
                 onPressConvert={() => setUnitSelectorTarget('pick')}
                 placeholder="Ex: 10"
+                popupKeyboard
               />
 
               {pickedLiveMetrics && (
@@ -1884,6 +1961,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 unitLabel={getUnitShortLabel(editConsumptionUnit)}
                 canConvert={false}
                 placeholder="Ex: 100"
+                popupKeyboard
               />
 
               <ChoiceSelector
@@ -1908,6 +1986,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 unitLabel={getAreaUnitLabel(editAreaUnit)}
                 canConvert={false}
                 placeholder="Ex: 120"
+                popupKeyboard
               />
             </View>
 
@@ -1919,6 +1998,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               canConvert={editCanConvert}
               onPressConvert={() => setUnitSelectorTarget('edit')}
               placeholder="Ex: 10"
+              popupKeyboard
             />
 
             {editLiveMetrics && (
@@ -2275,6 +2355,20 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
+  quantityInputTouch: {
+    flex: 1,
+    minHeight: 46,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  quantityInputText: {
+    fontSize: 15,
+    color: colors.text,
+  },
+  quantityPlaceholder: {
+    color: colors.textSecondary,
+  },
   quantityDivider: {
     width: 1,
     alignSelf: 'stretch',
@@ -2313,6 +2407,98 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
+  },
+  numericOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'flex-start',
+    padding: 18,
+    paddingTop: 56,
+  },
+  numericPad: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    elevation: 10,
+  },
+  numericHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  numericTitle: {
+    flex: 1,
+    paddingRight: 12,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  numericValue: {
+    minHeight: 42,
+    borderRadius: 10,
+    backgroundColor: colors.background,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.text,
+    textAlign: 'right',
+    marginBottom: 12,
+  },
+  numericGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  numericKey: {
+    width: '31.5%',
+    minHeight: 48,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: '#F9FAFB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  numericKeyText: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  numericActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  numericClearBtn: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  numericClearText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  numericDoneBtn: {
+    flex: 1,
+    borderRadius: 10,
+    backgroundColor: colors.secondary,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  numericDoneText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#fff',
   },
   centerOverlay: {
     flex: 1,
