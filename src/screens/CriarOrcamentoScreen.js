@@ -307,6 +307,7 @@ export default function CriarOrcamentoScreen() {
                     keyboardType="numeric"
                     maxLength={3}
                     placeholder="001"
+                    placeholderTextColor={PLACEHOLDER_COLOR}
                   />
                   <TouchableOpacity
                     style={s.budgetPickerBtn}
@@ -334,6 +335,7 @@ export default function CriarOrcamentoScreen() {
                 value={data}
                 onChangeText={setData}
                 placeholder="01 de Maio de 2026"
+                placeholderTextColor={PLACEHOLDER_COLOR}
                 maxLength={30}
               />
             </View>
@@ -350,6 +352,7 @@ export default function CriarOrcamentoScreen() {
               value={clienteNome}
               onChangeText={setClienteNome}
               placeholder="Nome do cliente ou empresa"
+              placeholderTextColor={PLACEHOLDER_COLOR}
               maxLength={50}
             />
           </View>
@@ -375,6 +378,7 @@ export default function CriarOrcamentoScreen() {
               value={clientePostal}
               onChangeText={(v) => setClientePostal(formatPostalCode(v))}
               placeholder="0000-000"
+              placeholderTextColor={PLACEHOLDER_COLOR}
               keyboardType="numeric"
               maxLength={8}
             />
@@ -397,6 +401,7 @@ export default function CriarOrcamentoScreen() {
                 value={item.descricao}
                 onChangeText={(v) => updateItem(item.id, v)}
                 placeholder={`Trabalho ${i + 1}...`}
+                placeholderTextColor={PLACEHOLDER_COLOR}
                 multiline
                 maxLength={75}
               />
@@ -436,6 +441,7 @@ export default function CriarOrcamentoScreen() {
                 value={item.descricao}
                 onChangeText={(v) => updateTool(item.id, v)}
                 placeholder={`Ferramenta ${i + 1}...`}
+                placeholderTextColor={PLACEHOLDER_COLOR}
                 multiline
                 maxLength={75}
               />
@@ -469,6 +475,7 @@ export default function CriarOrcamentoScreen() {
                 value={valorTotal}
                 onChangeText={(v) => setValorTotal(formatMoneyInput(v))}
                 placeholder="1.500,00"
+                placeholderTextColor={PLACEHOLDER_COLOR}
                 keyboardType="numeric"
                 maxLength={15}
               />
@@ -490,6 +497,7 @@ export default function CriarOrcamentoScreen() {
                 keyboardType="numeric"
                 maxLength={3}
                 placeholder="0"
+                placeholderTextColor={PLACEHOLDER_COLOR}
               />
               {UNITS.map((u) => (
                 <TouchableOpacity
@@ -514,6 +522,7 @@ export default function CriarOrcamentoScreen() {
                 keyboardType="numeric"
                 maxLength={3}
                 placeholder="0"
+                placeholderTextColor={PLACEHOLDER_COLOR}
               />
               {WARRANTY_UNITS.map((u) => (
                 <TouchableOpacity
@@ -540,6 +549,7 @@ export default function CriarOrcamentoScreen() {
               value={pagamento}
               onChangeText={(v) => setPagamento(v.slice(0, PAGAMENTO_MAX))}
               placeholder="Condições de pagamento..."
+              placeholderTextColor={PLACEHOLDER_COLOR}
               multiline
               numberOfLines={3}
               maxLength={PAGAMENTO_MAX}
@@ -655,6 +665,7 @@ export default function CriarOrcamentoScreen() {
                 value={rua}
                 onChangeText={setRua}
                 placeholder="Nome da rua"
+                placeholderTextColor={PLACEHOLDER_COLOR}
                 maxLength={45}
               />
             </View>
@@ -665,6 +676,7 @@ export default function CriarOrcamentoScreen() {
                 value={numeroPorta}
                 onChangeText={(v) => setNumeroPorta(onlyDigits(v).slice(0, 6))}
                 placeholder="Número"
+                placeholderTextColor={PLACEHOLDER_COLOR}
                 keyboardType="numeric"
                 maxLength={6}
               />
@@ -676,6 +688,7 @@ export default function CriarOrcamentoScreen() {
                 value={localidade}
                 onChangeText={setLocalidade}
                 placeholder="Localidade"
+                placeholderTextColor={PLACEHOLDER_COLOR}
                 maxLength={35}
               />
             </View>
@@ -709,6 +722,7 @@ export default function CriarOrcamentoScreen() {
               value={notas}
               onChangeText={(v) => setNotas(v.slice(0, NOTAS_MAX))}
               placeholder="Notas adicionais..."
+              placeholderTextColor={PLACEHOLDER_COLOR}
               multiline
               autoFocus
               maxLength={NOTAS_MAX}
@@ -726,6 +740,7 @@ export default function CriarOrcamentoScreen() {
 const GOLD = '#EFC049';
 const PRIMARY = colors.primary;
 const DANGER = colors.danger ?? '#E53E3E';
+const PLACEHOLDER_COLOR = '#000000';
 
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
@@ -848,7 +863,7 @@ const s = StyleSheet.create({
     gap: 4,
   },
   selectInputText: { fontSize: 14, fontWeight: '600', color: colors.text ?? '#111' },
-  placeholderText: { color: colors.textSecondary ?? '#888', fontWeight: '400' },
+  placeholderText: { color: PLACEHOLDER_COLOR, fontWeight: '400' },
   touchInput: {
     minHeight: 40,
     flexDirection: 'row',

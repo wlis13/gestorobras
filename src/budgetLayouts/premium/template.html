@@ -5,7 +5,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Orçamento {{BUDGET_NUMBER}}</title>
-  <style>{{CSS}}</style>
+  <style>
+    {
+        {
+        CSS
+      }
+    }
+  </style>
 </head>
 
 <body>
@@ -52,7 +58,9 @@
       <h2>Condi??es</h2>
       <div class="condition"><strong>Prazo de conclus?o</strong><span>{{DEADLINE}}</span></div>
       <div class="condition"><strong>Garantia</strong><span>{{WARRANTY}}</span></div>
-      <div class="condition"><strong>Pagamento</strong><div class="payment-content">{{PAYMENT}}</div></div>
+      <div class="condition"><strong>Pagamento</strong>
+        <div class="payment-content">{{PAYMENT}}</div>
+      </div>
     </section>
 
     <section class="section notes">
