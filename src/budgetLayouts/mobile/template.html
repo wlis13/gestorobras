@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orçamento {{BUDGET_NUMBER}}</title>
+  <style>{{CSS}}</style>
+</head>
+
+<body>
+  <main class="document">
+    <header>
+      <strong>{{COMPANY_NAME}}</strong>
+      <span>Orçamento Nº {{BUDGET_NUMBER}}</span>
+      <small>{{DATE}}</small>
+    </header>
+
+    <section class="title">
+      <h1>{{DOCUMENT_TITLE}}</h1>
+      <p>{{LAYOUT_NAME}}</p>
+    </section>
+
+    <section class="block">
+      <h2>Cliente</h2>
+      <p><strong>{{CLIENT_NAME}}</strong><br>{{CLIENT_ADDRESS}}<br>{{CLIENT_POSTAL}}</p>
+    </section>
+
+    <section class="block total">
+      <h2>Total sem IVA</h2>
+      <strong>{{TOTAL}}</strong>
+    </section>
+
+    <section class="block">
+      <h2>Descrição dos Trabalhos</h2>
+      {{WORK_ITEMS}}
+    </section>
+
+    <section class="block">
+      <h2>Ferramentas</h2>
+      {{TOOLS}}
+    </section>
+
+    <section class="block">
+      <h2>Condições</h2>
+      <p><strong>Prazo de conclusão:</strong> {{DEADLINE}}</p>
+      <p><strong>Garantia:</strong> {{WARRANTY}}</p>
+      <div class="payment-content"><strong>Pagamento:</strong> {{PAYMENT}}</div>
+    </section>
+
+    <section class="block">
+      <h2>Notas</h2>
+      <div class="notes-content">{{NOTES}}</div>
+    </section>
+
+    <footer>{{COMPANY_SITE}} | {{COMPANY_PHONE}}</footer>
+  </main>
+</body>
+
+</html>

@@ -1,0 +1,262 @@
+﻿@page {
+  size: A4;
+  margin: 20mm;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #ffffff;
+  color: #1f2933;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.document {
+  width: 100%;
+}
+
+.document::after,
+.header::after,
+.info-grid::after,
+.identity::after,
+.cards::after,
+.details::after,
+.signatures::after,
+.condition::after,
+.total-band::after,
+.total::after,
+.banner::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+.header,
+.hero,
+.intro,
+.title,
+.card,
+.total-band,
+.total,
+.signatures,
+footer {
+  page-break-inside: avoid;
+}
+
+h1,
+h2 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+h2 {
+  margin: 0 0 8px;
+  color: #475467;
+  font-size: 13px;
+  text-transform: uppercase;
+}
+
+p {
+  margin: 0;
+}
+
+.item-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.item-list li {
+  margin-bottom: 6px;
+}
+
+.empty-value {
+  color: #667085;
+}
+
+.notes-content,
+.payment-content {
+  margin: 0;
+}
+
+.condition {
+  border-top: 1px solid #e4e7ec;
+  padding: 8px 0;
+}
+
+.condition strong {
+  float: left;
+  width: 34%;
+  color: #475467;
+}
+
+.condition span,
+.condition .payment-content {
+  float: right;
+  width: 64%;
+}
+
+.conditions {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.conditions th,
+.conditions td {
+  border: 1px solid #d9e0e8;
+  padding: 9px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.conditions th {
+  width: 34%;
+  color: #475467;
+  background: #f6f8fb;
+}
+
+.signatures {
+  width: 100%;
+  margin-top: 32px;
+}
+
+.signatures div {
+  float: left;
+  width: 48%;
+  border-top: 1px solid #98a2b3;
+  padding-top: 8px;
+  color: #667085;
+}
+
+.signatures div:last-child {
+  float: right;
+}
+
+footer {
+  margin-top: 22px;
+  padding-top: 10px;
+  border-top: 1px solid #d9e0e8;
+  color: #667085;
+  font-size: 9px;
+}
+
+.header {
+  width: 100%;
+  border-bottom: 1px solid #d0d5dd;
+  padding-bottom: 16px;
+  margin-bottom: 26px;
+}
+
+.brand {
+  float: left;
+  width: 58%;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.meta {
+  float: right;
+  width: 38%;
+  color: #667085;
+  text-align: right;
+}
+
+.intro {
+  border-bottom: 1px solid #d0d5dd;
+  padding-bottom: 20px;
+  margin-bottom: 22px;
+}
+
+.intro h1 {
+  font-size: 28px;
+  font-weight: 500;
+}
+
+.intro p {
+  margin-top: 6px;
+  color: #667085;
+}
+
+.identity {
+  width: 100%;
+  margin-bottom: 22px;
+}
+
+.identity article {
+  float: left;
+  width: 48%;
+}
+
+.identity article:last-child {
+  float: right;
+}
+
+.total {
+  border-top: 1px solid #d0d5dd;
+  border-bottom: 1px solid #d0d5dd;
+  padding: 15px 0;
+  margin-bottom: 22px;
+}
+
+.total span {
+  float: left;
+  color: #667085;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.total strong {
+  float: right;
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.section {
+  border-bottom: 1px solid #e4e7ec;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+}
+
+/* Dynamic placeholder values must remain readable in the generated PDF. */
+.document h1,
+.document p,
+.document li,
+.document td,
+.document footer,
+.document .brand,
+.document .meta,
+.document .doc-meta,
+.document .doc-meta strong,
+.document .doc-meta span,
+.document .reference,
+.document .reference strong,
+.document .reference span,
+.document .card strong,
+.document .total strong,
+.document .total-band strong,
+.document .price strong,
+.document .banner span,
+.document .banner h1,
+.document .banner-meta,
+.document .banner-meta strong,
+.document .banner-meta small,
+.document .notes-content,
+.document .payment-content,
+.document .item-list,
+.document .empty-value,
+.document .condition span {
+  color: #000000;
+}

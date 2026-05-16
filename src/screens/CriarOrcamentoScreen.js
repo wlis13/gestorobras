@@ -7,24 +7,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system/legacy';
-import { Asset } from 'expo-asset';
-import { PDFDocument, rgb } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
 import { colors } from '../styles/globalStyles';
+import { BUDGET_LAYOUTS, generateBudgetPdfForLayout } from '../budgetLayouts';
 
 const MONTHS_PT = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
-
-const TEMPLATE_ASSET = require('../../assets/Orcamento-padrao-grupoBss.pdf');
-const REGULAR_FONT_ASSET = require('@expo-google-fonts/open-sans/400Regular/OpenSans_400Regular.ttf');
-const BOLD_FONT_ASSET = require('@expo-google-fonts/open-sans/700Bold/OpenSans_700Bold.ttf');
-const BLUE = rgb(0.04, 0.16, 0.38);
-const BLACK = rgb(0, 0, 0);
-const WHITE = rgb(1, 1, 1);
-const BASE64_ENCODING = 'base64';
 
 const todayPT = () => {
   const d = new Date();
@@ -37,13 +26,10 @@ const newItem = (id) => ({ id, descricao: '' });
 const NOTAS_MAX = 300;
 const PAGAMENTO_MAX = 120;
 const UNITS = ['Dias', 'Semanas', 'Meses'];
+const WARRANTY_UNITS = ['Anos'];
 const BUDGET_OPTIONS = Array.from({ length: 999 }, (_, i) => String(i + 1).padStart(3, '0'));
 const BUDGET_SEQUENCE_KEY = '@gestor_obras:budget_sequence_by_year';
 const DEFAULT_NEXT_BUDGET_NUMBER = 5;
-
-// #E9BD50 → rgb(233/255, 189/255, 80/255)
-const GOLD_RGB = rgb(0.914, 0.741, 0.314);
-
 const clean = (value) => String(value ?? '').trim();
 
 const onlyDigits = (value) => String(value ?? '').replace(/\D/g, '');
@@ -106,231 +92,9 @@ const buildAddress = ({ rua, numero, localidade }) =>
     .filter(Boolean)
     .join(', ');
 
-const formatBudgetNumber = (numero, ano) => {
-  const number = clean(numero).replace(/\D/g, '');
-  return `${number ? number.padStart(3, '0') : '___'}/${clean(ano) || currentYear()}`;
-};
-
-const formatCurrency = (value) => {
-  const text = clean(value);
-  if (!text) return '-';
-  return text.includes('€') ? text : `${text} €`;
-};
-
-const loadAssetBase64 = async (moduleRef) => {
-  const asset = Asset.fromModule(moduleRef);
-  await asset.downloadAsync();
-  const uri = asset.localUri || asset.uri;
-  return FileSystem.readAsStringAsync(uri, {
-    encoding: BASE64_ENCODING,
-  });
-};
-
-
-const drawText = (page, text, options) => {
-  if (!clean(text)) return;
-  page.drawText(String(text), options);
-};
-
-const fitText = (text, font, size, maxWidth) => {
-  let s = String(text || '');
-  while (s.length > 0 && font.widthOfTextAtSize(s, size) > maxWidth) {
-    s = s.slice(0, -1);
-  }
-  return s;
-};
-
-const wrapText = (text, font, size, maxWidth) => {
-  const paragraphs = String(text || '').split('\n');
-  const lines = [];
-
-  paragraphs.forEach((paragraph) => {
-    const words = paragraph.trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
-      lines.push('');
-      return;
-    }
-
-    let line = '';
-    words.forEach((word) => {
-      // Truncate a single word that would be wider than maxWidth on its own
-      let w = word;
-      while (w.length > 0 && font.widthOfTextAtSize(w, size) > maxWidth) {
-        w = w.slice(0, -1);
-      }
-      const next = line ? `${line} ${w}` : w;
-      if (font.widthOfTextAtSize(next, size) <= maxWidth) {
-        line = next;
-      } else {
-        if (line) lines.push(line);
-        line = w;
-      }
-    });
-    if (line) lines.push(line);
-  });
-
-  return lines;
-};
-
-const drawWrappedText = (page, text, { x, y, maxWidth, size, lineHeight, font, color, maxLines }) => {
-  const lines = wrapText(text, font, size, maxWidth).slice(0, maxLines);
-  lines.forEach((line, index) => {
-    drawText(page, line, {
-      x,
-      y: y - index * lineHeight,
-      size,
-      font,
-      color,
-    });
-  });
-};
-
-const generateBudgetPdf = async (form) => {
-  const [templateBase64, regularFontBase64, boldFontBase64] = await Promise.all([
-    loadAssetBase64(TEMPLATE_ASSET),
-    loadAssetBase64(REGULAR_FONT_ASSET),
-    loadAssetBase64(BOLD_FONT_ASSET),
-  ]);
-
-  // ── Strategy ────────────────────────────────────────────────────────────────
-  // PDF templates often store editable values as AcroForm fields. Those fields
-  // are rendered by the viewer in a separate layer — ABOVE all page content —
-  // so white cover rectangles drawn on the page never hide them.
-  //
-  // Fix (two-step):
-  //   1. Load the template, wipe every text field's value, then flatten()
-  //      → fields become empty regions merged into the page content stream.
-  //   2. Embed the flattened template as an XObject background in a new PDF,
-  //      then draw white covers + new text on top (guaranteed z-order win).
-  // ────────────────────────────────────────────────────────────────────────────
-
-  // Step 1 — erase all AcroForm field values, then flatten into page content
-  const templateDoc = await PDFDocument.load(templateBase64);
-  try {
-    const templateForm = templateDoc.getForm();
-    templateForm.getFields().forEach((field) => {
-      try { templateForm.getTextField(field.getName()).setText(''); } catch (_) {}
-    });
-    templateForm.flatten();
-  } catch (_) {}
-
-  // Step 2 — fresh PDF: template is XObject background, covers + text are on top
-  const pdfDoc = await PDFDocument.create();
-  pdfDoc.registerFontkit(fontkit);
-
-  const [embeddedTemplate] = await pdfDoc.embedPdf(templateDoc, [0]);
-  const { width, height } = templateDoc.getPage(0).getSize();
-  const page = pdfDoc.addPage([width, height]);
-
-  // Background at z-order 0
-  page.drawPage(embeddedTemplate, { x: 0, y: 0, width, height });
-
-  const regular = await pdfDoc.embedFont(regularFontBase64);
-  const bold    = await pdfDoc.embedFont(boldFontBase64);
-
-  // ── Cover rectangles ────────────────────────────────────────────────────────
-  // Each outer rect defines the template's box area. We fill only the interior
-  // (inset by COVER_INSET on all sides) so the template's border lines remain
-  // fully visible and are never painted over by the white fill.
-  const COVER_INSET = 4;
-  const coverRects = [
-    { x: 645,  y: 1740, width: 250,  height: 95  }, // orçamento number
-    { x: 1325, y: 1740, width: 430,  height: 95  }, // date
-    { x: 375,  y: 1382, width: 1040, height: 245 }, // client area
-    { x: 287,  y: 475,  width: 635,  height: 680 }, // work items
-    // These are deliberately tight: they erase only the example values, not
-    // the rectangle borders, divider lines, icons, or condition labels.
-    { x: 1448, y: 898,  width: 156,  height: 44  }, // valor amount
-    { x: 1126, y: 674,  width: 520,  height: 42  }, // prazo value
-    { x: 1126, y: 576,  width: 520,  height: 42  }, // garantia value
-    { x: 1126, y: 446,  width: 520,  height: 82  }, // pagamento value
-    { x: 290,  y: 205,  width: 1295, height: 130 }, // notas
-  ];
-  coverRects.forEach(({ x, y, width, height }) =>
-    page.drawRectangle({
-      x: x + COVER_INSET,
-      y: y + COVER_INSET,
-      width:  width  - COVER_INSET * 2,
-      height: height - COVER_INSET * 2,
-      color:  WHITE,
-    })
-  );
-
-  // ── Text — drawn last, guaranteed on top ─────────────────────────────────
-  // Every single-line field is passed through fitText so the rendered text
-  // never extends past the right edge of its box.
-
-  // right boundaries (outer_x + outer_width - COVER_INSET):
-  const numRight     = 645  + 250  - COVER_INSET; // 891
-  const dateRight    = 1325 + 430  - COVER_INSET; // 1751
-  const clientRight  = 375  + 1040 - COVER_INSET; // 1411
-  const condRight    = 1646;                       // right edge inside condition text area
-  const valorTextX   = 1454;                       // same start as the original value
-  const valorRight   = 1600;                       // right edge of the original value area
-
-  const numberText = fitText(formatBudgetNumber(form.numero, form.ano), bold,    46, numRight  - 645);
-  const dateText   = fitText(clean(form.data) || todayPT(),             bold,    36, dateRight - 1335);
-
-  drawText(page, numberText, { x: 645,  y: 1775, size: 46, font: bold,    color: BLUE });
-  drawText(page, dateText,   { x: 1335, y: 1775, size: 36, font: bold,    color: BLUE });
-
-  drawText(page, 'Cliente:',
-    { x: 382, y: 1580, size: 26, font: bold, color: GOLD_RGB });
-  drawText(page, fitText(clean(form.clienteNome),     bold,    38, clientRight - 382),
-    { x: 382, y: 1520, size: 38, font: bold,    color: BLACK });
-  drawText(page, fitText(clean(form.clienteEndereco), regular, 31, clientRight - 382),
-    { x: 382, y: 1435, size: 31, font: regular, color: BLACK });
-  drawText(page, fitText(clean(form.clientePostal),   regular, 31, clientRight - 382),
-    { x: 382, y: 1372, size: 31, font: regular, color: BLACK });
-
-  const workItems = form.trabalhos
-    .map((item) => clean(item.descricao))
-    .filter(Boolean)
-    .slice(0, 12);
-  const workMaxW = (287 + 635 - COVER_INSET) - 290; // 628
-  const workY = [1072, 1020, 968, 916, 864, 812, 760, 708, 656, 604, 552, 500];
-  workItems.forEach((description, index) => {
-    drawWrappedText(page, description, {
-      x: 290, y: workY[index],
-      maxWidth: workMaxW, size: 30, lineHeight: 34,
-      font: regular, color: BLACK, maxLines: 2,
-    });
-  });
-
-  const rawTotal   = formatCurrency(form.valorTotal);
-  const totalSize  = 22;
-  const totalFit   = fitText(rawTotal, bold, totalSize, valorRight - valorTextX);
-  drawText(page, totalFit, { x: valorTextX, y: 912, size: totalSize, font: bold, color: BLUE });
-
-  const condTextX = 1134;
-  const condMaxW = condRight - condTextX;
-  drawText(page, fitText(clean(form.prazo),    regular, 24, condMaxW), { x: condTextX, y: 681, size: 24, font: regular, color: BLACK });
-  drawText(page, fitText(clean(form.garantia), regular, 24, condMaxW), { x: condTextX, y: 583, size: 24, font: regular, color: BLACK });
-  drawWrappedText(page, clean(form.pagamento), {
-    x: condTextX, y: 485,
-    maxWidth: condMaxW, size: 24, lineHeight: 31,
-    font: regular, color: BLACK, maxLines: 2,
-  });
-
-  const notesMaxW = (290 + 1295 - COVER_INSET) - 333; // 1248
-  const noteLines = wrapText(clean(form.notas), regular, 24, notesMaxW).slice(0, 3);
-  noteLines.forEach((line, index) => {
-    drawText(page, '•',  { x: 308, y: 296 - index * 34, size: 28, font: regular, color: BLACK });
-    drawText(page, line, { x: 333, y: 296 - index * 34, size: 24, font: regular, color: BLACK });
-  });
-
-  const outputBase64 = await pdfDoc.saveAsBase64();
-  const fileName = `orcamento-${numberText.replace('/', '-')}.pdf`;
-  const uri = `${FileSystem.cacheDirectory}${fileName}`;
-  await FileSystem.writeAsStringAsync(uri, outputBase64, {
-    encoding: BASE64_ENCODING,
-  });
-
-  return uri;
-};
-
 export default function CriarOrcamentoScreen() {
   const [generating, setGenerating] = useState(false);
+  const [selectedLayout, setSelectedLayout] = useState(null);
   const [budgetModalVisible, setBudgetModalVisible] = useState(false);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
   const [notesModalVisible, setNotesModalVisible] = useState(false);
@@ -345,16 +109,17 @@ export default function CriarOrcamentoScreen() {
   const [clienteEndereco, setClienteEndereco] = useState('');
   const [clientePostal, setClientePostal] = useState('');
   const [trabalhos, setTrabalhos] = useState([newItem('1')]);
+  const [ferramentas, setFerramentas] = useState([newItem('1')]);
   const [valorTotal, setValorTotal] = useState('');
-  const [prazoNum,  setPrazoNum]  = useState('7');
+  const [prazoNum, setPrazoNum] = useState('7');
   const [prazoUnit, setPrazoUnit] = useState('Dias');
-  const [garantiaNum,  setGarantiaNum]  = useState('12');
-  const [garantiaUnit, setGarantiaUnit] = useState('Meses');
+  const [garantiaNum, setGarantiaNum] = useState('2');
+  const [garantiaUnit, setGarantiaUnit] = useState('Anos');
   const [pagamento, setPagamento] = useState(
     '50% na adjudicação da proposta e 50% no final dos trabalhos.'
   );
   const [notas, setNotas] = useState(
-    'O presente orçamento inclui todos os materiais e mão de obra necessário pra a execução dos trabalhos descritos.\n' +
+    'O presente orçamento inclui todos os materiais e mão de obra necessários para a execução dos trabalhos descritos.\n' +
     'Qualquer trabalho adicional será previamente orçamentado e aprovado pelo cliente.\n' +
     'Este orçamento é válido por 30 dias.'
   );
@@ -387,6 +152,20 @@ export default function CriarOrcamentoScreen() {
     setTrabalhos((prev) => prev.map((t) => (t.id === id ? { ...t, descricao: value } : t)));
   };
 
+  const addTool = () => {
+    if (ferramentas.length >= 12) return;
+    setFerramentas((prev) => [...prev, newItem(Date.now().toString())]);
+  };
+
+  const removeTool = (id) => {
+    if (ferramentas.length <= 1) return;
+    setFerramentas((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const updateTool = (id, value) => {
+    setFerramentas((prev) => prev.map((t) => (t.id === id ? { ...t, descricao: value } : t)));
+  };
+
   const updateBudgetNumber = (value) => {
     setNumero(onlyDigits(value).slice(0, 3));
   };
@@ -408,7 +187,7 @@ export default function CriarOrcamentoScreen() {
 
     setGenerating(true);
     try {
-      const uri = await generateBudgetPdf({
+      const form = {
         numero,
         ano,
         data,
@@ -416,12 +195,14 @@ export default function CriarOrcamentoScreen() {
         clienteEndereco,
         clientePostal,
         trabalhos,
+        ferramentas,
         valorTotal,
         prazo: `${prazoNum || '0'} ${prazoUnit}`,
         garantia: `${garantiaNum || '0'} ${garantiaUnit}`,
         pagamento,
         notas,
-      });
+      };
+      const uri = await generateBudgetPdfForLayout(selectedLayout, form);
 
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
@@ -444,6 +225,49 @@ export default function CriarOrcamentoScreen() {
     }
   };
 
+  if (!selectedLayout) {
+    return (
+      <SafeAreaView style={s.safe} edges={['bottom']}>
+        <ScrollView style={s.scroll} contentContainerStyle={s.layoutContent}>
+          <Text style={s.layoutTitle}>Escolha o layout do orçamento</Text>
+          <Text style={s.layoutSubtitle}>
+            Selecione o modelo que melhor combina com este cliente e tipo de obra.
+          </Text>
+
+          <View style={s.layoutGrid}>
+            {BUDGET_LAYOUTS.map((layout) => (
+              <TouchableOpacity
+                key={layout.id}
+                style={s.layoutCard}
+                onPress={() => setSelectedLayout(layout.id)}
+                activeOpacity={0.82}
+              >
+                <View style={s.layoutPreview}>
+                  <View style={[s.previewHeader, { backgroundColor: layout.colors[0] }]} />
+                  <View style={s.previewBody}>
+                    <View style={[s.previewLine, { width: '58%', backgroundColor: layout.colors[1] }]} />
+                    <View style={s.previewSplit}>
+                      <View style={s.previewColumn}>
+                        <View style={[s.previewLine, { width: '90%' }]} />
+                        <View style={[s.previewLine, { width: '76%' }]} />
+                        <View style={[s.previewLine, { width: '84%' }]} />
+                      </View>
+                      <View style={[s.previewTotal, { backgroundColor: layout.colors[0] }]} />
+                    </View>
+                    <View style={[s.previewLine, { width: '96%' }]} />
+                    <View style={[s.previewLine, { width: '70%' }]} />
+                  </View>
+                </View>
+                <Text style={s.layoutCardTitle}>{layout.title}</Text>
+                <Text style={s.layoutCardDescription}>{layout.description}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={s.safe} edges={['bottom']}>
       <ScrollView
@@ -451,6 +275,22 @@ export default function CriarOrcamentoScreen() {
         contentContainerStyle={s.content}
         keyboardShouldPersistTaps="handled"
       >
+        <View style={s.selectedLayoutBar}>
+          <View>
+            <Text style={s.selectedLayoutLabel}>Layout selecionado</Text>
+            <Text style={s.selectedLayoutTitle}>
+              {BUDGET_LAYOUTS.find((layout) => layout.id === selectedLayout)?.title}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={s.changeLayoutBtn}
+            onPress={() => setSelectedLayout(null)}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="albums-outline" size={16} color={PRIMARY} />
+            <Text style={s.changeLayoutText}>Alterar</Text>
+          </TouchableOpacity>
+        </View>
         <View style={s.section}>
           <Text style={s.sectionTitle}>Informações do Orçamento</Text>
 
@@ -581,6 +421,45 @@ export default function CriarOrcamentoScreen() {
         </View>
 
         <View style={s.section}>
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionTitle}>Ferramentas</Text>
+            <Text style={s.sectionCount}>{ferramentas.length}/12</Text>
+          </View>
+
+          {ferramentas.map((item, i) => (
+            <View key={item.id} style={s.itemRow}>
+              <View style={s.itemNum}>
+                <Text style={s.itemNumText}>{i + 1}</Text>
+              </View>
+              <TextInput
+                style={[s.input, s.itemInput]}
+                value={item.descricao}
+                onChangeText={(v) => updateTool(item.id, v)}
+                placeholder={`Ferramenta ${i + 1}...`}
+                multiline
+                maxLength={75}
+              />
+              {ferramentas.length > 1 && (
+                <TouchableOpacity
+                  onPress={() => removeTool(item.id)}
+                  style={s.removeBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="close-circle-outline" size={20} color={colors.danger} />
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
+
+          {ferramentas.length < 12 && (
+            <TouchableOpacity style={s.addBtn} onPress={addTool} activeOpacity={0.7}>
+              <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+              <Text style={s.addBtnText}>Adicionar ferramenta</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={s.section}>
           <Text style={s.sectionTitle}>Valores</Text>
           <View style={s.field}>
             <Text style={s.label}>Total (sem IVA)</Text>
@@ -636,7 +515,7 @@ export default function CriarOrcamentoScreen() {
                 maxLength={3}
                 placeholder="0"
               />
-              {UNITS.map((u) => (
+              {WARRANTY_UNITS.map((u) => (
                 <TouchableOpacity
                   key={u}
                   style={[s.unitBtn, garantiaUnit === u && s.unitBtnActive]}
@@ -731,7 +610,7 @@ export default function CriarOrcamentoScreen() {
               contentContainerStyle={s.budgetPickerContent}
               initialScrollIndex={Math.max(0, (parseInt(numero || '1', 10) || 1) - 3)}
               getItemLayout={(_, index) => ({ length: 68, offset: 68 * index, index })}
-              onScrollToIndexFailed={() => {}}
+              onScrollToIndexFailed={() => { }}
               renderItem={({ item }) => (
                 <TouchableOpacity
                   style={[s.budgetOption, numero === item && s.budgetOptionActive]}
@@ -852,6 +731,56 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   scroll: { flex: 1 },
   content: { padding: 16, paddingBottom: 32 },
+  layoutContent: { padding: 16, paddingBottom: 32 },
+  layoutTitle: { fontSize: 22, fontWeight: '800', color: colors.text ?? '#111', marginBottom: 6 },
+  layoutSubtitle: { fontSize: 13, lineHeight: 19, color: colors.textSecondary ?? '#667085', marginBottom: 18 },
+  layoutGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  layoutCard: {
+    width: '48%',
+    minWidth: 156,
+    flexGrow: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  layoutPreview: {
+    height: 132,
+    borderRadius: 8,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    backgroundColor: '#fff',
+  },
+  previewHeader: { height: 32 },
+  previewBody: { padding: 10, gap: 8 },
+  previewLine: { height: 7, borderRadius: 4, backgroundColor: '#D5DBE3' },
+  previewSplit: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  previewColumn: { flex: 1, gap: 7 },
+  previewTotal: { width: 38, height: 42, borderRadius: 6 },
+  layoutCardTitle: { fontSize: 13, fontWeight: '800', color: colors.text ?? '#111', marginTop: 10 },
+  layoutCardDescription: { fontSize: 11, color: colors.textSecondary ?? '#667085', marginTop: 3 },
+  selectedLayoutBar: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+  },
+  selectedLayoutLabel: { fontSize: 11, color: colors.textSecondary ?? '#667085', marginBottom: 2 },
+  selectedLayoutTitle: { fontSize: 14, fontWeight: '800', color: colors.text ?? '#111' },
+  changeLayoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, padding: 8 },
+  changeLayoutText: { fontSize: 13, fontWeight: '700', color: PRIMARY },
 
   section: {
     backgroundColor: '#fff',
