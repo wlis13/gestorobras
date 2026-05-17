@@ -5,19 +5,360 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Orçamento {{BUDGET_NUMBER}}</title>
-  <style>{{CSS}}</style>
+  <style>
+    @page {
+      size: A4;
+      margin: 0;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f2f5f7;
+      color: #1c1c1c;
+    }
+
+    .document {
+      margin: auto;
+      background: #ffffff;
+    }
+
+    /* ========================================
+   BANNER
+======================================== */
+
+    .banner {
+      width: 100%;
+      background: #39b5e7;
+      padding: 32px 38px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .banner::after {
+      content: "";
+      position: absolute;
+      right: -40px;
+      top: -40px;
+      width: 240px;
+      height: 240px;
+      border: 10px solid rgba(0, 53, 82, 0.35);
+      border-radius: 50%;
+    }
+
+    .banner::before {
+      content: "";
+      position: absolute;
+      right: 40px;
+      top: 20px;
+      width: 160px;
+      height: 160px;
+      border: 8px solid rgba(0, 53, 82, 0.2);
+      border-radius: 50%;
+    }
+
+    .banner-left {
+      display: flex;
+      align-items: flex-start;
+      flex-direction: column;
+      z-index: 2;
+      margin: -25px;
+      width: 60%;
+    }
+
+    #main-logo {
+      width: 150px;
+      object-fit: contain;
+    }
+
+    .banner-content span {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: white;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+
+    .banner-content h1 {
+      font-size: 27px;
+      line-height: 1;
+      font-weight: 900;
+      color: white;
+      margin-bottom: 14px;
+      max-width: 380px;
+      text-transform: uppercase;
+    }
+
+    .banner-description {
+      max-width: 420px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    .banner-box {
+      background: rgba(255, 255, 255, 0.7);
+      min-width: 120px;
+      padding: 18px;
+      border-radius: 6px;
+      text-align: center;
+      z-index: 2;
+      margin-right: -25px;
+      box-shadow: 2px 2px 4px rgba(2, 2, 2, 0.3);
+    }
+
+    .banner-box small {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0d4561;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+
+    .banner-box strong {
+      display: block;
+      font-size: 14px;
+      color: #003552;
+      margin-bottom: 14px;
+    }
+
+    .banner-date {
+      font-size: 12px;
+      color: #555;
+      border-top: 1px solid #d9d9d9;
+      padding-top: 10px;
+    }
+
+    /* ========================================
+   CARDS
+======================================== */
+
+    .cards {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 10px 14px;
+      width: 90%;
+      margin: 0 auto;
+    }
+
+    .cards article {
+      background: #f4f7f9;
+      border-left: 8px solid #39b5e7;
+      padding: 8px;
+      min-height: 140px;
+      margin: 2px;
+      width: 90%;
+    }
+
+    .cards h2 {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #003552;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .cards strong {
+      display: block;
+      font-size: 16px;
+      color: #1c1c1c;
+      margin-bottom: 10px;
+    }
+
+    .cards p {
+      font-size: 12px;
+      line-height: 1.7;
+      color: #555;
+    }
+
+    .cards .price {
+      background: #003552;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .cards .price h2 {
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .cards .price strong {
+      color: white;
+      font-size: 32px;
+      margin-top: 8px;
+    }
+
+    /* ========================================
+   SECTIONS
+======================================== */
+
+    .section {
+      padding: 0 34px 26px;
+    }
+
+    .section h2 {
+      background: #003552;
+      color: white;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    /* ========================================
+   WORK ITEMS / TOOLS
+======================================== */
+
+    .work-item,
+    .tool-item {
+      background: #f7f9fb;
+      border: 1px solid #dce5ea;
+      margin-bottom: 14px;
+      padding: 16px;
+    }
+
+    .work-item-title,
+    .tool-item-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #003552;
+      margin-bottom: 10px;
+    }
+
+    .work-item-description,
+    .tool-item-description {
+      font-size: 12px;
+      line-height: 1.7;
+      color: #555;
+    }
+
+    /* ========================================
+   CONDITIONS
+======================================== */
+
+    .condition {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 30px;
+      padding: 14px 18px;
+      border-bottom: 1px solid #d8e3ea;
+      background: #f8fbfd;
+    }
+
+    .condition strong {
+      min-width: 220px;
+      font-size: 13px;
+      color: #003552;
+    }
+
+    .condition span,
+    .payment-content {
+      flex: 1;
+      font-size: 12px;
+      line-height: 1.7;
+      color: #444;
+      text-align: right;
+    }
+
+    /* ========================================
+   NOTES
+======================================== */
+
+    .notes-content {
+      background: #f8fbfd;
+      border: 1px solid #dce5ea;
+      padding: 18px;
+      font-size: 12px;
+      line-height: 1.8;
+      color: #555;
+    }
+
+    /* ========================================
+   TABLE STYLE (SE PRECISAR)
+======================================== */
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+
+    table thead {
+      background: #39b5e7;
+    }
+
+    table thead th {
+      color: white;
+      padding: 12px;
+      font-size: 12px;
+      text-transform: uppercase;
+      text-align: left;
+    }
+
+    table tbody td {
+      padding: 12px;
+      border-bottom: 1px solid #d9e3ea;
+      font-size: 12px;
+    }
+
+    table tbody tr:nth-child(even) {
+      background: #f6f9fb;
+    }
+
+    /* ========================================
+   FOOTER
+======================================== */
+
+    .footer {
+      padding: 20px 34px 34px;
+      text-align: center;
+      font-size: 11px;
+      color: #777;
+    }
+  </style>
+
 </head>
 
 <body>
   <main class="document">
     <section class="banner">
-      <div>
-        <span>{{COMPANY_NAME}}</span>
-        <h1>{{DOCUMENT_TITLE}}</h1>
+      <div class="banner-left">
+        <img id="main-logo" src="../image/Logo-completa-trasparent-background.png" alt="logo do Grupo BSS">
+
+        <div class="banner-content">
+          <span>{{COMPANY_NAME}}</span>
+          <h1>{{DOCUMENT_TITLE}}</h1>
+
+          <p class="banner-description">
+            Orçamento técnico profissional para execução de serviços especializados.
+          </p>
+        </div>
       </div>
-      <aside>
-        <strong>Nº {{BUDGET_NUMBER}}</strong>
-        <small>{{DATE}}</small>
+
+      <aside class="banner-box">
+        <small>ORÇAMENTO</small>
+        <strong>#{{BUDGET_NUMBER}}</strong>
+
+        <div class="banner-date">
+          {{DATE}}
+        </div>
       </aside>
     </section>
 
@@ -52,7 +393,9 @@
       <h2>Condições</h2>
       <div class="condition"><strong>Prazo de conclusão</strong><span>{{DEADLINE}}</span></div>
       <div class="condition"><strong>Garantia</strong><span>{{WARRANTY}}</span></div>
-      <div class="condition"><strong>Pagamento</strong><div class="payment-content">{{PAYMENT}}</div></div>
+      <div class="condition"><strong>Pagamento</strong>
+        <div class="payment-content">{{PAYMENT}}</div>
+      </div>
     </section>
 
     <section class="section">

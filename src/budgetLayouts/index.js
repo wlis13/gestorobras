@@ -7,7 +7,6 @@ export const BUDGET_LAYOUTS = [
     colors: ['#0D347C', '#C8A24B'],
     description: 'Epóxi e obras grandes',
     template: require('./modern/template.html'),
-    styles: require('./modern/styles.css'),
   },
   {
     id: 'premium',
@@ -15,7 +14,6 @@ export const BUDGET_LAYOUTS = [
     colors: ['#FFFFFF', '#1F2933'],
     description: 'Microcimento e interiores',
     template: require('./premium/template.html'),
-    styles: require('./premium/styles.css'),
   },
   {
     id: 'industrial',
@@ -23,7 +21,6 @@ export const BUDGET_LAYOUTS = [
     colors: ['#263238', '#00A6A6'],
     description: 'Pavimentos técnicos',
     template: require('./industrial/template.html'),
-    styles: require('./industrial/styles.css'),
   },
   {
     id: 'commercial',
@@ -31,7 +28,6 @@ export const BUDGET_LAYOUTS = [
     colors: ['#3158A6', '#F2B84B'],
     description: 'Proposta comercial',
     template: require('./commercial/template.html'),
-    styles: require('./commercial/styles.css'),
   },
   {
     id: 'mobile',
@@ -39,7 +35,6 @@ export const BUDGET_LAYOUTS = [
     colors: ['#F8FAFC', '#0F766E'],
     description: 'Leitura no telemóvel',
     template: require('./mobile/template.html'),
-    styles: require('./mobile/styles.css'),
   },
 ];
 
