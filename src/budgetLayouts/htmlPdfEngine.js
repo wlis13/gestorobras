@@ -39,6 +39,15 @@ const renderText = (value) => {
   return `<div>${nl2br(text)}</div>`;
 };
 
+const renderImagePlaceholders = () => `
+  <div class="image-grid">
+    ${Array.from({ length: 10 }, (_, index) => {
+      const number = String(index + 1).padStart(2, '0');
+      return `<div class="image-slot" data-image-slot="${number}"><span>Imagem ${number}</span></div>`;
+    }).join('')}
+  </div>
+`;
+
 const replacePlaceholders = (template, values) =>
   Object.entries(values).reduce(
     (html, [key, value]) => html.replace(new RegExp(`{{${key}}}`, 'g'), () => value),
@@ -48,13 +57,6 @@ const replacePlaceholders = (template, values) =>
 const assertTextAssetLoaded = (value, assetName) => {
   if (!clean(value)) {
     throw new Error(`O arquivo ${assetName} não foi carregado para gerar o PDF.`);
-  }
-};
-
-const assertCssLoaded = (styles) => {
-  assertTextAssetLoaded(styles, 'styles.css');
-  if (!styles.includes('@page') && !styles.includes('{')) {
-    throw new Error('O CSS do layout não foi carregado corretamente para gerar o PDF.');
   }
 };
 
@@ -70,18 +72,13 @@ const toFileUri = (filePath) => {
 };
 
 export async function generateHtmlPdfFromLayout(form, layout) {
-  const [template, styles] = await Promise.all([
-    loadTextAsset(layout.template),
-    loadTextAsset(layout.styles),
-  ]);
+  const template = await loadTextAsset(layout.template);
 
   assertTextAssetLoaded(template, 'template.html');
-  assertCssLoaded(styles);
 
   const budgetNumber = formatBudgetNumber(form.numero, form.ano);
   const title = clean(form.trabalhos?.[0]?.descricao) || 'Orçamento';
   const html = replacePlaceholders(template, {
-    CSS: styles,
     LAYOUT_NAME: escapeHtml(layout.title),
     DOCUMENT_TITLE: escapeHtml(title),
     BUDGET_NUMBER: escapeHtml(budgetNumber),
@@ -103,6 +100,7 @@ export async function generateHtmlPdfFromLayout(form, layout) {
     WARRANTY: escapeHtml(form.garantia),
     PAYMENT: renderText(form.pagamento),
     NOTES: renderText(form.notas),
+    IMAGES: renderImagePlaceholders(),
   });
 
   const result = await generatePDF({
