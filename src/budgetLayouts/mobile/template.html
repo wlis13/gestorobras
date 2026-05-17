@@ -1,355 +1,614 @@
 ﻿<!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-BR">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OrÃ§amento {{BUDGET_NUMBER}}</title>
+  <title>Orçamento {{BUDGET_NUMBER}}</title>
+  <script src="https://unpkg.com/lucide@latest"></script>
   <style>
-@page {
-  size: A4;
-  margin: 14mm;
-}
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 
-* {
-  box-sizing: border-box;
-}
+    @page {
+      size: A4;
+      margin: 14mm;
+    }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  background: #ffffff;
-  color: #1f2933;
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: 14px;
-  line-height: 1.55;
-}
+    :root {
+      --primary: #1b3867;
+      --primary-light: #2a4a7a;
+      --accent: #f8d867;
+      --accent-dark: #e5c55a;
+      --text: #1a1c20;
+      --text-light: #4a5568;
+      --text-muted: #718096;
+      --border: #e2e8f0;
+      --bg: #f7fafc;
+      --white: #ffffff;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
 
-.document {
-  width: 100%;
-}
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
 
-.document::after,
-.header::after,
-.info-grid::after,
-.identity::after,
-.cards::after,
-.details::after,
-.signatures::after,
-.condition::after,
-.total-band::after,
-.total::after,
-.banner::after {
-  content: "";
-  display: block;
-  clear: both;
-}
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      padding: 40px 20px;
+    }
 
-.header,
-.hero,
-.intro,
-.title,
-.card,
-.total-band,
-.total,
-.signatures,
-footer {
-  page-break-inside: avoid;
-}
+    .document {
+      max-width: 800px;
+      margin: 0 auto;
+      background: var(--white);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      position: relative;
+    }
 
-h1,
-h2 {
-  break-after: avoid;
-  page-break-after: avoid;
-}
+    /* Header com gradiente sutil */
+    header {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: var(--white);
+      padding: 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+    }
 
-h1 {
-  margin: 0;
-  font-size: 24px;
-  line-height: 1.2;
-}
+    header::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      right: -10%;
+      width: 300px;
+      height: 300px;
+      background: rgba(248, 216, 103, 0.1);
+      border-radius: 50%;
+    }
 
-h2 {
-  margin: 0 0 8px;
-  color: #0f766e;
-  font-size: 13px;
-  text-transform: uppercase;
-}
+    header strong {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
 
-p {
-  margin: 0;
-}
+    header span {
+      background: rgba(255, 255, 255, 0.15);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
 
-.item-list {
-  margin: 0;
-  padding-left: 18px;
-}
+    .logo-container {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
 
-.item-list li {
-  margin-bottom: 6px;
-}
+    .logo-container img {
+      height: 150px;
+      width: auto;
+      border-radius: 5%;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+    }
 
-.empty-value {
-  color: #667085;
-}
+    .company-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
 
-.image-grid {
-  width: 100%;
-  margin-top: 4px;
-}
+    .company-info strong {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
 
-.image-grid::after {
-  content: "";
-  display: block;
-  clear: both;
-}
+    .company-info span {
+      background: rgba(255, 255, 255, 0.15);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+    }
 
-.image-slot {
-  position: relative;
-  float: left;
-  width: 48%;
-  height: 118px;
-  margin: 0 4% 12px 0;
-  border: 1px dashed #98a2b3;
-  background: #f8fafc;
-  page-break-inside: avoid;
-}
+    header small {
+      position: absolute;
+      bottom: 12px;
+      right: 40px;
+      font-size: 0.75rem;
+      opacity: 0.8;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
 
-.image-slot:nth-child(2n) {
-  margin-right: 0;
-}
+    @media (max-width: 640px) {
+      header {
+        flex-direction: column;
+        gap: 16px;
+        text-align: center;
+        padding: 30px 20px;
+      }
 
-.image-slot img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
+      .logo-container {
+        flex-direction: column;
+        gap: 12px;
+      }
 
-.image-slot img + span {
-  display: none;
-}
+      .logo-container img {
+        height: 40px;
+      }
 
-.image-slot span {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  margin-top: -7px;
-  color: #667085;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;
-}
+      .company-info span {
+        margin: 0 auto;
+      }
 
-.notes-content,
-.payment-content {
-  margin: 0;
-}
+      header small {
+        position: static;
+        margin-top: 8px;
+      }
+    }
 
-.condition {
-  border-top: 1px solid #e4e7ec;
-  padding: 8px 0;
-}
+    /* Título do documento */
+    .title {
+      padding: 40px 40px 20px;
+      text-align: center;
+      border-bottom: 2px solid var(--border);
+      margin: 0 40px;
+    }
 
-.condition strong {
-  float: left;
-  width: 34%;
-  color: #0f766e;
-}
+    .title h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
 
-.condition span,
-.condition .payment-content {
-  float: right;
-  width: 64%;
-}
+    .title p {
+      color: var(--text-muted);
+      font-size: 1rem;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
 
-.conditions {
-  width: 100%;
-  border-collapse: collapse;
-}
+    /* Blocos de conteúdo */
+    .block {
+      padding: 30px 40px;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
 
-.conditions th,
-.conditions td {
-  border: 1px solid #d9e0e8;
-  padding: 9px;
-  text-align: left;
-  vertical-align: top;
-}
+    .block:last-of-type {
+      border-bottom: none;
+    }
 
-.conditions th {
-  width: 34%;
-  color: #0f766e;
-  background: #f6f8fb;
-}
+    .block h2 {
+      font-size: 0.875rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+      font-weight: 700;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid var(--accent);
+      width: fit-content;
+    }
 
-.signatures {
-  width: 100%;
-  margin-top: 32px;
-}
+    .block p {
+      color: var(--text-light);
+      line-height: 1.8;
+      font-size: 0.95rem;
+    }
 
-.signatures div {
-  float: left;
-  width: 48%;
-  border-top: 1px solid #98a2b3;
-  padding-top: 8px;
-  color: #667085;
-}
+    .block strong {
+      color: var(--text);
+      font-weight: 600;
+    }
 
-.signatures div:last-child {
-  float: right;
-}
+    /* Bloco do cliente */
+    .block:nth-of-type(2) p {
+      background: var(--bg);
+      padding: 20px;
+      border-radius: var(--radius-sm);
+      border-left: 4px solid var(--accent);
+    }
 
-footer {
-  margin-top: 22px;
-  padding-top: 10px;
-  border-top: 1px solid #d9e0e8;
-  color: #667085;
-  font-size: 9px;
-}
+    /* Total em destaque */
+    .total {
+      background: linear-gradient(135deg, rgba(27, 56, 103, 0.03) 0%, rgba(248, 216, 103, 0.05) 100%);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 24px 40px;
+    }
 
-header {
-  border-bottom: 3px solid #0f766e;
-  padding-bottom: 12px;
-  margin-bottom: 16px;
-}
+    .total h2 {
+      margin: 0;
+      border: none;
+      padding: 0;
+      color: var(--primary);
+    }
 
-header strong,
-header span,
-header small {
-  display: block;
-}
+    .total strong {
+      font-size: 1.75rem;
+      color: var(--primary);
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
 
-header strong {
-  color: #0f766e;
-  font-size: 22px;
-}
+    /* Tabela de trabalhos */
+    .work-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
 
-header small {
-  color: #667085;
-}
+    .work-table th {
+      background: var(--primary);
+      color: var(--white);
+      padding: 14px 16px;
+      text-align: left;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 600;
+    }
 
-.title {
-  margin-bottom: 16px;
-}
+    .work-table th:first-child {
+      border-radius: var(--radius-sm) 0 0 0;
+    }
 
-.title h1 {
-  font-size: 24px;
-}
+    .work-table th:last-child {
+      border-radius: 0 var(--radius-sm) 0 0;
+    }
 
-.title p {
-  margin-top: 4px;
-  color: #667085;
-}
+    .work-table td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+      color: var(--text-light);
+    }
 
-.block {
-  border: 1px solid #d9e0e8;
-  padding: 14px;
-  margin-bottom: 12px;
-}
+    .work-table tr:hover td {
+      background: var(--bg);
+    }
 
-.total {
-  background: #0f766e;
-  color: #ffffff;
-}
+    .work-table tr:last-child td {
+      border-bottom: 2px solid var(--primary);
+    }
 
-.total h2 {
-  color: #ffffff;
-}
+    /* Lista de ferramentas */
+    .tools-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 12px;
+      margin-top: 8px;
+    }
 
-.total strong {
-  font-size: 26px;
-}
+    .tool-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      background: var(--bg);
+      border-radius: var(--radius-sm);
+      font-size: 0.9rem;
+      color: var(--text-light);
+      border: 1px solid var(--border);
+      transition: all 0.2s;
+    }
 
-/* Dynamic placeholder values must remain readable in the generated PDF. */
-.document h1,
-.document p,
-.document li,
-.document td,
-.document footer,
-.document .brand,
-.document .meta,
-.document .doc-meta,
-.document .doc-meta strong,
-.document .doc-meta span,
-.document .reference,
-.document .reference strong,
-.document .reference span,
-.document .card strong,
-.document .total strong,
-.document .total-band strong,
-.document .price strong,
-.document .banner span,
-.document .banner h1,
-.document .banner-meta,
-.document .banner-meta strong,
-.document .banner-meta small,
-.document .notes-content,
-.document .payment-content,
-.document .item-list,
-.document .empty-value,
-.document .condition span {
-  color: #000000;
-}
+    .tool-item:hover {
+      border-color: var(--accent);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Galeria de imagens */
+    .image-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 16px;
+      margin-top: 8px;
+    }
+
+    .image-item {
+      aspect-ratio: 1;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 2px solid var(--border);
+      transition: all 0.3s;
+      position: relative;
+    }
+
+    .image-item:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow);
+    }
+
+    .image-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Condições */
+    .conditions-grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .condition-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 16px;
+      background: var(--bg);
+      border-radius: var(--radius-sm);
+      border-left: 3px solid var(--accent);
+    }
+
+    .condition-item strong {
+      color: var(--primary);
+      min-width: 140px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+    }
+
+    .condition-item p,
+    .condition-item div {
+      color: var(--text-light);
+      font-size: 0.9rem;
+      margin: 0;
+    }
+
+    /* Notas */
+    .notes-content {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: var(--radius-sm);
+      padding: 20px;
+      color: #92400e;
+      font-size: 0.9rem;
+      line-height: 1.7;
+    }
+
+    /* Footer */
+    footer {
+      background: var(--primary);
+      color: var(--white);
+      padding: 24px 40px;
+      text-align: center;
+      font-size: 0.875rem;
+      font-weight: 500;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 24px;
+    }
+
+    footer span {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0.9;
+    }
+
+    /* Responsividade */
+    @media print {
+      body {
+        background: white;
+        padding: 0;
+      }
+
+      .document {
+        box-shadow: none;
+        max-width: 100%;
+      }
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 20px 10px;
+      }
+
+      header {
+        flex-direction: column;
+        gap: 12px;
+        text-align: center;
+        padding: 30px 20px;
+      }
+
+      header small {
+        position: static;
+        margin-top: 8px;
+      }
+
+      .title,
+      .block,
+      .total {
+        padding-left: 20px;
+        padding-right: 20px;
+        margin-left: 20px;
+        margin-right: 20px;
+      }
+
+      .total {
+        flex-direction: column;
+        gap: 12px;
+        text-align: center;
+      }
+
+      footer {
+        flex-direction: column;
+        gap: 12px;
+      }
+    }
   </style>
 </head>
 
 <body>
   <main class="document">
     <header>
-      <strong>{{COMPANY_NAME}}</strong>
-      <span>OrÃ§amento NÂº {{BUDGET_NUMBER}}</span>
-      <small>{{DATE}}</small>
+      <div class="logo-container">
+        <img src="../image/logo-BSS.png" alt="Grupo BSS">
+        <div class="company-info">
+          <strong>{{COMPANY_NAME}}</strong>
+          <span>
+            <i data-lucide="file-text" style="width: 16px; height: 16px;"></i>
+            Orçamento Nº {{BUDGET_NUMBER}}
+          </span>
+        </div>
+      </div>
+      <small>
+        <i data-lucide="calendar" style="width: 14px; height: 14px;"></i>
+        {{DATE}}
+      </small>
     </header>
 
     <section class="title">
       <h1>{{DOCUMENT_TITLE}}</h1>
-      <p>{{LAYOUT_NAME}}</p>
+      <p>
+        <i data-lucide="layout" style="width: 18px; height: 18px;"></i>
+        {{LAYOUT_NAME}}
+      </p>
     </section>
 
     <section class="block">
-      <h2>Cliente</h2>
+      <h2>
+        <i data-lucide="user" style="width: 18px; height: 18px;"></i>
+        Cliente
+      </h2>
       <p><strong>{{CLIENT_NAME}}</strong><br>{{CLIENT_ADDRESS}}<br>{{CLIENT_POSTAL}}</p>
     </section>
 
     <section class="block total">
-      <h2>Total sem IVA</h2>
-      <strong>{{TOTAL}}</strong>
+      <h2>
+        <i data-lucide="calculator" style="width: 20px; height: 20px;"></i>
+        Total sem IVA
+      </h2>
+      <strong>
+        <i data-lucide="euro" style="width: 24px; height: 24px;"></i>
+        {{TOTAL}}
+      </strong>
     </section>
 
     <section class="block">
-      <h2>DescriÃ§Ã£o dos Trabalhos</h2>
+      <h2>
+        <i data-lucide="clipboard-list" style="width: 18px; height: 18px;"></i>
+        Descrição dos Trabalhos
+      </h2>
       {{WORK_ITEMS}}
     </section>
 
     <section class="block">
-      <h2>Ferramentas</h2>
+      <h2>
+        <i data-lucide="wrench" style="width: 18px; height: 18px;"></i>
+        Ferramentas
+      </h2>
       {{TOOLS}}
     </section>
 
     <section class="block image-section">
-      <h2>Imagens</h2>
+      <h2>
+        <i data-lucide="image" style="width: 18px; height: 18px;"></i>
+        Imagens
+      </h2>
       {{IMAGES}}
     </section>
 
     <section class="block">
-      <h2>CondiÃ§Ãµes</h2>
-      <p><strong>Prazo de conclusÃ£o:</strong> {{DEADLINE}}</p>
-      <p><strong>Garantia:</strong> {{WARRANTY}}</p>
-      <div class="payment-content"><strong>Pagamento:</strong> {{PAYMENT}}</div>
+      <h2>
+        <i data-lucide="shield-check" style="width: 18px; height: 18px;"></i>
+        Condições
+      </h2>
+      <div class="conditions-grid">
+        <div class="condition-item">
+          <strong>
+            <i data-lucide="clock" style="width: 16px; height: 16px;"></i>
+            Prazo de conclusão:
+          </strong>
+          <p>{{DEADLINE}}</p>
+        </div>
+        <div class="condition-item">
+          <strong>
+            <i data-lucide="award" style="width: 16px; height: 16px;"></i>
+            Garantia:
+          </strong>
+          <p>{{WARRANTY}}</p>
+        </div>
+        <div class="condition-item">
+          <strong>
+            <i data-lucide="credit-card" style="width: 16px; height: 16px;"></i>
+            Pagamento:
+          </strong>
+          <div class="payment-content">{{PAYMENT}}</div>
+        </div>
+      </div>
     </section>
 
     <section class="block">
-      <h2>Notas</h2>
+      <h2>
+        <i data-lucide="sticky-note" style="width: 18px; height: 18px;"></i>
+        Notas
+      </h2>
       <div class="notes-content">{{NOTES}}</div>
     </section>
 
-    <footer>{{COMPANY_SITE}} | {{COMPANY_PHONE}}</footer>
+    <footer>
+      <span>
+        <i data-lucide="globe" style="width: 16px; height: 16px;"></i>
+        www.grupobss.pt
+      </span>
+      <span>
+        <i data-lucide="phone" style="width: 16px; height: 16px;"></i>
+        +351 934 654 132
+      </span>
+    </footer>
   </main>
+
+  <script>
+    lucide.createIcons();
+  </script>
 </body>
 
 </html>
-
-
