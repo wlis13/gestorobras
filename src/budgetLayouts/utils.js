@@ -52,3 +52,17 @@ export const loadTextAsset = async (moduleRef) => {
   const uri = asset.localUri || asset.uri;
   return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8 });
 };
+
+export const loadAssetAsDataUri = async (moduleRef, mimeType = 'application/octet-stream') => {
+  const asset = isAssetMetadata(moduleRef)
+    ? Asset.fromMetadata(moduleRef)
+    : Asset.fromModule(moduleRef);
+
+  await asset.downloadAsync();
+  const uri = asset.localUri || asset.uri;
+  const base64 = await FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+
+  return `data:${mimeType};base64,${base64}`;
+};
