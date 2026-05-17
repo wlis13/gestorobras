@@ -4,389 +4,779 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OrÃ§amento {{BUDGET_NUMBER}}</title>
+  <title>Orçamento {{BUDGET_NUMBER}}</title>
+  <script src="https://unpkg.com/lucide@latest"></script>
   <style>
-@page {
-  size: A4;
-  margin: 20mm;
-}
+    @page {
+      size: A4;
+      margin: 12mm;
+    }
 
-* {
-  box-sizing: border-box;
-}
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  background: #ffffff;
-  color: #1f2933;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 11.5px;
-  line-height: 1.55;
-}
+    :root {
+      --primary: #1b3867;
+      --primary-light: #2a4a7a;
+      --accent: #f8d867;
+      --accent-dark: #e5c55a;
+      --text: #1a1c20;
+      --text-light: #4a5568;
+      --text-muted: #718096;
+      --border: #e2e8f0;
+      --bg: #f1f5f9;
+      --white: #ffffff;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+      --shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      --radius: 14px;
+      --radius-sm: 10px;
+    }
 
-.document {
-  width: 100%;
-}
+    * {
+      margin: 5px;
+      padding: 0;
+      box-sizing: border-box;
+    }
 
-.document::after,
-.header::after,
-.info-grid::after,
-.identity::after,
-.cards::after,
-.details::after,
-.signatures::after,
-.condition::after,
-.total-band::after,
-.total::after,
-.banner::after {
-  content: "";
-  display: block;
-  clear: both;
-}
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      font-size: 9.5pt;
+    }
 
-.header,
-.hero,
-.intro,
-.title,
-.card,
-.total-band,
-.total,
-.signatures,
-footer {
-  page-break-inside: avoid;
-}
+    .document {
+      width: 100%;
+      max-width: 100%;
+    }
 
-h1,
-h2 {
-  break-after: avoid;
-  page-break-after: avoid;
-}
+    /* ===== DASHBOARD TABLE LAYOUT (PDF Safe) ===== */
+    .dashboard-table {
+      display: table;
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 16px 0;
+    }
 
-h1 {
-  margin: 0;
-  font-size: 24px;
-  line-height: 1.2;
-}
+    .dashboard-row {
+      display: table-row;
+    }
 
-h2 {
-  margin: 0 0 8px;
-  color: #475467;
-  font-size: 13px;
-  text-transform: uppercase;
-}
+    /* ===== SIDEBAR ===== */
+    .sidebar-cell {
+      display: table-cell;
+      width: 240px;
+      vertical-align: top;
+      padding-right: 8px;
+    }
 
-p {
-  margin: 0;
-}
+    .sidebar {
+      background: linear-gradient(180deg, var(--primary) 0%, var(--primary-light) 100%);
+      border-radius: var(--radius);
+      padding: 24px 18px;
+      color: var(--white);
+      box-shadow: var(--shadow);
+    }
 
-.item-list {
-  margin: 0;
-  padding-left: 18px;
-}
+    .sidebar-brand {
+      text-align: center;
+      padding-bottom: 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+      margin-bottom: 20px;
+    }
 
-.item-list li {
-  margin-bottom: 6px;
-}
+    .sidebar-brand img {
+      height: 55px;
+      width: auto;
+      margin-bottom: 12px;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+    }
 
-.empty-value {
-  color: #667085;
-}
+    .sidebar-brand .brand {
+      font-size: 1.2rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
 
-.image-grid {
-  width: 100%;
-  margin-top: 4px;
-}
+    .sidebar-brand .subtitle {
+      font-size: 0.65rem;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 600;
+      margin-top: 4px;
+    }
 
-.image-grid::after {
-  content: "";
-  display: block;
-  clear: both;
-}
+    .sidebar-section {
+      margin-bottom: 18px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
 
-.image-slot {
-  position: relative;
-  float: left;
-  width: 48%;
-  height: 118px;
-  margin: 0 4% 12px 0;
-  border: 1px dashed #98a2b3;
-  background: #f8fafc;
-  page-break-inside: avoid;
-}
+    .sidebar-section:last-child {
+      border-bottom: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
 
-.image-slot:nth-child(2n) {
-  margin-right: 0;
-}
+    .sidebar-section h3 {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
 
-.image-slot img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
+    .sidebar-meta-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      font-size: 0.8rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
 
-.image-slot img + span {
-  display: none;
-}
+    .sidebar-meta-item:last-child {
+      border-bottom: none;
+    }
 
-.image-slot span {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  margin-top: -7px;
-  color: #667085;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;
-}
+    .sidebar-meta-item strong {
+      color: rgba(255, 255, 255, 0.6);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+    }
 
-.notes-content,
-.payment-content {
-  margin: 0;
-}
+    .sidebar-meta-item span {
+      color: var(--white);
+      font-weight: 600;
+    }
 
-.condition {
-  border-top: 1px solid #e4e7ec;
-  padding: 8px 0;
-}
+    .sidebar-info strong {
+      font-size: 0.9rem;
+      display: block;
+      margin-bottom: 6px;
+      color: var(--white);
+    }
 
-.condition strong {
-  float: left;
-  width: 34%;
-  color: #475467;
-}
+    .sidebar-info p {
+      font-size: 0.75rem;
+      line-height: 1.7;
+      color: rgba(255, 255, 255, 0.75);
+    }
 
-.condition span,
-.condition .payment-content {
-  float: right;
-  width: 64%;
-}
+    .sidebar-footer {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      text-align: center;
+    }
 
-.conditions {
-  width: 100%;
-  border-collapse: collapse;
-}
+    .sidebar-footer p {
+      font-size: 0.7rem;
+      color: rgba(255, 255, 255, 0.5);
+      line-height: 1.6;
+    }
 
-.conditions th,
-.conditions td {
-  border: 1px solid #d9e0e8;
-  padding: 9px;
-  text-align: left;
-  vertical-align: top;
-}
+    /* ===== MAIN CONTENT ===== */
+    .main-cell {
+      display: table-cell;
+      vertical-align: top;
+      width: auto;
+    }
 
-.conditions th {
-  width: 34%;
-  color: #475467;
-  background: #f6f8fb;
-}
+    .main-content {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
 
-.signatures {
-  width: 100%;
-  margin-top: 32px;
-}
+    /* Header Card */
+    .header-card {
+      background: var(--white);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border);
+    }
 
-.signatures div {
-  float: left;
-  width: 48%;
-  border-top: 1px solid #98a2b3;
-  padding-top: 8px;
-  color: #667085;
-}
+    .header-title h1 {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
 
-.signatures div:last-child {
-  float: right;
-}
+    .header-title p {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
 
-footer {
-  margin-top: 22px;
-  padding-top: 10px;
-  border-top: 1px solid #d9e0e8;
-  color: #667085;
-  font-size: 9px;
-}
+    .status-badge {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
+      color: var(--primary);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: var(--shadow-sm);
+      white-space: nowrap;
+    }
 
-.header {
-  width: 100%;
-  border-bottom: 1px solid #d0d5dd;
-  padding-bottom: 16px;
-  margin-bottom: 26px;
-}
+    /* Stats Row */
+    .stats-row {
+      display: table;
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 12px 0;
+    }
 
-.brand {
-  float: left;
-  width: 58%;
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
+    .stats-row .stat-box {
+      display: table-cell;
+      width: 33.33%;
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+      vertical-align: top;
+    }
 
-.meta {
-  float: right;
-  width: 38%;
-  color: #667085;
-  text-align: right;
-}
+    .stat-inner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
 
-.intro {
-  border-bottom: 1px solid #d0d5dd;
-  padding-bottom: 20px;
-  margin-bottom: 22px;
-}
+    .stat-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: var(--white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
 
-.intro h1 {
-  font-size: 28px;
-  font-weight: 500;
-}
+    .stat-text h3 {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 3px;
+    }
 
-.intro p {
-  margin-top: 6px;
-  color: #667085;
-}
+    .stat-text p {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+    }
 
-.identity {
-  width: 100%;
-  margin-bottom: 22px;
-}
+    /* Total Highlight */
+    .total-highlight {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--white);
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
 
-.identity article {
-  float: left;
-  width: 48%;
-}
+    .total-highlight::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      right: -5%;
+      width: 180px;
+      height: 180px;
+      background: rgba(248, 216, 103, 0.06);
+      border-radius: 50%;
+    }
 
-.identity article:last-child {
-  float: right;
-}
+    .total-highlight span {
+      font-size: 0.9rem;
+      font-weight: 600;
+      opacity: 0.9;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: relative;
+      z-index: 1;
+    }
 
-.total {
-  border-top: 1px solid #d0d5dd;
-  border-bottom: 1px solid #d0d5dd;
-  padding: 15px 0;
-  margin-bottom: 22px;
-}
+    .total-highlight strong {
+      font-size: 1.6rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: relative;
+      z-index: 1;
+    }
 
-.total span {
-  float: left;
-  color: #667085;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
+    /* Panels Grid */
+    .panels-row {
+      display: table;
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 14px 0;
+    }
 
-.total strong {
-  float: right;
-  font-size: 24px;
-  font-weight: 500;
-}
+    .panels-row .panel {
+      display: table-cell;
+      width: 50%;
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      vertical-align: top;
+    }
 
-.section {
-  border-bottom: 1px solid #e4e7ec;
-  padding-bottom: 16px;
-  margin-bottom: 18px;
-}
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--border);
+    }
 
-/* Dynamic placeholder values must remain readable in the generated PDF. */
-.document h1,
-.document p,
-.document li,
-.document td,
-.document footer,
-.document .brand,
-.document .meta,
-.document .doc-meta,
-.document .doc-meta strong,
-.document .doc-meta span,
-.document .reference,
-.document .reference strong,
-.document .reference span,
-.document .card strong,
-.document .total strong,
-.document .total-band strong,
-.document .price strong,
-.document .banner span,
-.document .banner h1,
-.document .banner-meta,
-.document .banner-meta strong,
-.document .banner-meta small,
-.document .notes-content,
-.document .payment-content,
-.document .item-list,
-.document .empty-value,
-.document .condition span {
-  color: #000000;
-}
+    .panel-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .panel-header h2 {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .panel-full {
+      width: 100% !important;
+      display: block !important;
+      margin-bottom: 14px;
+    }
+
+    /* Work Table */
+    .work-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+
+    .work-table th {
+      background: var(--bg);
+      padding: 10px 12px;
+      text-align: left;
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 600;
+      border-bottom: 2px solid var(--border);
+    }
+
+    .work-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-light);
+    }
+
+    .work-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Tools */
+    .tools-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tool-tag {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      color: var(--text-light);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Images */
+    .image-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .image-item {
+      width: 90px;
+      height: 90px;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 2px solid var(--border);
+    }
+
+    .image-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Conditions */
+    .condition-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .condition-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px;
+      background: var(--bg);
+      border-radius: var(--radius-sm);
+      border-left: 3px solid var(--accent);
+    }
+
+    .condition-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--white);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+    }
+
+    .condition-text strong {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .condition-text p,
+    .condition-text div {
+      color: var(--text-light);
+      font-size: 0.8rem;
+    }
+
+    /* Notes */
+    .notes-content {
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+      border: 1px solid #fcd34d;
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      color: #92400e;
+      font-size: 0.8rem;
+      line-height: 1.7;
+    }
+
+    /* Signatures */
+    .signatures-row {
+      display: table;
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 40px 0;
+    }
+
+    .signature-box {
+      display: table-cell;
+      width: 50%;
+      text-align: center;
+      padding-top: 50px;
+      border-top: 2px solid var(--border);
+      color: var(--text-light);
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+
+    /* ===== PRINT / PDF FIXES ===== */
+    @media print {
+      body {
+        background: white;
+      }
+
+      .sidebar,
+      .total-highlight {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .panel,
+      .stat-box,
+      .condition-item,
+      .tool-tag,
+      .image-item,
+      .signature-box {
+        break-inside: avoid;
+      }
+    }
   </style>
 </head>
 
 <body>
   <main class="document">
-    <header class="header">
-      <div class="brand">{{COMPANY_NAME}}</div>
-      <div class="meta">OrÃ§amento NÂº {{BUDGET_NUMBER}}<br>{{DATE}}</div>
-    </header>
+    <div class="dashboard-table">
+      <div class="dashboard-row">
 
-    <section class="intro">
-      <h1>{{DOCUMENT_TITLE}}</h1>
-      <p>{{LAYOUT_NAME}}</p>
-    </section>
+        <!-- ===== SIDEBAR ===== -->
+        <div class="sidebar-cell">
+          <div class="sidebar">
+            <div class="sidebar-brand">
+              <img src="../image/logo-BSS.png" alt="Grupo BSS">
+              <div class="brand">{{COMPANY_NAME}}</div>
+              <div class="subtitle">Revestimentos e Decorações</div>
+            </div>
 
-    <section class="identity">
-      <article>
-        <h2>Empresa</h2>
-        <p>
-          <strong>{{COMPANY_NAME}}</strong><br>{{COMPANY_LEGAL_NAME}}<br>{{COMPANY_ADDRESS}}<br>{{COMPANY_POSTAL}}<br>{{COMPANY_SITE}}<br>{{COMPANY_EMAIL}}<br>{{COMPANY_PHONE}}
-        </p>
-      </article>
-      <article>
-        <h2>Cliente</h2>
-        <p><strong>{{CLIENT_NAME}}</strong><br>{{CLIENT_ADDRESS}}<br>{{CLIENT_POSTAL}}</p>
-      </article>
-    </section>
+            <div class="sidebar-section">
+              <h3>
+                <i data-lucide="file-text" style="width: 12px; height: 12px;"></i>
+                Documento
+              </h3>
+              <div class="sidebar-meta-item">
+                <strong>Nº</strong>
+                <span>{{BUDGET_NUMBER}}</span>
+              </div>
+              <div class="sidebar-meta-item">
+                <strong>Data</strong>
+                <span>{{DATE}}</span>
+              </div>
+            </div>
 
-    <section class="total">
-      <span>Total sem IVA</span>
-      <strong>{{TOTAL}}</strong>
-    </section>
+            <div class="sidebar-section">
+              <h3>
+                <i data-lucide="building-2" style="width: 12px; height: 12px;"></i>
+                Empresa
+              </h3>
+              <div class="sidebar-info">
+                <strong>{{COMPANY_NAME}}</strong>
+                <p>
+                  {{COMPANY_LEGAL_NAME}}<br>
+                  {{COMPANY_ADDRESS}}<br>
+                  {{COMPANY_POSTAL}}<br>
+                  {{COMPANY_SITE}}<br>
+                  {{COMPANY_EMAIL}}<br>
+                  {{COMPANY_PHONE}}
+                </p>
+              </div>
+            </div>
 
-    <section class="section">
-      <h2>DescriÃ§Ã£o dos Trabalhos</h2>
-      {{WORK_ITEMS}}
-    </section>
+            <div class="sidebar-section">
+              <h3>
+                <i data-lucide="user" style="width: 12px; height: 12px;"></i>
+                Cliente
+              </h3>
+              <div class="sidebar-info">
+                <strong>{{CLIENT_NAME}}</strong>
+                <p>
+                  {{CLIENT_ADDRESS}}<br>
+                  {{CLIENT_POSTAL}}
+                </p>
+              </div>
+            </div>
 
-    <section class="section">
-      <h2>Ferramentas</h2>
-      {{TOOLS}}
-    </section>
+            <div class="sidebar-footer">
+              <p>www.grupobss.com<br>+351 934 654 132</p>
+            </div>
+          </div>
+        </div>
 
-    <section class="section image-section">
-      <h2>Imagens</h2>
-      {{IMAGES}}
-    </section>
+        <!-- ===== MAIN CONTENT ===== -->
+        <div class="main-cell">
+          <div class="main-content">
 
-    <section class="section">
-      <h2>Condi??es</h2>
-      <div class="condition"><strong>Prazo de conclus?o</strong><span>{{DEADLINE}}</span></div>
-      <div class="condition"><strong>Garantia</strong><span>{{WARRANTY}}</span></div>
-      <div class="condition"><strong>Pagamento</strong>
-        <div class="payment-content">{{PAYMENT}}</div>
+            <!-- Header -->
+            <div class="header-card">
+              <div class="header-title">
+                <h1>
+                  <i data-lucide="file-text" style="width: 20px; height: 20px; color: var(--primary);"></i>
+                  {{DOCUMENT_TITLE}}
+                </h1>
+              </div>
+              <div class="status-badge">
+                <i data-lucide="circle-check" style="width: 14px; height: 14px;"></i>
+                Orçamento Ativo
+              </div>
+            </div>
+
+            <!-- Stats -->
+            <div class="stats-row">
+              <div class="stat-box">
+                <div class="stat-inner">
+                  <div class="stat-icon">
+                    <i data-lucide="clock" style="width: 18px; height: 18px;"></i>
+                  </div>
+                  <div class="stat-text">
+                    <h3>Prazo</h3>
+                    <p>{{DEADLINE}}</p>
+                  </div>
+                </div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-inner">
+                  <div class="stat-icon">
+                    <i data-lucide="award" style="width: 18px; height: 18px;"></i>
+                  </div>
+                  <div class="stat-text">
+                    <h3>Garantia</h3>
+                    <p>{{WARRANTY}}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Total Highlight -->
+            <div class="total-highlight">
+              <span>
+                <i data-lucide="calculator" style="width: 20px; height: 20px;"></i>
+                Valor Total do Orçamento
+              </span>
+              <strong>
+                <i data-lucide="euro" style="width: 24px; height: 24px;"></i>
+                {{TOTAL}}
+              </strong>
+            </div>
+
+            <!-- Panels Row 1 -->
+            <div class="panels-row">
+              <div class="panel">
+                <div class="panel-header">
+                  <div class="panel-icon">
+                    <i data-lucide="clipboard-list" style="width: 16px; height: 16px;"></i>
+                  </div>
+                  <h2>Descrição dos Trabalhos</h2>
+                </div>
+                {{WORK_ITEMS}}
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <div class="panel-icon">
+                    <i data-lucide="wrench" style="width: 16px; height: 16px;"></i>
+                  </div>
+                  <h2>Ferramentas</h2>
+                </div>
+                {{TOOLS}}
+              </div>
+            </div>
+
+            <!-- Panels Row 2 -->
+            <div class="panels-row">
+              <div class="panel">
+                <div class="panel-header">
+                  <div class="panel-icon">
+                    <i data-lucide="shield-check" style="width: 16px; height: 16px;"></i>
+                  </div>
+                  <h2>Condições</h2>
+                </div>
+                <div class="condition-list">
+                  <div class="condition-item">
+                    <div class="condition-icon">
+                      <i data-lucide="clock" style="width: 14px; height: 14px;"></i>
+                    </div>
+                    <div class="condition-text">
+                      <strong>Prazo de conclusão</strong>
+                      <p>{{DEADLINE}}</p>
+                    </div>
+                  </div>
+                  <div class="condition-item">
+                    <div class="condition-icon">
+                      <i data-lucide="award" style="width: 14px; height: 14px;"></i>
+                    </div>
+                    <div class="condition-text">
+                      <strong>Garantia</strong>
+                      <p>{{WARRANTY}}</p>
+                    </div>
+                  </div>
+                  <div class="condition-item">
+                    <div class="condition-icon">
+                      <i data-lucide="credit-card" style="width: 14px; height: 14px;"></i>
+                    </div>
+                    <div class="condition-text">
+                      <strong>Pagamento</strong>
+                      <div class="payment-content">{{PAYMENT}}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <div class="panel-icon">
+                    <i data-lucide="sticky-note" style="width: 16px; height: 16px;"></i>
+                  </div>
+                  <h2>Notas</h2>
+                </div>
+                <div class="notes-content">{{NOTES}}</div>
+              </div>
+            </div>
+
+            <!-- Signatures -->
+            <div class="panel panel-full">
+              <div class="panel-header">
+                <div class="panel-icon">
+                  <i data-lucide="pen-tool" style="width: 16px; height: 16px;"></i>
+                </div>
+                <h2>Assinaturas</h2>
+              </div>
+              <div class="signatures-row">
+                <div class="signature-box">Assinatura Grupo BSS</div>
+                <div class="signature-box">Assinatura Cliente</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
       </div>
-    </section>
-
-    <section class="section notes">
-      <h2>Notas</h2>
-      <div class="notes-content">{{NOTES}}</div>
-    </section>
-
-    <section class="signatures">
-      <div>Assinatura Grupo BSS</div>
-      <div>Assinatura Cliente</div>
-    </section>
+    </div>
   </main>
+
+  <script>
+    lucide.createIcons();
+  </script>
 </body>
 
 </html>
-
-
