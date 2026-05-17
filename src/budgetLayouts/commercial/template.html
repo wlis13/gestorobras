@@ -17,15 +17,24 @@
       box-sizing: border-box;
     }
 
+    :root {
+      --azul-escuro: #003552;
+      --azul-medio: #4d68bb;
+      --dourado-escuro: #CB8B19;
+      --dourado-claro: #F8D867;
+      --cinza-medio: #A9AAAB;
+      --cinza-claro: #E6E7E3;
+    }
+
     body {
       font-family: Arial, sans-serif;
-      background: #f2f5f7;
+      background: var(--cinza-claro);
       color: #1c1c1c;
     }
 
     .document {
       margin: auto;
-      background: #ffffff;
+      background: var(--cinza-claro);
     }
 
     /* ========================================
@@ -34,7 +43,10 @@
 
     .banner {
       width: 100%;
-      background: #39b5e7;
+      background-image: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)), url('../image/industry-image1.png');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
       padding: 32px 38px;
       display: flex;
       justify-content: space-between;
@@ -76,7 +88,8 @@
 
     #main-logo {
       width: 150px;
-      object-fit: contain;
+      border-radius: 10px;
+      margin-bottom: 10px;
     }
 
     .banner-content span {
@@ -107,7 +120,6 @@
     }
 
     .banner-box {
-      background: rgba(255, 255, 255, 0.7);
       min-width: 120px;
       padding: 18px;
       border-radius: 6px;
@@ -121,23 +133,34 @@
       display: block;
       font-size: 11px;
       font-weight: 700;
-      color: #0d4561;
+      color: var(--dourado-claro);
       letter-spacing: 1px;
       margin-bottom: 8px;
+      background-color: var(--azul-escuro);
+      padding: 10px;
+      border-radius: 5px;
+      box-shadow: 1px 1px 2px var(--dourado-claro);
     }
 
     .banner-box strong {
+      background-color: var(--dourado-claro);
       display: block;
       font-size: 14px;
       color: #003552;
       margin-bottom: 14px;
+      padding: 10px;
+      border-radius: 5px;
     }
 
     .banner-date {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background-color: var(--dourado-claro);
       font-size: 12px;
-      color: #555;
-      border-top: 1px solid #d9d9d9;
-      padding-top: 10px;
+      color: var(--azul-escuro);
+      padding: 10px;
+      border-radius: 5px;
     }
 
     /* ========================================
@@ -154,8 +177,8 @@
     }
 
     .cards article {
-      background: #f4f7f9;
-      border-left: 8px solid #39b5e7;
+      background: var(--azul-escuro);
+      border-left: 8px solid var(--dourado-claro);
       padding: 8px;
       min-height: 140px;
       margin: 2px;
@@ -174,14 +197,14 @@
     .cards strong {
       display: block;
       font-size: 16px;
-      color: #1c1c1c;
+      color: white;
       margin-bottom: 10px;
     }
 
     .cards p {
       font-size: 12px;
       line-height: 1.7;
-      color: #555;
+      color: white;
     }
 
     .cards .price {
@@ -290,6 +313,8 @@
       color: #555;
     }
 
+
+
     /* ========================================
    TABLE STYLE (SE PRECISAR)
 ======================================== */
@@ -340,7 +365,7 @@
   <main class="document">
     <section class="banner">
       <div class="banner-left">
-        <img id="main-logo" src="../image/Logo-completa-trasparent-background.png" alt="logo do Grupo BSS">
+        <img id="main-logo" src="../image/Bss-logo-retangular.png" alt="logo do Grupo BSS">
 
         <div class="banner-content">
           <span>{{COMPANY_NAME}}</span>
@@ -353,8 +378,10 @@
       </div>
 
       <aside class="banner-box">
-        <small>ORÇAMENTO</small>
-        <strong>#{{BUDGET_NUMBER}}</strong>
+        <div>
+          <small>ORÇAMENTO</small>
+          <strong>#{{BUDGET_NUMBER}}</strong>
+        </div>
 
         <div class="banner-date">
           {{DATE}}
@@ -375,7 +402,7 @@
       </article>
       <article class="price">
         <h2>Total sem IVA</h2>
-        <strong>{{TOTAL}}</strong>
+        <strong id="price">{{TOTAL}}</strong>
       </article>
     </section>
 
