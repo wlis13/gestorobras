@@ -41,6 +41,14 @@ const IMAGE_ASSETS = {
     module: require('./image/top-margin.png'),
     mimeType: 'image/png',
   },
+  '../image/background.jpg': {
+    module: require('./image/top-margin.png'),
+    mimeType: 'image/png',
+  },
+  '../image/industry-image1.png': {
+    module: require('./image/Bss-logo-retangular.png'),
+    mimeType: 'image/png',
+  },
 };
 
 const ICON_PATHS = {
@@ -93,15 +101,6 @@ const renderText = (value) => {
   return `<div>${nl2br(text)}</div>`;
 };
 
-const renderImagePlaceholders = () => `
-  <div class="image-grid">
-    ${Array.from({ length: 10 }, (_, index) => {
-      const number = String(index + 1).padStart(2, '0');
-      return `<div class="image-item image-slot" data-image-slot="${number}"><span>Imagem ${number}</span></div>`;
-    }).join('')}
-  </div>
-`;
-
 const replacePlaceholders = (template, values) =>
   Object.entries(values).reduce(
     (html, [key, value]) => html.replace(new RegExp(`{{${key}}}`, 'g'), () => value),
@@ -129,6 +128,70 @@ const stripLucideScripts = (html) =>
   html
     .replace(/<script[^>]*src=["']https:\/\/unpkg\.com\/lucide@latest["'][^>]*><\/script>/gi, '')
     .replace(/<script>\s*lucide\.createIcons\(\);\s*<\/script>/gi, '');
+
+const stripRemoteFontImports = (html) =>
+  html.replace(/@import\s+url\(["']?https:\/\/fonts\.googleapis\.com\/[^"')]+["']?\);\s*/gi, '');
+
+const removeDynamicImageSections = (html) =>
+  html
+    .replace(/<section\b[^>]*class=["'][^"']*\bimage-section\b[^"']*["'][\s\S]*?{{IMAGES}}[\s\S]*?<\/section>/gi, '')
+    .replace(/<section\b[^>]*>[\s\S]*?{{IMAGES}}[\s\S]*?<\/section>/gi, '');
+
+const PDF_LAYOUT_CSS = `
+  <style>
+    html,
+    body {
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    body {
+      overflow-x: hidden !important;
+    }
+
+    .document {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      overflow: visible !important;
+    }
+
+    img,
+    svg,
+    table {
+      max-width: 100% !important;
+    }
+
+    .card,
+    .panel,
+    .stat-box,
+    .condition-item,
+    .total-band,
+    .total-highlight,
+    article,
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .image-section,
+    .image-grid,
+    .image-slot {
+      display: none !important;
+    }
+  </style>
+`;
+
+const injectPdfLayoutCss = (html) =>
+  html.includes('</head>')
+    ? html.replace('</head>', `${PDF_LAYOUT_CSS}</head>`)
+    : `${PDF_LAYOUT_CSS}${html}`;
 
 const renderIconSvg = (name, attrs = '') => {
   const path = ICON_PATHS[name] || ICON_PATHS['circle-check'];
@@ -159,7 +222,10 @@ const inlineLocalImages = async (html) => {
   return processedHtml;
 };
 
-const prepareHtmlForPdf = async (html) => inlineLocalImages(inlineLucideIcons(html));
+const prepareHtmlForPdf = async (html) =>
+  inlineLocalImages(
+    injectPdfLayoutCss(stripRemoteFontImports(inlineLucideIcons(html)))
+  );
 
 export async function generateHtmlPdfFromLayout(form, layout) {
   const template = await loadTextAsset(layout.template);
@@ -168,7 +234,7 @@ export async function generateHtmlPdfFromLayout(form, layout) {
 
   const budgetNumber = formatBudgetNumber(form.numero, form.ano);
   const title = clean(form.trabalhos?.[0]?.descricao) || 'Orçamento';
-  const html = replacePlaceholders(template, {
+  const html = replacePlaceholders(removeDynamicImageSections(template), {
     LAYOUT_NAME: escapeHtml(layout.title),
     DOCUMENT_TITLE: escapeHtml(title),
     BUDGET_NUMBER: escapeHtml(budgetNumber),
@@ -190,7 +256,7 @@ export async function generateHtmlPdfFromLayout(form, layout) {
     WARRANTY: escapeHtml(form.garantia),
     PAYMENT: renderText(form.pagamento),
     NOTES: renderText(form.notas),
-    IMAGES: renderImagePlaceholders(),
+    IMAGES: '',
   });
   const pdfHtml = await prepareHtmlForPdf(html);
 
@@ -207,6 +273,7 @@ export async function generateHtmlPdfFromLayout(form, layout) {
     paddingTop: 0,
     paddingBottom: 0,
     bgColor: '#FFFFFF',
+    shouldPrintBackgrounds: true,
   });
 
   const filePath = result?.filePath;

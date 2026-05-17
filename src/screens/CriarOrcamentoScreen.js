@@ -219,7 +219,13 @@ export default function CriarOrcamentoScreen() {
       setNumero(nextNumber);
     } catch (e) {
       console.error(e);
-      Alert.alert('Erro', 'Não foi possível gerar o PDF. Tente novamente.');
+      const details = clean(e?.message || e?.toString?.());
+      Alert.alert(
+        'Erro',
+        details
+          ? `Não foi possível gerar o PDF.\n\nDetalhe: ${details}`
+          : 'Não foi possível gerar o PDF. Tente novamente.'
+      );
     } finally {
       setGenerating(false);
     }
