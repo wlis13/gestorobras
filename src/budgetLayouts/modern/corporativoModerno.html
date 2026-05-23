@@ -53,20 +53,29 @@
       background: var(--white);
       position: relative;
       overflow: hidden;
+      padding-bottom: 19.015%;
     }
 
     /* Margem superior */
     .top-margin {
       width: 100%;
       display: block;
+      height: 0;
       line-height: 0;
-      margin-bottom: -120px;
+      margin: 0;
+      overflow: hidden;
+      padding-top: 7.581%;
+      position: relative;
     }
 
     .top-margin img {
+      position: absolute;
+      top: 0;
+      left: 0;
       width: 100%;
       height: auto;
       display: block;
+      transform: translateY(-34.239%);
     }
 
     /* Header */
@@ -452,15 +461,30 @@
     /* Margem inferior */
     .bottom-margin {
       width: 100%;
+      max-width: 210mm;
       display: block;
+      height: 0;
       line-height: 0;
-      margin-top: -150px;
+      margin: 0;
+      overflow: hidden;
+      padding-top: 19.015%;
+      position: fixed;
+      left: 50%;
+      right: auto;
+      bottom: 0;
+      transform: translateX(-50%);
+      z-index: 10;
+      pointer-events: none;
     }
 
     .bottom-margin img {
+      position: absolute;
+      left: 0;
+      bottom: 0;
       width: 100%;
       height: auto;
       display: block;
+      transform: translateY(21.547%);
     }
 
     /* Print */

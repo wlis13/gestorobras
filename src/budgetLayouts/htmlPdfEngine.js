@@ -230,7 +230,7 @@ const prepareHtmlForPdf = async (html) =>
 export async function generateHtmlPdfFromLayout(form, layout) {
   const template = await loadTextAsset(layout.template);
 
-  assertTextAssetLoaded(template, 'template.html');
+  assertTextAssetLoaded(template, layout.templateFileName || 'template.html');
 
   const budgetNumber = formatBudgetNumber(form.numero, form.ano);
   const title = clean(form.trabalhos?.[0]?.descricao) || 'Orçamento';
