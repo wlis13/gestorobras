@@ -30,6 +30,7 @@ import RegisterScreen from '../screens/Auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/Auth/ForgotPasswordScreen';
 import ResetPasswordScreen from '../screens/Auth/ResetPasswordScreen';
 import { parseAuthParamsFromUrl } from '../utils/authRecovery';
+import { lockPortraitOrientation } from '../utils/screenOrientation';
 
 import { colors } from '../styles/globalStyles';
 
@@ -137,7 +138,7 @@ function AppStack({ onLogout }) {
     resetAnimValues();
     const navigableScreens = ['MaterialsList', 'CriarOrcamento', 'ChatQuestion'];
     if (navigableScreens.includes(screen) && navRef.current) {
-      navRef.current.navigate(screen);
+      navRef.current.push(screen);
     }
     // Linguagem and Configuracoes will be added later
   };
@@ -411,6 +412,13 @@ function parseFragment(url) {
 export default function AppNavigator() {
   const { user, loading, logout } = useAuth();
   const [resetSession, setResetSession] = useState(null);
+
+  useEffect(() => {
+    lockPortraitOrientation()
+      .catch((error) => {
+        console.warn('[Orientation] Nao foi possivel bloquear em retrato:', error?.message);
+      });
+  }, []);
 
   useEffect(() => {
     function handleUrl(url) {

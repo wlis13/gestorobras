@@ -2,7 +2,7 @@
 import React, { useRef, useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Image, Alert, Modal, NativeModules, Platform, ScrollView,
+  Alert, Modal, NativeModules, Platform, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,8 +10,10 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import { useObras } from '../context/ObraContext';
 import Button from '../components/Button';
+import CachedPhotoImage from '../components/CachedPhotoImage';
 import { colors } from '../styles/globalStyles';
 import { formatDate } from '../utils/helpers';
+import { getCachedPhotoUri } from '../utils/photoCache';
 
 const CATS = ['Antes', 'Durante', 'Depois'];
 const CAT_COLOR = { Antes: '#E91E63', Durante: '#2196F3', Depois: '#4CAF50' };
@@ -76,7 +78,7 @@ export default function FotosScreen({ route, navigation }) {
       toggleSelect(item.id);
     } else {
       const initialIndex = photos.findIndex((photo) => photo.id === item.id);
-      navigation.navigate('PhotoViewer', {
+      navigation.push('PhotoViewer', {
         photos,
         initialIndex: initialIndex >= 0 ? initialIndex : 0,
       });
@@ -106,7 +108,7 @@ export default function FotosScreen({ route, navigation }) {
         Alert.alert('Indisponível', 'Partilha não disponível neste dispositivo.');
         return;
       }
-      await Sharing.shareAsync(uri);
+      await Sharing.shareAsync(await getCachedPhotoUri(uri));
     } catch {
       Alert.alert('Erro', 'Não foi possível partilhar a foto.');
     } finally {
@@ -130,7 +132,7 @@ export default function FotosScreen({ route, navigation }) {
         return;
       }
       if (toShare.length === 1) {
-        await Sharing.shareAsync(toShare[0].uri);
+        await Sharing.shareAsync(await getCachedPhotoUri(toShare[0].uri));
       } else if (Platform.OS !== 'android') {
         Alert.alert('Indisponível', 'Partilha múltipla não disponível neste dispositivo.');
         return;
@@ -141,7 +143,8 @@ export default function FotosScreen({ route, navigation }) {
         );
         return;
       } else {
-        await NativeModules.MultipleImageShare.shareImages(toShare.map((photo) => photo.uri));
+        const shareUris = await Promise.all(toShare.map((photo) => getCachedPhotoUri(photo.uri)));
+        await NativeModules.MultipleImageShare.shareImages(shareUris);
       }
       cancelSelection();
     } catch {
@@ -191,8 +194,8 @@ export default function FotosScreen({ route, navigation }) {
     }
 
     const result = useCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, allowsMultipleSelection: true });
+      ? await ImagePicker.launchCameraAsync({ quality: 0.7 })
+      : await ImagePicker.launchImageLibraryAsync({ quality: 0.7, allowsMultipleSelection: true });
 
     if (result.canceled) return;
 
@@ -213,7 +216,7 @@ export default function FotosScreen({ route, navigation }) {
 
   const handleEdit = (photo) => {
     setMenuPhoto(null);
-    navigation.navigate('EditPhoto', { obraId, photo });
+    navigation.push('EditPhoto', { obraId, photo });
   };
 
   const handleShare = (photo) => {
@@ -292,6 +295,11 @@ export default function FotosScreen({ route, navigation }) {
         data={filtered}
         keyExtractor={(item) => item.id}
         numColumns={3}
+        initialNumToRender={9}
+        maxToRenderPerBatch={6}
+        updateCellsBatchingPeriod={50}
+        windowSize={5}
+        removeClippedSubviews
         contentContainerStyle={[styles.grid, filtered.length === 0 && { flex: 1 }]}
         ListEmptyComponent={
           <View style={styles.empty}>
@@ -311,8 +319,8 @@ export default function FotosScreen({ route, navigation }) {
                 delayLongPress={350}
                 activeOpacity={0.85}
               >
-                <Image
-                  source={{ uri: item.uri }}
+                <CachedPhotoImage
+                  uri={item.uri}
                   style={[styles.thumbImg, isSelected && styles.thumbSelected]}
                 />
               </TouchableOpacity>
@@ -414,7 +422,7 @@ export default function FotosScreen({ route, navigation }) {
             {/* Cabeçalho: miniatura + categoria */}
             <View style={styles.menuHeader}>
               {menuPhoto && (
-                <Image source={{ uri: menuPhoto.uri }} style={styles.menuThumb} />
+                <CachedPhotoImage uri={menuPhoto.uri} style={styles.menuThumb} />
               )}
               <View>
                 <Text style={styles.menuHeaderTxt}>

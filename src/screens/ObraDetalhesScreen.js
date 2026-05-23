@@ -110,7 +110,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
             {isAdmin && (
               <TouchableOpacity
                 style={[styles.editBtn, sharedControlStyle]}
-                onPress={() => navigation.navigate('EditObra', { obraId })}
+                onPress={() => navigation.push('EditObra', { obraId })}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 onLayout={({ nativeEvent }) => {
                   const { width, height } = nativeEvent.layout;
@@ -207,7 +207,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
             iconName="cube-outline"
             label="Materiais utilizados e planeados para a obra"
             btnLabel="Abrir Materiais"
-            onPress={() => navigation.navigate('Materiais', { obraId })}
+            onPress={() => navigation.push('Materiais', { obraId })}
             count={obra.materials?.length}
           />
         )}
@@ -216,7 +216,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
             iconName="flash-outline"
             label="Registar e ver atividades da obra"
             btnLabel="Abrir Atividades"
-            onPress={() => navigation.navigate('Atividades', { obraId })}
+            onPress={() => navigation.push('Atividades', { obraId })}
             count={obra.activities?.length}
           />
         )}
@@ -225,7 +225,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
             iconName="camera-outline"
             label="Galeria com fotos organizadas por fase"
             btnLabel="Abrir Galeria"
-            onPress={() => navigation.navigate('Fotos', { obraId })}
+            onPress={() => navigation.push('Fotos', { obraId })}
             count={obra.photos?.length}
           />
         )}
@@ -234,7 +234,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
             iconName="document-outline"
             label="PDFs, orçamentos, contratos e propostas"
             btnLabel="Abrir Documentos"
-            onPress={() => navigation.navigate('Documentos', { obraId })}
+            onPress={() => navigation.push('Documentos', { obraId })}
             count={obra.documents?.length}
           />
         )}
@@ -510,7 +510,7 @@ function InfoTab({ obra, navigation, isAdmin }) {
             <TouchableOpacity
               key={a.screen}
               style={styles.quickAction}
-              onPress={() => navigation.navigate(a.screen, { obraId })}
+              onPress={() => navigation.push(a.screen, { obraId })}
             >
               <Ionicons name={a.iconName} size={26} color={colors.primary} />
               <Text style={styles.qaLabel}>{a.label}</Text>

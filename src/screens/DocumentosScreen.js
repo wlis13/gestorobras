@@ -147,7 +147,7 @@ export default function DocumentosScreen({ route, navigation }) {
 
   const handleEdit = (doc) => {
     setMenuDoc(null);
-    navigation.navigate('EditDocument', { obraId, document: doc });
+    navigation.push('EditDocument', { obraId, document: doc });
   };
 
   const handleShare = async (doc) => {

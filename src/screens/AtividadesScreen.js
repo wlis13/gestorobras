@@ -19,7 +19,7 @@ export default function AtividadesScreen({ route, navigation }) {
 
   const handleEdit = (activity) => {
     setMenuActivity(null);
-    navigation.navigate('CreateActivity', { obraId, activity });
+    navigation.push('CreateActivity', { obraId, activity });
   };
 
   const handleShare = async (activity) => {
@@ -122,7 +122,7 @@ export default function AtividadesScreen({ route, navigation }) {
 
       <TouchableOpacity
         style={styles.fab}
-        onPress={() => navigation.navigate('CreateActivity', { obraId })}
+        onPress={() => navigation.push('CreateActivity', { obraId })}
       >
         <Ionicons name="add" size={34} color={colors.text} />
       </TouchableOpacity>

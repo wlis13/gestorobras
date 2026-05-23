@@ -97,7 +97,7 @@ export default function HomeScreen({ navigation }) {
           <Card
             obra={item}
             onPress={() =>
-              navigation.navigate('ObraDetalhes', {
+              navigation.push('ObraDetalhes', {
                 obraId: item.id,
                 obraName: item.name,
               })
@@ -133,7 +133,7 @@ export default function HomeScreen({ navigation }) {
       {/* FAB */}
       <TouchableOpacity
         style={styles.fab}
-        onPress={() => navigation.navigate('NovaObra')}
+        onPress={() => navigation.push('NovaObra')}
         activeOpacity={0.85}
       >
         <Ionicons name="add" size={34} color={colors.text} />

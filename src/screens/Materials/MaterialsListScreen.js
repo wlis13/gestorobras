@@ -160,7 +160,7 @@ export default function MaterialsListScreen({ navigation }) {
                 <>
                   <TouchableOpacity
                     style={styles.editBtn}
-                    onPress={() => navigation.navigate('CreateMaterial', { materialId: item.id })}
+                    onPress={() => navigation.push('CreateMaterial', { materialId: item.id })}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <Ionicons name="pencil-outline" size={20} color={colors.primary} />
@@ -184,7 +184,7 @@ export default function MaterialsListScreen({ navigation }) {
       {isAdmin && (
         <TouchableOpacity
           style={styles.fab}
-          onPress={() => navigation.navigate('CreateMaterial')}
+          onPress={() => navigation.push('CreateMaterial')}
         >
           <Ionicons name="add" size={34} color={colors.text} />
         </TouchableOpacity>

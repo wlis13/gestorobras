@@ -92,7 +92,7 @@ const buildAddress = ({ rua, numero, localidade }) =>
     .filter(Boolean)
     .join(', ');
 
-export default function CriarOrcamentoScreen() {
+export default function CriarOrcamentoScreen({ navigation }) {
   const [generating, setGenerating] = useState(false);
   const [selectedLayout, setSelectedLayout] = useState(null);
   const [budgetModalVisible, setBudgetModalVisible] = useState(false);
@@ -137,6 +137,25 @@ export default function CriarOrcamentoScreen() {
       mounted = false;
     };
   }, [ano]);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', (event) => {
+      if (budgetModalVisible || addressModalVisible || notesModalVisible) {
+        event.preventDefault();
+        setBudgetModalVisible(false);
+        setAddressModalVisible(false);
+        setNotesModalVisible(false);
+        return;
+      }
+
+      if (!selectedLayout) return;
+
+      event.preventDefault();
+      setSelectedLayout(null);
+    });
+
+    return unsubscribe;
+  }, [addressModalVisible, budgetModalVisible, navigation, notesModalVisible, selectedLayout]);
 
   const addItem = () => {
     if (trabalhos.length >= 12) return;

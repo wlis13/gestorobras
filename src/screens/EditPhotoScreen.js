@@ -1,13 +1,14 @@
 // src/screens/EditPhotoScreen.js
 import React, { useState } from 'react';
 import {
-  View, Text, Image, StyleSheet,
+  View, Text, StyleSheet,
   TouchableOpacity, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import Button from '../components/Button';
+import CachedPhotoImage from '../components/CachedPhotoImage';
 import { colors } from '../styles/globalStyles';
 
 const CATS = ['Antes', 'Durante', 'Depois'];
@@ -40,7 +41,7 @@ export default function EditPhotoScreen({ route, navigation }) {
     <SafeAreaView style={styles.container} edges={['bottom']}>
       {/* Preview da foto */}
       <View style={styles.previewWrap}>
-        <Image source={{ uri: photo.uri }} style={styles.preview} resizeMode="cover" />
+        <CachedPhotoImage uri={photo.uri} style={styles.preview} resizeMode="cover" />
       </View>
 
       {/* Seleção de categoria */}

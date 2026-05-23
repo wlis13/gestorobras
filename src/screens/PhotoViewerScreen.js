@@ -1,9 +1,8 @@
 // src/screens/PhotoViewerScreen.js
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   FlatList,
-  Image,
   StatusBar,
   StyleSheet,
   Text,
@@ -13,7 +12,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import CachedPhotoImage from '../components/CachedPhotoImage';
 import { formatDate } from '../utils/helpers';
+import { lockPortraitOrientation, unlockScreenOrientation } from '../utils/screenOrientation';
 
 const CAT_COLOR = { Antes: '#E91E63', Durante: '#2196F3', Depois: '#4CAF50' };
 
@@ -25,6 +26,7 @@ export default function PhotoViewerScreen({ route, navigation }) {
     Math.max(Number(route.params?.initialIndex) || 0, 0),
     Math.max(photos.length - 1, 0)
   );
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
 
   const closeViewer = useCallback(() => {
     navigation.goBack();
@@ -32,12 +34,23 @@ export default function PhotoViewerScreen({ route, navigation }) {
 
   useFocusEffect(
     useCallback(() => {
+      unlockScreenOrientation()
+        .catch((error) => {
+          console.warn('[PhotoViewer] Nao foi possivel liberar rotacao:', error?.message);
+        });
+
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
         closeViewer();
         return true;
       });
 
-      return () => subscription.remove();
+      return () => {
+        subscription.remove();
+        lockPortraitOrientation()
+          .catch((error) => {
+            console.warn('[PhotoViewer] Nao foi possivel voltar ao retrato:', error?.message);
+          });
+      };
     }, [closeViewer])
   );
 
@@ -59,10 +72,24 @@ export default function PhotoViewerScreen({ route, navigation }) {
     });
   }, []);
 
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToIndex({
+        index: currentIndex,
+        animated: false,
+      });
+    });
+  }, [currentIndex, width]);
+
+  const handleMomentumScrollEnd = useCallback((event) => {
+    const offsetX = event.nativeEvent.contentOffset.x;
+    setCurrentIndex(Math.round(offsetX / width));
+  }, [width]);
+
   const renderPhoto = useCallback(
     ({ item }) => (
       <View style={[styles.slide, { width, height }]}>
-        <Image source={{ uri: item.uri }} style={styles.image} resizeMode="contain" />
+        <CachedPhotoImage uri={item.uri} style={styles.image} resizeMode="contain" />
         <View style={styles.meta}>
           <View style={[styles.badge, { backgroundColor: CAT_COLOR[item.category] ?? '#666' }]}>
             <Text style={styles.badgeText}>{item.category}</Text>
@@ -86,6 +113,7 @@ export default function PhotoViewerScreen({ route, navigation }) {
         initialScrollIndex={initialIndex}
         getItemLayout={getItemLayout}
         onScrollToIndexFailed={handleScrollToIndexFailed}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
         renderItem={renderPhoto}
         showsHorizontalScrollIndicator={false}
         windowSize={3}
