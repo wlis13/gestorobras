@@ -158,13 +158,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    maxHeight: 48,
+    height: 52,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
     paddingVertical: 10,
+    minHeight: 52,
     gap: 6,
   },
   filterChip: {
