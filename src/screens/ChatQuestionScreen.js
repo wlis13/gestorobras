@@ -250,13 +250,6 @@ export default function ChatQuestionScreen({ navigation }) {
           >
             <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
           </TouchableOpacity>
-          <TouchableOpacity
-            style={s.nativeHeaderIcon}
-            onPress={() => setConversationsVisible(true)}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="ellipsis-horizontal" size={22} color="#FFFFFF" />
-          </TouchableOpacity>
         </View>
       ),
       headerRight: () => (

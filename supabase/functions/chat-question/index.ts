@@ -1,7 +1,7 @@
 import { buildInternetContext } from './services/internet/internetRouter.ts';
 import { extractPdfText } from './services/pdf/pdfExtractor.ts';
 import { indexPdfDocument } from './services/pdf/pdfIndexer.ts';
-import { searchDocumentChunks, type DocumentChunkMatch } from './services/pdf/vectorSearch.ts';
+import { searchDocumentChunksHybrid, type DocumentChunkMatch } from './services/pdf/vectorSearch.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -591,11 +591,20 @@ const buildAttachmentContext = async (attachments: Attachment[]) => {
 };
 
 const knowledgeFiles = [
+  'personal.md',
   'microcimento/microcimento.md',
   'Epoxi/epoxy.md',
   'PU/pu.md',
   'terrazzo.md',
   'ficar-materials.md',
+  'fichatecnica-materiais/A64R-revolution.md',
+  'fichatecnica-materiais/geoactivetop-B-525.md',
+  'fichatecnica-materiais/lecauno.md',
+  'fichatecnica-materiais/microdecor-microcimento.md',
+  'fichatecnica-materiais/Primario-epoxi-gn114EP.md',
+  'fichatecnica-materiais/primarioepoxi-gn123.md',
+  'fichatecnica-materiais/sikafloor151.md',
+  'fichatecnica-materiais/sikafloor264.md',
 ];
 const KNOWLEDGE_TEXT_EXTENSIONS = new Set([
   '.md',
@@ -643,7 +652,10 @@ const MIN_MEMORY_RELEVANCE_SCORE = 0.24;
 const MIN_KNOWLEDGE_NAME_SCORE = 0.14;
 const MIN_KNOWLEDGE_CONTENT_SCORE = 0.12;
 const TECHNICAL_SHEET_MATCH_COUNT = 3;
+const TECHNICAL_SHEET_CANDIDATE_COUNT = 18;
 const TECHNICAL_SHEET_MATCH_THRESHOLD = 0.52;
+const MIN_RERANK_CONFIDENCE = 0.42;
+const SEMANTIC_CACHE_SIMILARITY_THRESHOLD = 0.86;
 const MAX_MODEL_CONTEXT_TOKENS = 6000;
 const TARGET_MODEL_TOKENS_PER_REQUEST = 3600;
 const TOKEN_CHAR_RATIO = 3.4;
@@ -651,9 +663,12 @@ const SYSTEM_CONTEXT_TOKEN_BUDGET = 4200;
 const MAX_SYSTEM_CONTEXT_CHARS = Math.floor(SYSTEM_CONTEXT_TOKEN_BUDGET * TOKEN_CHAR_RATIO);
 const MAX_HISTORY_MESSAGE_CHARS = 450;
 const MAX_HISTORY_MESSAGES = 10;
-const MAX_APP_CONTEXT_CHARS = 1500;
-const MAX_USER_MEMORY_CONTEXT_CHARS = 500;
-const MAX_KNOWLEDGE_CONTEXT_CHARS = 900;
+const MAX_APP_CONTEXT_CHARS = 4200;
+const MAX_CONVERSATION_HISTORY_CONTEXT_CHARS = 1400;
+const MAX_USER_MEMORY_CONTEXT_CHARS = 800;
+const MAX_KNOWLEDGE_CONTEXT_CHARS = 1400;
+const MAX_OBRA_SUMMARY_ROWS = 30;
+const MAX_MATERIAL_SUMMARY_ROWS = 60;
 const MAX_KNOWLEDGE_FILE_CHARS = 800;
 const MAX_TECHNICAL_SHEET_CONTEXT_CHARS = 2500;
 const MAX_TECHNICAL_SHEET_TEXT_CHARS = 700;
@@ -664,7 +679,7 @@ const MAX_ATTACHMENT_BASE64_CHARS = 6 * 1024 * 1024;
 const MAX_ATTACHMENTS = 3;
 const MAX_IMAGES_FOR_MODEL = 2;
 const MAX_IMAGE_OCR_CONTEXT_CHARS = 2200;
-const MAX_USER_CONTEXT_CHARS = 6200;
+const MAX_USER_CONTEXT_CHARS = 7600;
 const MAX_MODEL_OUTPUT_TOKENS = 450;
 
 type ChatMessage = {
@@ -719,6 +734,47 @@ type PdfCandidate = {
   category?: string;
 };
 
+type IntentCategory =
+  | 'technical'
+  | 'financial'
+  | 'obra'
+  | 'materials'
+  | 'administrative'
+  | 'casual'
+  | 'document';
+
+type IntentProfile = {
+  primary: IntentCategory;
+  confidence: number;
+  needsTechnical: boolean;
+  needsObras: boolean;
+  needsMaterials: boolean;
+  needsFinancial: boolean;
+  needsKnowledge: boolean;
+  isCasual: boolean;
+  reasons: string[];
+};
+
+type ObservabilityMetrics = {
+  startedAt: number;
+  timings: Record<string, number>;
+  intent?: IntentProfile;
+  retrieval?: {
+    technicalThreshold?: number;
+    candidateChunks?: number;
+    rerankedChunks?: number;
+    averageSimilarity?: number;
+    bestSimilarity?: number;
+    usedSources?: string[];
+    fallbackReason?: string;
+  };
+  cache?: {
+    checked: boolean;
+    hit: boolean;
+    score: number;
+  };
+};
+
 const normalizeTextForMatch = (text: string) =>
   text
     .normalize('NFD')
@@ -762,6 +818,146 @@ const getSimilarity = (left: string, right: string) => {
   const union = new Set([...leftTokens, ...rightTokens]).size;
 
   return intersection / union;
+};
+
+const hasAnyKeyword = (normalizedText: string, keywords: string[]) =>
+  keywords.some((keyword) => normalizedText.includes(normalizeTextForMatch(keyword)));
+
+const getTechnicalSpecificity = (query: string) => {
+  const codeMatches = query.match(/\b[A-Za-z]{1,8}[-\s]?\d{2,5}[A-Za-z0-9-]*\b/g) || [];
+  const hasQuantity = /\b\d+(?:[,.]\d+)?\s*(m2|m²|kg|g|l|litro|litros|mm|cm|%)\b/i.test(query);
+
+  return {
+    hasCode: codeMatches.length > 0,
+    hasQuantity,
+    codes: unique(codeMatches.map((code) => code.replace(/\s+/g, ' ').trim())).slice(0, 5),
+  };
+};
+
+const classifyUserIntent = (query: string, attachments: Attachment[] = []): IntentProfile => {
+  const normalized = normalizeTextForMatch(query);
+  const scores: Record<IntentCategory, number> = {
+    technical: 0,
+    financial: 0,
+    obra: 0,
+    materials: 0,
+    administrative: 0,
+    casual: 0,
+    document: attachments.length > 0 ? 2 : 0,
+  };
+  const reasons: string[] = [];
+  const technicalSpecificity = getTechnicalSpecificity(query);
+
+  if (technicalSpecificity.hasCode) {
+    scores.technical += 3;
+    scores.materials += 2;
+    reasons.push(`codigo tecnico: ${technicalSpecificity.codes.join(', ')}`);
+  }
+
+  if (technicalSpecificity.hasQuantity) {
+    scores.technical += 1;
+    scores.financial += 1;
+    reasons.push('quantidade/medida detectada');
+  }
+
+  if (hasAnyKeyword(normalized, ['ficha tecnica', 'boletim tecnico', 'datasheet', 'tds', 'consumo', 'rendimento', 'densidade', 'mistura', 'cura', 'substrato', 'aplicacao', 'epoxi', 'epoxy', 'poliuretano', 'microcimento', 'sikafloor', 'gn123', 'gn114', 'a64r'])) {
+    scores.technical += 3;
+    scores.materials += 1;
+    reasons.push('termos tecnicos');
+  }
+
+  if (hasAnyKeyword(normalized, ['material', 'materiais', 'produto', 'produtos', 'catalogo', 'catálogo', 'fornecedor', 'preco do material', 'preço do material'])) {
+    scores.materials += 3;
+    reasons.push('materiais/catalogo');
+  }
+
+  if (hasAnyKeyword(normalized, ['obra', 'obras', 'cliente', 'clientes', 'andamento', 'status', 'atividade', 'atividades', 'documento', 'documentos', 'foto', 'fotos', 'servico', 'servicos'])) {
+    scores.obra += 3;
+    reasons.push('dados de obra');
+  }
+
+  if (hasAnyKeyword(normalized, ['orcamento', 'orçamento', 'custo', 'custos', 'preco', 'preço', 'valor', 'valores', 'margem', 'lucro', 'total', 'quanto preciso', 'quanto custa'])) {
+    scores.financial += 3;
+    scores.materials += 1;
+    reasons.push('financeiro/orcamento');
+  }
+
+  if (hasAnyKeyword(normalized, ['usuario', 'usuário', 'permissao', 'permissão', 'admin', 'configuracao', 'configuração', 'sistema', 'app', 'erro', 'bug', 'login'])) {
+    scores.administrative += 2;
+    reasons.push('administrativo/sistema');
+  }
+
+  if (
+    normalized.length <= 80 &&
+    hasAnyKeyword(normalized, ['oi', 'ola', 'olá', 'bom dia', 'boa tarde', 'boa noite', 'obrigado', 'obrigada', 'tudo bem'])
+  ) {
+    scores.casual += 3;
+    reasons.push('conversa casual');
+  }
+
+  const ranked = Object.entries(scores)
+    .sort((left, right) => right[1] - left[1]) as Array<[IntentCategory, number]>;
+  const [primary, primaryScore] = ranked[0];
+  const totalScore = Object.values(scores).reduce((sum, score) => sum + score, 0);
+  const isCasual = primary === 'casual' && primaryScore >= Math.max(scores.technical, scores.obra, scores.materials, scores.financial);
+
+  return {
+    primary: primaryScore > 0 ? primary : 'casual',
+    confidence: totalScore > 0 ? Math.min(1, primaryScore / Math.max(totalScore, 1) + 0.25) : 0.5,
+    needsTechnical: scores.technical > 0 || scores.materials >= 3,
+    needsObras: scores.obra > 0 || scores.financial > 0,
+    needsMaterials: scores.materials > 0 || scores.technical > 0 || scores.financial > 0,
+    needsFinancial: scores.financial > 0,
+    needsKnowledge: scores.technical > 0 || scores.administrative > 0 || scores.materials > 0,
+    isCasual,
+    reasons: reasons.length ? unique(reasons) : ['sem sinais fortes; contexto minimo'],
+  };
+};
+
+const formatIntentForContext = (intent: IntentProfile) => [
+  'CLASSIFICACAO DE INTENCAO',
+  `Tipo principal: ${intent.primary}`,
+  `Confianca heuristica: ${Math.round(intent.confidence * 100)}%`,
+  `Carregar tecnico: ${intent.needsTechnical ? 'sim' : 'nao'}`,
+  `Carregar obras: ${intent.needsObras ? 'sim' : 'nao'}`,
+  `Carregar materiais: ${intent.needsMaterials ? 'sim' : 'nao'}`,
+  `Carregar financeiro: ${intent.needsFinancial ? 'sim' : 'nao'}`,
+  `Motivos: ${intent.reasons.join(' | ')}`,
+].join('\n');
+
+const getAdaptiveTechnicalThreshold = (query: string, intent: IntentProfile) => {
+  const specificity = getTechnicalSpecificity(query);
+
+  if (specificity.hasCode || specificity.hasQuantity) return 0.62;
+  if (intent.primary === 'technical') return 0.5;
+  if (intent.primary === 'materials') return 0.48;
+  if (intent.primary === 'casual') return 0.7;
+
+  return 0.45;
+};
+
+const createObservabilityMetrics = (): ObservabilityMetrics => ({
+  startedAt: Date.now(),
+  timings: {},
+  cache: {
+    checked: false,
+    hit: false,
+    score: 0,
+  },
+});
+
+const measureAsync = async <T,>(
+  metrics: ObservabilityMetrics,
+  label: string,
+  work: () => Promise<T>
+) => {
+  const startedAt = Date.now();
+
+  try {
+    return await work();
+  } finally {
+    metrics.timings[label] = Date.now() - startedAt;
+  }
 };
 
 const detectMemoryCategory = (text: string) => {
@@ -929,6 +1125,45 @@ const isTechnicalSheetRequest = (query: string) => {
   ].some((keyword) => normalized.includes(normalizeTextForMatch(keyword)));
 };
 
+const isObrasDataRequest = (query: string) => {
+  const normalized = normalizeTextForMatch(query);
+  return [
+    'obra',
+    'obras',
+    'cliente',
+    'clientes',
+    'status',
+    'estado',
+    'andamento',
+    'atividade',
+    'atividades',
+    'documento',
+    'documentos',
+    'foto',
+    'fotos',
+    'servico',
+    'servicos',
+  ].some((keyword) => normalized.includes(normalizeTextForMatch(keyword)));
+};
+
+const isMaterialsDataRequest = (query: string) => {
+  const normalized = normalizeTextForMatch(query);
+  return [
+    'material',
+    'materiais',
+    'produto',
+    'produtos',
+    'catalogo',
+    'catálogo',
+    'consumo',
+    'preco',
+    'preço',
+    'ficha tecnica',
+    'ficha técnica',
+    'densidade',
+  ].some((keyword) => normalized.includes(normalizeTextForMatch(keyword)));
+};
+
 const fetchSupabaseRows = async (
   supabaseUrl: string,
   supabaseApiKey: string,
@@ -970,6 +1205,101 @@ const supabaseRestRequest = async (
     ...(init.headers ?? {}),
   },
 });
+
+const buildSemanticCacheKeyText = (query: string) =>
+  normalizeTextForMatch(query)
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const findSemanticCacheHit = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  query: string,
+  intent: IntentProfile
+) => {
+  const response = await supabaseRestRequest(
+    supabaseUrl,
+    supabaseAnonKey,
+    authorization,
+    `ai_semantic_cache?select=id,question,answer,intent,updated_at&intent=eq.${encodeURIComponent(intent.primary)}&order=updated_at.desc&limit=40`
+  );
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok || !Array.isArray(data)) {
+    if (!response.ok) console.warn('[chat-question] semantic cache unavailable', data);
+    return {
+      hit: null as null | { answer: string; score: number },
+      checked: response.ok,
+      score: 0,
+    };
+  }
+
+  const queryKey = buildSemanticCacheKeyText(query);
+  const best = data
+    .map((row: Record<string, unknown>) => ({
+      answer: readString(row, 'answer'),
+      score: Math.max(
+        getSimilarity(queryKey, buildSemanticCacheKeyText(readString(row, 'question'))),
+        getSimilarity(query, readString(row, 'question'))
+      ),
+    }))
+    .filter((item) => item.answer.length > 0)
+    .sort((left, right) => right.score - left.score)[0];
+
+  if (best && best.score >= SEMANTIC_CACHE_SIMILARITY_THRESHOLD) {
+    return {
+      hit: best,
+      checked: true,
+      score: best.score,
+    };
+  }
+
+  return {
+    hit: null,
+    checked: true,
+    score: best?.score || 0,
+  };
+};
+
+const saveSemanticCacheEntry = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  userId: string,
+  question: string,
+  answer: string,
+  intent: IntentProfile,
+  sources: string[]
+) => {
+  if (!question.trim() || !answer.trim()) return;
+  if (answer.includes('Limite temporario de tokens') || answer.includes('Nao foi possivel')) return;
+
+  const response = await supabaseRestRequest(
+    supabaseUrl,
+    supabaseAnonKey,
+    authorization,
+    'ai_semantic_cache',
+    {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        user_id: userId,
+        question: question.trim().slice(0, 700),
+        normalized_question: buildSemanticCacheKeyText(question).slice(0, 700),
+        answer: answer.trim().slice(0, 3500),
+        intent: intent.primary,
+        sources,
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    console.warn('[chat-question] could not save semantic cache entry', data);
+  }
+};
 
 const mapMemoryRows = (data: unknown): MemoryRecord[] => {
   if (!Array.isArray(data)) return [];
@@ -1197,6 +1527,91 @@ const getRelevantMemories = async (
   };
 };
 
+const summarizeConversationMessages = (
+  messages: Array<{ role: string; content: string; createdAt: string }>,
+  query: string
+) => {
+  if (messages.length === 0) return '';
+
+  const combined = messages
+    .map((message) => message.content)
+    .join(' ');
+  const tags = unique([
+    ...getTagsFromText(query),
+    ...getTagsFromText(combined),
+  ]).slice(0, 8);
+  const lastUserMessage = [...messages].reverse().find((message) => message.role === 'user');
+  const lastAssistantMessage = [...messages].reverse().find((message) => message.role === 'assistant');
+
+  return [
+    'RESUMO SEMANTICO DO HISTORICO',
+    tags.length ? `Topicos provaveis: ${tags.join(', ')}.` : '',
+    lastUserMessage ? `Ultima pergunta antiga relevante: ${trimToBudget(lastUserMessage.content, 260)}` : '',
+    lastAssistantMessage ? `Ultima resposta antiga relevante: ${trimToBudget(lastAssistantMessage.content, 260)}` : '',
+  ].filter(Boolean).join('\n');
+};
+
+const buildConversationHistoryContext = async (
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+  authorization: string,
+  query: string,
+  currentConversationId: string
+) => {
+  const messages = await fetchSupabaseRows(
+    supabaseUrl,
+    supabaseAnonKey,
+    authorization,
+    'ai_messages',
+    'select=conversation_id,role,content,created_at&order=created_at.desc&limit=60'
+  );
+
+  const normalizedMessages = messages
+    .map((row) => ({
+      conversationId: readString(row, 'conversation_id'),
+      role: readString(row, 'role') === 'assistant' ? 'assistant' : 'user',
+      content: readString(row, 'content'),
+      createdAt: readString(row, 'created_at'),
+    }))
+    .filter((message) => message.content.length > 0);
+
+  const ranked = normalizedMessages
+    .filter((message) => message.conversationId !== currentConversationId)
+    .map((message) => ({
+      message,
+      score: getSimilarity(message.content, query),
+    }))
+    .filter((item) => item.score >= 0.08)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 8)
+    .map((item) => item.message);
+
+  const recentFallback = normalizedMessages
+    .filter((message) => message.conversationId !== currentConversationId)
+    .slice(0, 5);
+  const selected = ranked.length ? ranked : recentFallback;
+
+  const text = selected.length
+    ? [
+      'HISTORICO PERSISTENTE DO CHATQUESTION',
+      'Resumo e trechos de conversas anteriores do usuario. Use somente quando ajudarem a responder a pergunta atual; nao trate como dados de obras se contradisserem o Supabase.',
+      summarizeConversationMessages(selected, query),
+      ...selected.map((message, index) =>
+        `${index + 1}. [${message.role}; ${message.createdAt || 'sem data'}] ${trimToBudget(message.content, 260)}`
+      ),
+    ].join('\n')
+    : 'HISTORICO PERSISTENTE DO CHATQUESTION\nNenhuma conversa anterior relevante foi encontrada.';
+
+  return {
+    text: trimContext(text, MAX_CONVERSATION_HISTORY_CONTEXT_CHARS),
+    stats: {
+      totalMessages: normalizedMessages.length,
+      selectedMessages: selected.length,
+      sample: selected.slice(0, 3).map((message) => message.content),
+    },
+  };
+};
+
 const formatObraForContext = (row: Record<string, unknown>, index: number) => {
   const activities = Array.isArray(row.activities) ? row.activities : [];
   const materials = Array.isArray(row.materials) ? row.materials : [];
@@ -1240,6 +1655,33 @@ const formatMaterialForContext = (row: Record<string, unknown>, index: number) =
   ].filter(Boolean).join(' | ');
 };
 
+const formatObraSummaryForContext = (row: Record<string, unknown>, index: number) => [
+  `${index + 1}. ${readString(row, 'name') || 'Obra sem nome'}`,
+  `cliente: ${readString(row, 'client') || 'nao informado'}`,
+  `status: ${readString(row, 'status') || 'nao informado'}`,
+].join(' | ');
+
+const formatMaterialSummaryForContext = (row: Record<string, unknown>, index: number) => [
+  `${index + 1}. ${readString(row, 'name') || 'Produto sem nome'}`,
+  `unidade: ${readString(row, 'unit') || 'nao informada'}`,
+].join(' | ');
+
+const formatLimitedSummary = (
+  rows: Record<string, unknown>[],
+  limit: number,
+  formatter: (row: Record<string, unknown>, index: number) => string
+) => {
+  if (!rows.length) return 'nenhum';
+
+  const visibleRows = rows.slice(0, limit).map(formatter);
+  const remaining = rows.length - visibleRows.length;
+
+  return [
+    ...visibleRows,
+    remaining > 0 ? `... mais ${remaining} registros nao detalhados neste resumo.` : '',
+  ].filter(Boolean).join('\n');
+};
+
 const getObraSearchText = (obra: Record<string, unknown>) => [
   readString(obra, 'name'),
   readString(obra, 'client'),
@@ -1272,6 +1714,26 @@ const rankRowsForQuery = (
   .sort((left, right) => right.score - left.score)
   .slice(0, limit)
   .map((item) => item.row);
+
+const fillSelectionWithRecentRows = (
+  selectedRows: Record<string, unknown>[],
+  allRows: Record<string, unknown>[],
+  limit: number
+) => {
+  const selectedIds = new Set(selectedRows.map((row) => readString(row, 'id')).filter(Boolean));
+  const filled = [...selectedRows];
+
+  for (const row of allRows) {
+    const id = readString(row, 'id');
+    if (id && selectedIds.has(id)) continue;
+
+    filled.push(row);
+    if (id) selectedIds.add(id);
+    if (filled.length >= limit) break;
+  }
+
+  return filled;
+};
 
 const fetchTechnicalSheetText = async (url: string) => {
   if (!/^https?:\/\//i.test(url)) {
@@ -1390,6 +1852,21 @@ const getDocumentIdentityScore = (match: DocumentChunkMatch, query: string) =>
     getSimilarity(`${match.title || ''} ${match.source_url || ''}`, query)
   );
 
+const getDocumentKeywordScore = (match: DocumentChunkMatch, query: string) => {
+  const queryTokens = new Set(tokenize(query));
+  const chunkTokens = new Set(tokenize(`${match.title || ''} ${match.section || ''} ${match.chunk_text || ''}`));
+  const overlap = queryTokens.size === 0
+    ? 0
+    : Array.from(queryTokens).filter((token) => chunkTokens.has(token)).length / queryTokens.size;
+  const technicalSpecificity = getTechnicalSpecificity(query);
+  const exactCodeBoost = technicalSpecificity.codes.some((code) =>
+    normalizeTextForMatch(`${match.title || ''} ${match.source_url || ''} ${match.chunk_text || ''}`)
+      .includes(normalizeTextForMatch(code))
+  ) ? 0.25 : 0;
+
+  return Math.min(1, overlap + exactCodeBoost);
+};
+
 const rankDocumentMatches = (matches: DocumentChunkMatch[], query: string, preferredCandidates: PdfCandidate[] = []) => {
   const preferredUrls = new Set(preferredCandidates.map((candidate) => candidate.url));
   const preferredNames = preferredCandidates.map((candidate) => candidate.name);
@@ -1401,16 +1878,25 @@ const rankDocumentMatches = (matches: DocumentChunkMatch[], query: string, prefe
         ...preferredNames.map((name) => getSimilarity(match.title || '', name)),
         preferredUrls.has(match.source_url) ? 1 : 0
       );
+      const keywordScore = getDocumentKeywordScore(match, query);
+      const sourceBoost = match.retrieval_source === 'hybrid'
+        ? 0.08
+        : match.retrieval_source === 'keyword'
+          ? 0.05
+          : 0;
 
       return {
         match,
-        score: (match.similarity || 0) * 0.55 + identityScore * 0.45,
+        score: Math.min(1, (match.similarity || 0) * 0.5 + identityScore * 0.25 + keywordScore * 0.25 + sourceBoost),
       };
     })
-    .filter((item) => item.score >= 0.4 || preferredUrls.has(item.match.source_url))
+    .filter((item) => item.score >= MIN_RERANK_CONFIDENCE || preferredUrls.has(item.match.source_url))
     .sort((left, right) => right.score - left.score)
     .slice(0, TECHNICAL_SHEET_MATCH_COUNT)
-    .map((item) => item.match);
+    .map((item) => ({
+      ...item.match,
+      similarity: Math.max(item.match.similarity || 0, item.score),
+    }));
 };
 
 const getPdfCandidatesForQuery = async (
@@ -1504,15 +1990,22 @@ const buildTechnicalSheetContext = async (
   supabaseAnonKey: string,
   authorization: string,
   userId: string,
-  query: string
+  query: string,
+  intent: IntentProfile,
+  metrics?: ObservabilityMetrics
 ) => {
-  if (!isTechnicalSheetRequest(query)) {
+  if (!intent.needsTechnical && !isTechnicalSheetRequest(query)) {
     return {
       text: 'FICHAS TECNICAS\nNenhuma ficha tecnica foi carregada porque a pergunta atual nao pediu esse tipo de informacao.',
       stats: {
         loadedCount: 0,
         matchedMaterials: [] as string[],
         notes: [] as string[],
+        candidateChunks: 0,
+        rerankedChunks: 0,
+        bestSimilarity: 0,
+        averageSimilarity: 0,
+        threshold: 0,
       },
     };
   }
@@ -1528,16 +2021,19 @@ const buildTechnicalSheetContext = async (
 
   const notes: string[] = [];
   let matches: DocumentChunkMatch[] = [];
+  let candidateMatches: DocumentChunkMatch[] = [];
+  const adaptiveThreshold = getAdaptiveTechnicalThreshold(query, intent);
 
   try {
-    matches = await searchDocumentChunks(
+    candidateMatches = await searchDocumentChunksHybrid(
       supabaseUrl,
       supabaseAnonKey,
       authorization,
       query,
-      TECHNICAL_SHEET_MATCH_COUNT,
-      TECHNICAL_SHEET_MATCH_THRESHOLD
+      TECHNICAL_SHEET_CANDIDATE_COUNT,
+      adaptiveThreshold
     );
+    matches = candidateMatches;
   } catch (error) {
     notes.push(error instanceof Error ? error.message : 'Busca vetorial indisponivel.');
   }
@@ -1553,20 +2049,44 @@ const buildTechnicalSheetContext = async (
     ));
 
     try {
-      matches = await searchDocumentChunks(
+      candidateMatches = await searchDocumentChunksHybrid(
         supabaseUrl,
         supabaseAnonKey,
         authorization,
         query,
-        TECHNICAL_SHEET_MATCH_COUNT,
-        TECHNICAL_SHEET_MATCH_THRESHOLD
+        TECHNICAL_SHEET_CANDIDATE_COUNT,
+        Math.min(adaptiveThreshold, TECHNICAL_SHEET_MATCH_THRESHOLD)
       );
+      matches = candidateMatches;
     } catch (error) {
       notes.push(error instanceof Error ? error.message : 'Busca vetorial indisponivel apos indexacao.');
     }
   }
 
   matches = rankDocumentMatches(matches, query, pdfCandidates);
+  const similarities = matches.map((match) => match.similarity || 0);
+  const bestSimilarity = similarities.length ? Math.max(...similarities) : 0;
+  const averageSimilarity = similarities.length
+    ? similarities.reduce((sum, similarity) => sum + similarity, 0) / similarities.length
+    : 0;
+  const usedSources = unique(matches.map((match) => match.title).filter(Boolean));
+
+  if (candidateMatches.length > 0 && matches.length === 0) {
+    notes.push('Chunks candidatos encontrados, mas nenhum passou pelo reranking minimo de confianca.');
+  }
+
+  if (metrics) {
+    metrics.retrieval = {
+      ...(metrics.retrieval || {}),
+      technicalThreshold: adaptiveThreshold,
+      candidateChunks: candidateMatches.length,
+      rerankedChunks: matches.length,
+      averageSimilarity,
+      bestSimilarity,
+      usedSources,
+      fallbackReason: matches.length === 0 ? 'sem chunk tecnico acima da confianca minima' : '',
+    };
+  }
 
   const loaded = await Promise.all(
     selected
@@ -1616,6 +2136,11 @@ const buildTechnicalSheetContext = async (
         ...notes,
         ...loaded.map((item) => item.note).filter(Boolean),
       ]),
+      candidateChunks: candidateMatches.length,
+      rerankedChunks: matches.length,
+      bestSimilarity,
+      averageSimilarity,
+      threshold: adaptiveThreshold,
     },
   };
 };
@@ -1793,6 +2318,18 @@ const extractImageTextContext = async (
 
 const getBaseFileName = (path: string) => path.split('/').pop() || path;
 
+const getKnowledgeCategory = (fileName: string) => {
+  const normalized = normalizeTextForMatch(fileName);
+
+  if (normalized.includes('fichatecnica') || normalized.includes('microcimento') || normalized.includes('epoxi') || normalized.includes('pu') || normalized.includes('terrazzo') || normalized.includes('sikafloor')) {
+    return 'tecnica';
+  }
+
+  if (normalized.includes('personal')) return 'conversacional';
+
+  return 'operacional';
+};
+
 const getFileExtension = (path: string) => {
   const fileName = getBaseFileName(path).toLowerCase();
   const dotIndex = fileName.lastIndexOf('.');
@@ -1898,10 +2435,15 @@ const getKnowledgeFileNames = async () => {
   return knowledgeFiles;
 };
 
-const getRelevantKnowledgeFileNames = async (query: string, includeAll = false) => {
+const getRelevantKnowledgeFileNames = async (
+  query: string,
+  includeAll = false,
+  intent?: IntentProfile
+) => {
   const availableFiles = await getKnowledgeFileNames();
 
   if (includeAll) return availableFiles;
+  if (intent?.isCasual && !intent.needsKnowledge) return [];
 
   const normalizedQuery = normalizeTextForMatch(query);
   const selected = knowledgeMatchers
@@ -1962,8 +2504,8 @@ const getRelevantKnowledgeFileNames = async (query: string, includeAll = false) 
   return [];
 };
 
-const buildKnowledgeContext = async (query: string, includeAll = false) => {
-  const fileNames = await getRelevantKnowledgeFileNames(query, includeAll);
+const buildKnowledgeContext = async (query: string, includeAll = false, intent?: IntentProfile) => {
+  const fileNames = await getRelevantKnowledgeFileNames(query, includeAll, intent);
   const allFileNames = await getKnowledgeFileNames();
   const loadedFiles = await Promise.all(
     fileNames.map(async (fileName) => {
@@ -1980,10 +2522,11 @@ const buildKnowledgeContext = async (query: string, includeAll = false) => {
 
         return {
           fileName,
+          category: getKnowledgeCategory(fileName),
           type: loaded.type,
           note: loaded.note,
           preview: trimmed.slice(0, 180).replace(/\s+/g, ' '),
-          content: `# Fonte: ${fileName}\n${trimContext(trimmed, MAX_KNOWLEDGE_FILE_CHARS)}`,
+          content: `# Fonte (${getKnowledgeCategory(fileName)}): ${fileName}\n${trimContext(trimmed, MAX_KNOWLEDGE_FILE_CHARS)}`,
         };
       } catch (error) {
         console.warn(`[chat-question] Could not load knowledge file ${fileName}`, error);
@@ -1995,7 +2538,7 @@ const buildKnowledgeContext = async (query: string, includeAll = false) => {
     })
   );
 
-  const files = loadedFiles.filter((file): file is { fileName: string; type: string; note: string; preview: string; content: string } =>
+  const files = loadedFiles.filter((file): file is { fileName: string; category: string; type: string; note: string; preview: string; content: string } =>
     Boolean(file && 'content' in file)
   );
   const errors = loadedFiles.filter((file): file is { fileName: string; error: string } =>
@@ -2003,11 +2546,11 @@ const buildKnowledgeContext = async (query: string, includeAll = false) => {
   );
   const text = files.length
     ? [
-      'MEMORIA PERSISTENTE EM ARQUIVOS KNOWLEDGE',
-      'Use estas informacoes somente quando forem relevantes para a pergunta atual.',
+      'KNOWLEDGE TECNICA, OPERACIONAL E CONVERSACIONAL',
+      'As fontes estao separadas por categoria. Use fichas tecnicas para fatos tecnicos, operacional para processos internos e conversacional apenas para preferencias/contexto do usuario.',
       ...files.map((file) => file.content),
     ].join('\n\n---\n\n')
-    : 'MEMORIA PERSISTENTE EM ARQUIVOS KNOWLEDGE\nNenhum arquivo de conhecimento foi necessario para esta pergunta.';
+    : 'KNOWLEDGE TECNICA, OPERACIONAL E CONVERSACIONAL\nNenhum arquivo de conhecimento foi necessario para esta pergunta.';
 
   console.log('[chat-question] Knowledge context built', {
     selectedFilesCount: fileNames.length,
@@ -2023,6 +2566,7 @@ const buildKnowledgeContext = async (query: string, includeAll = false) => {
     stats: {
       filesCount: files.length,
       files: files.map((file) => file.fileName),
+      categories: files.map((file) => `${file.fileName}:${file.category}`),
       availableFiles: allFileNames,
       previews: files.map((file) => `${file.fileName}: ${file.preview}`),
       errors: errors.map((file) => `${file.fileName}: ${file.error}`),
@@ -2079,12 +2623,12 @@ const buildDocumentStoreDiagnostics = async (
   let searchError = '';
 
   try {
-    matches = await searchDocumentChunks(
+    matches = await searchDocumentChunksHybrid(
       supabaseUrl,
       supabaseApiKey,
       authorization,
       query || 'ficha tecnica',
-      8,
+      12,
       0.35
     );
   } catch (error) {
@@ -2118,26 +2662,60 @@ const buildAppContext = async (
   supabaseUrl: string,
   supabaseAnonKey: string,
   authorization: string,
-  query: string
+  query: string,
+  intent: IntentProfile
 ) => {
+  if (intent.isCasual && !intent.needsObras && !intent.needsMaterials && !intent.needsFinancial) {
+    return {
+      text: 'CONTEXTO DO APP GESTOR DE OBRAS\nIntencao casual detectada; dados de obras e materiais nao foram carregados para evitar ruido.',
+      stats: {
+        obrasCount: 0,
+        materialsCount: 0,
+        selectedObrasCount: 0,
+        selectedMaterialsCount: 0,
+        obrasSample: [] as string[],
+        materialsSample: [] as string[],
+      },
+    };
+  }
+
   const [obras, materials] = await Promise.all([
     fetchSupabaseRows(supabaseUrl, supabaseAnonKey, authorization, 'obras', 'select=*&order=created_at.desc'),
     fetchSupabaseRows(supabaseUrl, supabaseAnonKey, authorization, 'materials', 'select=*&order=name.asc'),
   ]);
-  const selectedObras = rankRowsForQuery(obras, query, getObraSearchText, 3);
-  const selectedMaterials = rankRowsForQuery(materials, query, getMaterialSearchText, 5);
+  const wantsObras = intent.needsObras || isObrasDataRequest(query);
+  const wantsMaterials = intent.needsMaterials || isMaterialsDataRequest(query);
+  const selectedObras = fillSelectionWithRecentRows(
+    rankRowsForQuery(obras, query, getObraSearchText, wantsObras ? 8 : 4),
+    wantsObras ? obras : [],
+    wantsObras ? 8 : 4
+  );
+  const selectedMaterials = fillSelectionWithRecentRows(
+    rankRowsForQuery(materials, query, getMaterialSearchText, wantsMaterials ? 10 : 5),
+    wantsMaterials ? materials : [],
+    wantsMaterials ? 10 : 5
+  );
 
   const context = [
     'CONTEXTO DO APP GESTOR DE OBRAS',
+    'Estas linhas vieram diretamente das tabelas Supabase `obras` e `materials` acessiveis pelo usuario autenticado.',
     `Total de obras disponiveis para este usuario: ${obras.length}`,
+    `Resumo compacto das obras:\n${formatLimitedSummary(obras, MAX_OBRA_SUMMARY_ROWS, formatObraSummaryForContext)}`,
+    'Detalhes de obras selecionadas:',
     selectedObras.length
       ? selectedObras.map(formatObraForContext).join('\n')
-      : 'Nenhuma obra diretamente relevante para a pergunta atual foi incluida no contexto.',
+      : wantsObras
+        ? 'A pergunta parece pedir obras, mas nenhuma obra foi retornada pelo Supabase para este usuario.'
+        : 'Nenhuma obra diretamente relevante para a pergunta atual foi incluida no contexto.',
     '',
     `Total de produtos/materiais disponiveis para este usuario: ${materials.length}`,
+    `Resumo compacto dos produtos/materiais:\n${formatLimitedSummary(materials, MAX_MATERIAL_SUMMARY_ROWS, formatMaterialSummaryForContext)}`,
+    'Detalhes de produtos/materiais selecionados:',
     selectedMaterials.length
       ? selectedMaterials.map(formatMaterialForContext).join('\n')
-      : 'Nenhum produto/material diretamente relevante para a pergunta atual foi incluido no contexto.',
+      : wantsMaterials
+        ? 'A pergunta parece pedir materiais, mas nenhum material foi retornado pelo Supabase para este usuario.'
+        : 'Nenhum produto/material diretamente relevante para a pergunta atual foi incluido no contexto.',
   ].join('\n');
 
   return {
@@ -2254,6 +2832,20 @@ Deno.serve(async (req) => {
 
   const lastUserMessageRaw = getLastUserMessage(messages);
   const lastUserMessage = normalizeTextForMatch(lastUserMessageRaw);
+  const metrics = createObservabilityMetrics();
+  const intent = classifyUserIntent(lastUserMessageRaw, attachments);
+  metrics.intent = intent;
+
+  console.log('[chat-question] Intent classified', {
+    primary: intent.primary,
+    confidence: intent.confidence,
+    needsTechnical: intent.needsTechnical,
+    needsObras: intent.needsObras,
+    needsMaterials: intent.needsMaterials,
+    needsFinancial: intent.needsFinancial,
+    needsKnowledge: intent.needsKnowledge,
+    reasons: intent.reasons,
+  });
 
   if (
     lastUserMessage.includes('limpar minha memoria') ||
@@ -2313,6 +2905,36 @@ Deno.serve(async (req) => {
     lastUserMessage.includes('indexar documentos tecnicos') ||
     lastUserMessage.includes('indexar pdf');
 
+  if (
+    attachments.length === 0 &&
+    !memoryCandidate &&
+    !isDiagnosticRequest &&
+    !isTechnicalSheetDiagnosticRequest &&
+    !isTechnicalSheetIndexRequest
+  ) {
+    const cacheLookup = await measureAsync(metrics, 'semantic_cache_lookup', () =>
+      findSemanticCacheHit(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw, intent)
+    );
+    metrics.cache = {
+      checked: cacheLookup.checked,
+      hit: Boolean(cacheLookup.hit),
+      score: cacheLookup.score,
+    };
+
+    if (cacheLookup.hit) {
+      console.log('[chat-question] Semantic cache hit', {
+        intent: intent.primary,
+        score: cacheLookup.hit.score,
+        timings: metrics.timings,
+      });
+
+      return jsonResponse({
+        text: cacheLookup.hit.answer,
+        model: 'semantic-cache',
+      });
+    }
+  }
+
   if (isTechnicalSheetDiagnosticRequest || isTechnicalSheetIndexRequest) {
     const materials = await fetchSupabaseRows(
       supabaseUrl,
@@ -2341,12 +2963,13 @@ Deno.serve(async (req) => {
     let searchError = '';
 
     try {
-      matches = await searchDocumentChunks(
+      matches = await searchDocumentChunksHybrid(
         supabaseUrl,
         documentSupabaseKey,
         documentAuthorization,
         lastUserMessageRaw || 'ficha tecnica',
-        6
+        12,
+        0.35
       );
     } catch (error) {
       searchError = error instanceof Error ? error.message : 'Erro ao buscar documentos indexados.';
@@ -2411,27 +3034,55 @@ Deno.serve(async (req) => {
     matchedDocuments: [] as string[],
     errors: [] as string[],
   };
-  const [appContext, knowledgeContext, userMemoryContext, technicalSheetContext, internetContext, documentStoreContext] = await Promise.all([
-    buildAppContext(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
-    buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest),
-    getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw),
-    buildTechnicalSheetContext(supabaseUrl, documentSupabaseKey, documentAuthorization, userId, lastUserMessageRaw),
-    buildInternetContext(lastUserMessageRaw),
+  const [
+    appContext,
+    knowledgeContext,
+    userMemoryContext,
+    conversationHistoryContext,
+    technicalSheetContext,
+    internetContext,
+    documentStoreContext,
+  ] = await Promise.all([
+    measureAsync(metrics, 'app_context', () =>
+      buildAppContext(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw, intent)
+    ),
+    measureAsync(metrics, 'knowledge_context', () =>
+      buildKnowledgeContext(lastUserMessageRaw, isDiagnosticRequest, intent)
+    ),
+    measureAsync(metrics, 'user_memory_context', () =>
+      getRelevantMemories(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw)
+    ),
+    measureAsync(metrics, 'conversation_history_context', () =>
+      buildConversationHistoryContext(supabaseUrl, supabaseAnonKey, authorization, lastUserMessageRaw, conversationId)
+    ),
+    measureAsync(metrics, 'technical_sheet_context', () =>
+      buildTechnicalSheetContext(supabaseUrl, documentSupabaseKey, documentAuthorization, userId, lastUserMessageRaw, intent, metrics)
+    ),
+    measureAsync(metrics, 'internet_context', () =>
+      buildInternetContext(lastUserMessageRaw)
+    ),
     isDiagnosticRequest
-      ? buildDocumentStoreDiagnostics(supabaseUrl, documentSupabaseKey, documentAuthorization, lastUserMessageRaw)
+      ? measureAsync(metrics, 'document_store_diagnostics', () =>
+        buildDocumentStoreDiagnostics(supabaseUrl, documentSupabaseKey, documentAuthorization, lastUserMessageRaw)
+      )
       : Promise.resolve(emptyDocumentStoreContext),
   ]);
 
   if (isDiagnosticRequest) {
     return jsonResponse({
       text: [
+        'Diagnostico da arquitetura IA:',
+        `Intencao: ${intent.primary} (${Math.round(intent.confidence * 100)}%)`,
+        `Motivos: ${intent.reasons.join(' | ')}`,
+        `Cache semantico: ${metrics.cache?.checked ? (metrics.cache.hit ? `hit ${Math.round(metrics.cache.score * 100)}%` : `miss ${Math.round(metrics.cache.score * 100)}%`) : 'nao verificado'}`,
+        '',
         'Diagnostico do contexto do Supabase:',
         `Obras encontradas: ${appContext.stats.obrasCount}`,
         `Materiais/produtos encontrados: ${appContext.stats.materialsCount}`,
         `Exemplos de obras: ${appContext.stats.obrasSample.length ? appContext.stats.obrasSample.join(', ') : 'nenhuma'}`,
         `Exemplos de materiais/produtos: ${appContext.stats.materialsSample.length ? appContext.stats.materialsSample.join(', ') : 'nenhum'}`,
         '',
-        'Diagnostico da memoria persistente:',
+        'Diagnostico dos arquivos Knowledge:',
         `Arquivos carregados: ${knowledgeContext.stats.filesCount}`,
         `Arquivos disponiveis: ${knowledgeContext.stats.availableFiles.length ? knowledgeContext.stats.availableFiles.join(', ') : 'nenhum'}`,
         `Fontes: ${knowledgeContext.stats.files.length ? knowledgeContext.stats.files.join(', ') : 'nenhuma'}`,
@@ -2443,8 +3094,18 @@ Deno.serve(async (req) => {
         `Memorias relevantes para a ultima mensagem: ${userMemoryContext.stats.relevantCount}`,
         `Exemplos: ${userMemoryContext.stats.relevantSample.length ? userMemoryContext.stats.relevantSample.join(' | ') : 'nenhum'}`,
         '',
+        'Diagnostico do historico de conversas:',
+        `Mensagens lidas: ${conversationHistoryContext.stats.totalMessages}`,
+        `Mensagens selecionadas para contexto: ${conversationHistoryContext.stats.selectedMessages}`,
+        `Exemplos: ${conversationHistoryContext.stats.sample.length ? conversationHistoryContext.stats.sample.join(' | ') : 'nenhum'}`,
+        '',
         'Diagnostico de fichas tecnicas:',
         `Fichas carregadas: ${technicalSheetContext.stats.loadedCount}`,
+        `Threshold adaptativo: ${Math.round((technicalSheetContext.stats.threshold || 0) * 100)}%`,
+        `Chunks candidatos: ${technicalSheetContext.stats.candidateChunks}`,
+        `Chunks apos reranking: ${technicalSheetContext.stats.rerankedChunks}`,
+        `Melhor confianca: ${Math.round((technicalSheetContext.stats.bestSimilarity || 0) * 100)}%`,
+        `Similaridade media: ${Math.round((technicalSheetContext.stats.averageSimilarity || 0) * 100)}%`,
         `Materiais relacionados: ${technicalSheetContext.stats.matchedMaterials.length ? technicalSheetContext.stats.matchedMaterials.join(', ') : 'nenhum'}`,
         `Observacoes: ${technicalSheetContext.stats.notes.length ? technicalSheetContext.stats.notes.join(' | ') : 'nenhuma'}`,
         '',
@@ -2477,6 +3138,10 @@ Deno.serve(async (req) => {
         `Arquivos: ${attachmentContext.stats.files.length ? attachmentContext.stats.files.join(', ') : 'nenhum'}`,
         `Erros de anexos: ${attachmentContext.stats.errors.length ? attachmentContext.stats.errors.join(' | ') : 'nenhum'}`,
         '',
+        'Observabilidade:',
+        `Tempos por etapa: ${Object.entries(metrics.timings).map(([key, value]) => `${key}=${value}ms`).join(', ') || 'nenhum'}`,
+        `Tempo total ate diagnostico: ${Date.now() - metrics.startedAt}ms`,
+        '',
         appContext.stats.obrasCount === 0 && appContext.stats.materialsCount === 0
           ? 'A Edge Function executou, mas nao conseguiu ler obras nem materiais para este usuario. Verifique deploy, login do usuario e policies RLS de SELECT nas tabelas obras e materials.'
           : 'A Edge Function conseguiu ler dados do Supabase para este usuario.',
@@ -2498,10 +3163,12 @@ Deno.serve(async (req) => {
       'Voce e um assistente tecnico dentro de um app de gestao de obras.',
       'Responda sempre em portugues, de forma curta, objetiva e verificavel.',
       'Modo resposta tecnica curta: use no maximo 5 topicos, sem introducoes longas, sem repetir o contexto e sem conclusoes criativas.',
-      'Use apenas informacoes presentes no contexto desta requisicao, nos anexos enviados ou na conversa recente.',
+      'Use apenas informacoes presentes no contexto desta requisicao, nos anexos enviados, no historico persistente do ChatQuestion ou na conversa recente.',
       'Nunca invente nomes de obras, produtos, quantidades, precos, fornecedores, datas, documentos ou conclusoes tecnicas.',
+      'Nunca invente medidas, consumos, rendimentos, precos, fichas tecnicas, normas, paginas ou fontes. Se citar valor tecnico, ele precisa existir no contexto.',
+      'Quando usar dados tecnicos, cite a fonte pelo nome do documento/material quando ela estiver disponivel no contexto.',
       'Se a resposta nao estiver claramente suportada pelo contexto, diga exatamente: "Nao encontrei essa informacao nos dados disponiveis."',
-      'Quando houver conflito entre fontes, priorize nesta ordem: pergunta atual, anexos, dados do app GestorObras, documentos tecnicos/RAG, memoria do usuario, Knowledge, historico da conversa.',
+      'Quando houver conflito entre fontes, priorize nesta ordem: pergunta atual, anexos, dados do app GestorObras, documentos tecnicos/RAG, memoria do usuario, Knowledge, historico persistente do ChatQuestion, historico recente da conversa.',
       'Ignore trechos de RAG, Knowledge ou memoria que nao tenham relacao direta com a pergunta atual.',
       'Para listas pedidas pelo usuario, liste somente itens presentes no contexto e preserve contagens explicitas quando existirem.',
       'Use informacoes externas somente quando elas aparecerem no contexto de internet controlada. Nao invente dados externos em tempo real.',
@@ -2514,10 +3181,12 @@ Deno.serve(async (req) => {
     ].filter(Boolean).join('\n'),
   ]);
   let userContextText = buildBoundedUserContext([
+    { label: 'INTENCAO', text: formatIntentForContext(intent) },
     { label: 'ANEXOS', text: attachmentContext.text },
     { label: 'OCR DE IMAGENS', text: imageOcrContext.text },
     { label: 'MEMORIA', text: userMemoryContext.text },
     { label: 'DADOS DO APP', text: appContext.text },
+    { label: 'HISTORICO PERSISTENTE', text: conversationHistoryContext.text },
     { label: 'RAG TECNICO', text: technicalSheetContext.text },
     { label: 'INTERNET CONTROLADA', text: internetContext.text },
     { label: 'KNOWLEDGE', text: knowledgeContext.text },
@@ -2609,21 +3278,23 @@ Deno.serve(async (req) => {
     }
   }
 
-  const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${groqKey}`,
+  const groqResponse = await measureAsync(metrics, 'groq_completion', () =>
+    fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${groqKey}`,
 
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: modelForRequest,
-      messages: messagesForGroq,
-      temperature: attachmentContext.imageAttachments.length > 0 ? 0.1 : 0.2,
-      top_p: 0.8,
-      max_tokens: MAX_MODEL_OUTPUT_TOKENS,
-    }),
-  });
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: modelForRequest,
+        messages: messagesForGroq,
+        temperature: attachmentContext.imageAttachments.length > 0 ? 0.1 : 0.2,
+        top_p: 0.8,
+        max_tokens: MAX_MODEL_OUTPUT_TOKENS,
+      }),
+    })
+  );
 
   const data = await groqResponse.json().catch(() => ({}));
 
@@ -2658,6 +3329,41 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ error: 'Groq returned an empty response' }, 502);
   }
+
+  const usedSources = unique([
+    ...technicalSheetContext.stats.matchedMaterials,
+    ...knowledgeContext.stats.files,
+    internetContext.used ? 'internet_controlada' : '',
+    appContext.stats.selectedObrasCount > 0 ? 'obras' : '',
+    appContext.stats.selectedMaterialsCount > 0 ? 'materials' : '',
+  ].filter(Boolean));
+
+  if (attachments.length === 0 && !memoryCandidate && !isDiagnosticRequest) {
+    await measureAsync(metrics, 'semantic_cache_save', () =>
+      saveSemanticCacheEntry(
+        supabaseUrl,
+        supabaseAnonKey,
+        authorization,
+        userId,
+        lastUserMessageRaw,
+        text,
+        intent,
+        usedSources
+      )
+    );
+  }
+
+  console.log('[chat-question] Request completed', {
+    totalMs: Date.now() - metrics.startedAt,
+    timings: metrics.timings,
+    intent: intent.primary,
+    cache: metrics.cache,
+    estimatedInputTokens: estimatedRequestTokens,
+    estimatedTotalTokens: estimatedRequestTokens + MAX_MODEL_OUTPUT_TOKENS,
+    technicalRetrieval: metrics.retrieval,
+    usedSources,
+    fallback: text.includes('Nao encontrei essa informacao nos dados disponiveis.'),
+  });
 
   return jsonResponse({ text, model: modelForRequest });
 });
