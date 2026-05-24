@@ -1,5 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { Asset } from 'expo-asset';
+import { Platform } from 'react-native';
 
 export const clean = (value) => String(value ?? '').trim();
 
@@ -43,23 +44,52 @@ const isAssetMetadata = (value) =>
   typeof value.name === 'string' &&
   typeof value.type === 'string';
 
-export const loadTextAsset = async (moduleRef) => {
-  const asset = isAssetMetadata(moduleRef)
+const createAsset = (moduleRef) =>
+  isAssetMetadata(moduleRef)
     ? Asset.fromMetadata(moduleRef)
     : Asset.fromModule(moduleRef);
 
+const isReadableFileSystemUri = (uri) =>
+  typeof uri === 'string' && /^(file|content):\/\//i.test(uri);
+
+const getReadableAssetUri = async (moduleRef) => {
+  const asset = createAsset(moduleRef);
+
   await asset.downloadAsync();
   const uri = asset.localUri || asset.uri;
+
+  if (isReadableFileSystemUri(uri)) {
+    return uri;
+  }
+
+  if (Platform.OS === 'android' && uri) {
+    const androidResourceAsset = new Asset({
+      name: asset.name,
+      type: asset.type,
+      hash: null,
+      uri,
+      width: asset.width,
+      height: asset.height,
+    });
+
+    await androidResourceAsset.downloadAsync();
+    const localUri = androidResourceAsset.localUri || androidResourceAsset.uri;
+
+    if (isReadableFileSystemUri(localUri)) {
+      return localUri;
+    }
+  }
+
+  return uri;
+};
+
+export const loadTextAsset = async (moduleRef) => {
+  const uri = await getReadableAssetUri(moduleRef);
   return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8 });
 };
 
 export const loadAssetAsDataUri = async (moduleRef, mimeType = 'application/octet-stream') => {
-  const asset = isAssetMetadata(moduleRef)
-    ? Asset.fromMetadata(moduleRef)
-    : Asset.fromModule(moduleRef);
-
-  await asset.downloadAsync();
-  const uri = asset.localUri || asset.uri;
+  const uri = await getReadableAssetUri(moduleRef);
   const base64 = await FileSystem.readAsStringAsync(uri, {
     encoding: FileSystem.EncodingType.Base64,
   });
