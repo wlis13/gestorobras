@@ -1,8 +1,8 @@
 // src/screens/FotosScreen.js
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Alert, Modal, NativeModules, Platform, ScrollView,
+  Alert, Modal, NativeModules, Platform, ScrollView, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,7 +13,7 @@ import Button from '../components/Button';
 import CachedPhotoImage from '../components/CachedPhotoImage';
 import { colors } from '../styles/globalStyles';
 import { formatDate } from '../utils/helpers';
-import { getCachedPhotoUri } from '../utils/photoCache';
+import { getCachedPhotoUri, precachePhotoUris } from '../utils/photoCache';
 
 const CATS = ['Antes', 'Durante', 'Depois'];
 const CAT_COLOR = { Antes: '#E91E63', Durante: '#2196F3', Depois: '#4CAF50' };
@@ -33,7 +33,58 @@ const sortPhotosByCategory = (photos = []) => (
     .map(({ photo }) => photo)
 );
 
+const getPhotoPreviewUri = (photo) => photo?.thumbnailUri || photo?.uri;
+
+const PhotoGridItem = React.memo(function PhotoGridItem({
+  item,
+  isSelected,
+  selectionMode,
+  onPress,
+  onLongPress,
+  onMenuPress,
+}) {
+  return (
+    <View style={styles.thumb}>
+      <TouchableOpacity
+        style={StyleSheet.absoluteFill}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={350}
+        activeOpacity={0.85}
+      >
+        <CachedPhotoImage
+          uri={getPhotoPreviewUri(item)}
+          style={[styles.thumbImg, isSelected && styles.thumbSelected]}
+        />
+      </TouchableOpacity>
+
+      {!selectionMode && (
+        <View style={[styles.thumbBadge, { backgroundColor: CAT_COLOR[item.category] ?? '#666' }]}>
+          <Text style={styles.thumbBadgeTxt}>{item.category}</Text>
+        </View>
+      )}
+
+      {selectionMode && (
+        <View style={[styles.checkCircle, isSelected && styles.checkCircleActive]}>
+          {isSelected && <Ionicons name="checkmark" size={14} color="#fff" />}
+        </View>
+      )}
+
+      {!selectionMode && (
+        <TouchableOpacity
+          style={styles.menuBtn}
+          onPress={onMenuPress}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+        >
+          <Ionicons name="ellipsis-vertical" size={16} color="#fff" />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+});
+
 export default function FotosScreen({ route, navigation }) {
+  const { width } = useWindowDimensions();
   const { obraId } = route.params;
   const { getObra, addPhotoToObra, removePhotoFromObra } = useObras();
 
@@ -49,31 +100,35 @@ export default function FotosScreen({ route, navigation }) {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds]     = useState(new Set());
 
-  const obra     = getObra(obraId);
-  const photos   = sortPhotosByCategory(obra?.photos ?? []);
-  const filtered = filter === 'Todas' ? photos : photos.filter((p) => p.category === filter);
+  const obra = getObra(obraId);
+  const photos = useMemo(() => sortPhotosByCategory(obra?.photos ?? []), [obra?.photos]);
+  const filtered = useMemo(
+    () => (filter === 'Todas' ? photos : photos.filter((p) => p.category === filter)),
+    [filter, photos]
+  );
+  const thumbSize = width / 3;
 
   // ─── Seleção ──────────────────────────────────────────────────────────────
 
-  const enterSelection = (photo) => {
+  const enterSelection = useCallback((photo) => {
     setSelectionMode(true);
     setSelectedIds(new Set([photo.id]));
-  };
+  }, []);
 
-  const toggleSelect = (id) => {
+  const toggleSelect = useCallback((id) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
-  };
+  }, []);
 
-  const cancelSelection = () => {
+  const cancelSelection = useCallback(() => {
     setSelectionMode(false);
     setSelectedIds(new Set());
-  };
+  }, []);
 
-  const handleThumbPress = (item) => {
+  const handleThumbPress = useCallback((item) => {
     if (selectionMode) {
       toggleSelect(item.id);
     } else {
@@ -83,7 +138,37 @@ export default function FotosScreen({ route, navigation }) {
         initialIndex: initialIndex >= 0 ? initialIndex : 0,
       });
     }
-  };
+  }, [navigation, photos, selectionMode, toggleSelect]);
+
+  useEffect(() => {
+    const previewUris = photos.slice(0, 24).map(getPhotoPreviewUri);
+    precachePhotoUris(previewUris, 3).catch(() => {});
+  }, [photos]);
+
+  const keyExtractor = useCallback((item) => item.id, []);
+
+  const getItemLayout = useCallback(
+    (_, index) => ({
+      length: thumbSize,
+      offset: thumbSize * Math.floor(index / 3),
+      index,
+    }),
+    [thumbSize]
+  );
+
+  const renderPhotoItem = useCallback(
+    ({ item }) => (
+      <PhotoGridItem
+        item={item}
+        isSelected={selectedIds.has(item.id)}
+        selectionMode={selectionMode}
+        onPress={() => handleThumbPress(item)}
+        onLongPress={() => !selectionMode && enterSelection(item)}
+        onMenuPress={() => setMenuPhoto(item)}
+      />
+    ),
+    [enterSelection, handleThumbPress, selectedIds, selectionMode]
+  );
 
   // ─── Partilha ─────────────────────────────────────────────────────────────
 
@@ -293,13 +378,15 @@ export default function FotosScreen({ route, navigation }) {
       {/* Grade de fotos */}
       <FlatList
         data={filtered}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         numColumns={3}
         initialNumToRender={9}
         maxToRenderPerBatch={6}
         updateCellsBatchingPeriod={50}
         windowSize={5}
         removeClippedSubviews
+        getItemLayout={getItemLayout}
+        extraData={`${selectionMode}-${Array.from(selectedIds).join(',')}`}
         contentContainerStyle={[styles.grid, filtered.length === 0 && { flex: 1 }]}
         ListEmptyComponent={
           <View style={styles.empty}>
@@ -307,53 +394,8 @@ export default function FotosScreen({ route, navigation }) {
             <Text style={styles.emptyTxt}>Nenhuma foto ainda</Text>
           </View>
         }
-        renderItem={({ item }) => {
-          const isSelected = selectedIds.has(item.id);
-          return (
-            <View style={styles.thumb}>
-              {/* Imagem — press abre viewer ou alterna seleção */}
-              <TouchableOpacity
-                style={StyleSheet.absoluteFill}
-                onPress={() => handleThumbPress(item)}
-                onLongPress={() => !selectionMode && enterSelection(item)}
-                delayLongPress={350}
-                activeOpacity={0.85}
-              >
-                <CachedPhotoImage
-                  uri={item.uri}
-                  style={[styles.thumbImg, isSelected && styles.thumbSelected]}
-                />
-              </TouchableOpacity>
-
-              {/* Badge de categoria (oculto em modo seleção) */}
-              {!selectionMode && (
-                <View style={[styles.thumbBadge, { backgroundColor: CAT_COLOR[item.category] ?? '#666' }]}>
-                  <Text style={styles.thumbBadgeTxt}>{item.category}</Text>
-                </View>
-              )}
-
-              {/* Indicador de seleção */}
-              {selectionMode && (
-                <View style={[styles.checkCircle, isSelected && styles.checkCircleActive]}>
-                  {isSelected && <Ionicons name="checkmark" size={14} color="#fff" />}
-                </View>
-              )}
-
-              {/* Botão ⋮ (oculto em modo seleção) */}
-              {!selectionMode && (
-                <TouchableOpacity
-                  style={styles.menuBtn}
-                  onPress={() => setMenuPhoto(item)}
-                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                >
-                  <Ionicons name="ellipsis-vertical" size={16} color="#fff" />
-                </TouchableOpacity>
-              )}
-            </View>
-          );
-        }}
+        renderItem={renderPhotoItem}
       />
-
       {/* FAB (oculto em modo seleção) */}
       {!selectionMode && (
         <TouchableOpacity style={styles.fab} onPress={() => setAddModal(true)}>
@@ -422,7 +464,7 @@ export default function FotosScreen({ route, navigation }) {
             {/* Cabeçalho: miniatura + categoria */}
             <View style={styles.menuHeader}>
               {menuPhoto && (
-                <CachedPhotoImage uri={menuPhoto.uri} style={styles.menuThumb} />
+                <CachedPhotoImage uri={getPhotoPreviewUri(menuPhoto)} style={styles.menuThumb} />
               )}
               <View>
                 <Text style={styles.menuHeaderTxt}>

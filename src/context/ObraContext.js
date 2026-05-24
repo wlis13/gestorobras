@@ -5,6 +5,7 @@ import { obraService } from '../services/obraService';
 import { storageService } from '../services/storage';
 import { useAuth } from './AuthContext';
 import { supabase } from '../services/supabase';
+import { preparePhotoForSave } from '../utils/photoProcessing';
 
 const getStoragePublicUrl = (bucket, path) => {
   const result = supabase.storage.from(bucket).getPublicUrl(path);
@@ -26,14 +27,24 @@ const sanitizeStorageFileName = (name, fallback = 'file') => (name || fallback)
   .replace(/\s+/g, ' ')
   .trim();
 
-async function uploadPhotoToStorage(localUri, obraId) {
+const PHOTO_MIME_TYPES = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+};
+
+async function uploadPhotoToStorage(localUri, obraId, options = {}) {
   if (!localUri || /^https?:\/\//i.test(localUri)) return localUri;
 
   const clean = localUri.split('?')[0];
   const ext = clean.split('.').pop()?.toLowerCase() || 'jpg';
   const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(ext) ? ext : 'jpg';
-  const mimeType = safeExt === 'png' ? 'image/png' : 'image/jpeg';
-  const fileName = `${obraId}/${Date.now()}.${safeExt}`;
+  const mimeType = PHOTO_MIME_TYPES[safeExt] || 'image/jpeg';
+  const folder = options.thumbnail ? `${obraId}/thumbnails` : obraId;
+  const suffix = options.thumbnail ? 'thumb' : 'photo';
+  const fileName = `${folder}/${Date.now()}-${suffix}.${safeExt}`;
 
   const { error } = await supabase.storage
     .from('photos')
@@ -381,18 +392,31 @@ export function ObraProvider({ children }) {
   // ─── Fotos ───────────────────────────────────────────────────────────────
 
   const addPhotoToObra = async (obraId, photo) => {
-    let photoUri = photo.uri;
+    let preparedPhoto = {
+      uri: photo.uri,
+      thumbnailUri: photo.thumbnailUri ?? null,
+    };
+
+    if (photo.uri) {
+      preparedPhoto = await preparePhotoForSave(photo.uri);
+    }
+
+    let photoUri = preparedPhoto.uri || photo.uri;
+    let thumbnailUri = preparedPhoto.thumbnailUri || photo.thumbnailUri || null;
 
     if (user?.id && photo.uri) {
       try {
-        photoUri = await uploadPhotoToStorage(photo.uri, obraId);
+        photoUri = await uploadPhotoToStorage(photoUri, obraId);
+        if (thumbnailUri) {
+          thumbnailUri = await uploadPhotoToStorage(thumbnailUri, obraId, { thumbnail: true });
+        }
       } catch (uploadErr) {
         console.warn('[ObraContext] Erro ao fazer upload da foto:', uploadErr.message);
         throw new Error('Não foi possível fazer upload da foto. Verifique a conexão e se o bucket "photos" está criado e público no Supabase.');
       }
     }
 
-    await obraService.addPhoto(obraId, { ...photo, uri: photoUri });
+    await obraService.addPhoto(obraId, { ...photo, uri: photoUri, thumbnailUri });
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };

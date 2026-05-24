@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 const PHOTO_CACHE_DIR = `${FileSystem.cacheDirectory}obra-photo-cache`;
 const pendingDownloads = new Map();
+const DEFAULT_PRECACHE_LIMIT = 3;
 
 export const isRemotePhotoUri = (uri) => /^https?:\/\//i.test(String(uri || ''));
 
@@ -47,4 +48,29 @@ export const getCachedPhotoUri = async (uri) => {
 
   pendingDownloads.set(destination, download);
   return download;
+};
+
+export const precachePhotoUris = async (uris = [], limit = DEFAULT_PRECACHE_LIMIT) => {
+  const remoteUris = Array.from(new Set(uris.filter(isRemotePhotoUri)));
+  if (!remoteUris.length) return [];
+
+  const results = [];
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(limit, 1), remoteUris.length);
+
+  const runWorker = async () => {
+    while (nextIndex < remoteUris.length) {
+      const uri = remoteUris[nextIndex];
+      nextIndex += 1;
+
+      try {
+        results.push(await getCachedPhotoUri(uri));
+      } catch (error) {
+        console.warn('[photoCache] Nao foi possivel pre-carregar foto:', error?.message);
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, runWorker));
+  return results;
 };

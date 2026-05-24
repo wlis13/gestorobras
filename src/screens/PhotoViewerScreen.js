@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import CachedPhotoImage from '../components/CachedPhotoImage';
 import { formatDate } from '../utils/helpers';
+import { precachePhotoUris } from '../utils/photoCache';
 import { lockPortraitOrientation, unlockScreenOrientation } from '../utils/screenOrientation';
 
 const CAT_COLOR = { Antes: '#E91E63', Durante: '#2196F3', Depois: '#4CAF50' };
@@ -80,6 +81,15 @@ export default function PhotoViewerScreen({ route, navigation }) {
       });
     });
   }, [currentIndex, width]);
+
+  useEffect(() => {
+    const nextUris = [
+      photos[currentIndex - 1]?.uri,
+      photos[currentIndex + 1]?.uri,
+    ].filter(Boolean);
+
+    precachePhotoUris(nextUris, 2).catch(() => {});
+  }, [currentIndex, photos]);
 
   const handleMomentumScrollEnd = useCallback((event) => {
     const offsetX = event.nativeEvent.contentOffset.x;
