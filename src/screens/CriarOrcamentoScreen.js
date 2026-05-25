@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, FlatList,
   StyleSheet, Alert, ActivityIndicator, Platform, Modal, KeyboardAvoidingView,
@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import { colors } from '../styles/globalStyles';
 import { BUDGET_LAYOUTS, generateBudgetPdfForLayout } from '../budgetLayouts';
+import { useObras } from '../context/ObraContext';
 
 const MONTHS_PT = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -87,17 +88,26 @@ const formatMoneyInput = (value) => {
   return `${grouped},${decimalPart}`;
 };
 
+const formatMoneyValue = (value) => {
+  const number = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const [integerPart, decimalPart] = number.toFixed(2).split('.');
+  const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${grouped},${decimalPart}`;
+};
+
 const buildAddress = ({ rua, numero, localidade }) =>
   [clean(rua), clean(numero) && `nº ${clean(numero)}`, clean(localidade)]
     .filter(Boolean)
     .join(', ');
 
 export default function CriarOrcamentoScreen({ navigation }) {
+  const { obras } = useObras();
   const [generating, setGenerating] = useState(false);
   const [selectedLayout, setSelectedLayout] = useState(null);
   const [budgetModalVisible, setBudgetModalVisible] = useState(false);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
   const [notesModalVisible, setNotesModalVisible] = useState(false);
+  const [obraSuggestionsVisible, setObraSuggestionsVisible] = useState(false);
 
   const [numero, setNumero] = useState('');
   const [ano, setAno] = useState(currentYear());
@@ -123,6 +133,31 @@ export default function CriarOrcamentoScreen({ navigation }) {
     'Qualquer trabalho adicional será previamente orçamentado e aprovado pelo cliente.\n' +
     'Este orçamento é válido por 30 dias.'
   );
+
+  const obraOptions = useMemo(
+    () => (obras ?? [])
+      .filter((obra) => clean(obra?.name))
+      .map((obra) => ({
+        id: obra.id,
+        name: clean(obra.name),
+        client: clean(obra.client),
+        totalMaterials: (obra.materials ?? []).reduce(
+          (sum, material) => sum + (parseFloat(material?.totalCost) || 0),
+          0
+        ),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-PT')),
+    [obras]
+  );
+
+  const filteredObraOptions = useMemo(() => {
+    const query = clean(clienteNome).toLowerCase();
+    const options = query
+      ? obraOptions.filter((obra) => obra.name.toLowerCase().includes(query))
+      : obraOptions;
+
+    return options.slice(0, 8);
+  }, [clienteNome, obraOptions]);
 
   useEffect(() => {
     let mounted = true;
@@ -196,6 +231,17 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const saveAddress = () => {
     setClienteEndereco(buildAddress({ rua, numero: numeroPorta, localidade }));
     setAddressModalVisible(false);
+  };
+
+  const updateClienteNome = (value) => {
+    setClienteNome(value);
+    setObraSuggestionsVisible(true);
+  };
+
+  const selectObraForBudget = (obra) => {
+    setClienteNome(obra.name);
+    setValorTotal(formatMoneyValue(obra.totalMaterials));
+    setObraSuggestionsVisible(false);
   };
 
   const gerarPDF = async () => {
@@ -375,11 +421,38 @@ export default function CriarOrcamentoScreen({ navigation }) {
             <TextInput
               style={s.input}
               value={clienteNome}
-              onChangeText={setClienteNome}
+              onChangeText={updateClienteNome}
+              onFocus={() => setObraSuggestionsVisible(true)}
               placeholder="Nome do cliente ou empresa"
               placeholderTextColor={PLACEHOLDER_COLOR}
               maxLength={50}
             />
+            {obraSuggestionsVisible && filteredObraOptions.length > 0 ? (
+              <View style={s.obraSuggestions}>
+                {filteredObraOptions.map((obra) => (
+                  <TouchableOpacity
+                    key={obra.id}
+                    style={s.obraSuggestionItem}
+                    onPress={() => selectObraForBudget(obra)}
+                    activeOpacity={0.75}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.obraSuggestionTitle} numberOfLines={1}>
+                        {obra.name}
+                      </Text>
+                      {obra.client ? (
+                        <Text style={s.obraSuggestionSubtitle} numberOfLines={1}>
+                          {obra.client}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={s.obraSuggestionValue}>
+                      {formatMoneyValue(obra.totalMaterials)} EUR
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
           </View>
 
           <View style={s.field}>
@@ -899,6 +972,27 @@ const s = StyleSheet.create({
   touchInputText: { flex: 1, fontSize: 14, color: colors.text ?? '#111' },
   notesPreview: { minHeight: 90 },
   notesPreviewText: { fontSize: 14, lineHeight: 20, color: colors.text ?? '#111' },
+  obraSuggestions: {
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  obraSuggestionItem: {
+    minHeight: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border ?? '#DDE1E7',
+  },
+  obraSuggestionTitle: { fontSize: 13, fontWeight: '700', color: colors.text ?? '#111' },
+  obraSuggestionSubtitle: { fontSize: 11, color: colors.textSecondary ?? '#667085', marginTop: 2 },
+  obraSuggestionValue: { fontSize: 12, fontWeight: '700', color: PRIMARY },
 
   numberRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   slash: { fontSize: 18, fontWeight: '700', color: PRIMARY, marginHorizontal: 2 },

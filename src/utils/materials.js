@@ -25,16 +25,19 @@ export const CONSUMPTION_UNITS = [
   'gramas (g)',
   'quilos (kg)',
   'litros (L)',
+  'metros lineares (m)',
 ];
 
 export const GRAM_UNIT = CONSUMPTION_UNITS[0];
 export const KG_UNIT = CONSUMPTION_UNITS[1];
 export const LITER_UNIT = CONSUMPTION_UNITS[2];
+export const LINEAR_METER_UNIT = CONSUMPTION_UNITS[3];
 
 export const PURCHASE_UNITS = [
   'gramas (g)',
   'quilos (kg)',
   'litros (L)',
+  'metros lineares (m)',
   'UN',
 ];
 
@@ -45,6 +48,7 @@ const UNIT_SHORT_LABELS = {
   'gramas (g)': 'g',
   'quilos (kg)': 'kg',
   'litros (L)': 'L',
+  'metros lineares (m)': 'm',
   sacos: 'sacos',
   UN: 'UN',
 };
@@ -59,6 +63,11 @@ const LEGACY_UNIT_MAP = {
   l: 'litros (L)',
   litro: 'litros (L)',
   litros: 'litros (L)',
+  m: 'metros lineares (m)',
+  metro: 'metros lineares (m)',
+  metros: 'metros lineares (m)',
+  'metro linear': 'metros lineares (m)',
+  'metros lineares': 'metros lineares (m)',
   un: 'UN',
   unidade: 'UN',
   unidades: 'UN',
@@ -70,6 +79,7 @@ const UNIT_FAMILY_MAP = {
   'gramas (g)': 'mass',
   'quilos (kg)': 'mass',
   'litros (L)': 'volume',
+  'metros lineares (m)': 'length',
   sacos: 'count',
   UN: 'count',
 };
@@ -140,12 +150,22 @@ export const getPurchaseContentUnit = (
   purchaseType,
   purchaseUnit,
   consumptionUnit,
-  purchaseUnitKgQuantity = null
+  purchaseUnitKgQuantity = null,
+  purchaseUnitLinearMeterQuantity = null
 ) => {
   const normalizedPurchaseUnit = normalizeMaterialUnit(purchaseUnit);
+  const normalizedConsumptionUnit = normalizeMaterialUnit(consumptionUnit);
 
   if (isDirectPurchaseType(purchaseType)) {
-    return normalizedPurchaseUnit || normalizeMaterialUnit(consumptionUnit);
+    return normalizedPurchaseUnit || normalizedConsumptionUnit;
+  }
+
+  if (
+    isUnPurchaseUnit(normalizedPurchaseUnit) &&
+    normalizedConsumptionUnit === LINEAR_METER_UNIT &&
+    parseNumericInput(purchaseUnitLinearMeterQuantity) > 0
+  ) {
+    return LINEAR_METER_UNIT;
   }
 
   if (
@@ -156,22 +176,41 @@ export const getPurchaseContentUnit = (
   }
 
   if (isCountUnit(normalizedPurchaseUnit)) {
-    return normalizeMaterialUnit(consumptionUnit);
+    return normalizedConsumptionUnit;
   }
 
-  return normalizedPurchaseUnit || normalizeMaterialUnit(consumptionUnit);
+  return normalizedPurchaseUnit || normalizedConsumptionUnit;
 };
 
 const resolvePackageContentQuantity = (
   purchaseUnit,
   purchaseUnitQuantity,
-  purchaseUnitKgQuantity = null
+  purchaseUnitKgQuantity = null,
+  purchaseUnitLinearMeterQuantity = null,
+  consumptionUnit = null
 ) => {
+  const normalizedConsumptionUnit = normalizeMaterialUnit(consumptionUnit);
+
+  if (
+    isUnPurchaseUnit(purchaseUnit) &&
+    normalizedConsumptionUnit === LINEAR_METER_UNIT &&
+    parseNumericInput(purchaseUnitLinearMeterQuantity) > 0
+  ) {
+    return parseNumericInput(purchaseUnitLinearMeterQuantity);
+  }
+
   if (
     isUnPurchaseUnit(purchaseUnit) &&
     parseNumericInput(purchaseUnitKgQuantity) > 0
   ) {
     return parseNumericInput(purchaseUnitKgQuantity);
+  }
+
+  if (
+    isUnPurchaseUnit(purchaseUnit) &&
+    parseNumericInput(purchaseUnitLinearMeterQuantity) > 0
+  ) {
+    return parseNumericInput(purchaseUnitLinearMeterQuantity);
   }
 
   return parseNumericInput(purchaseUnitQuantity);
@@ -296,6 +335,10 @@ export const getQuantityDisplayUnits = (consumptionUnit, purchaseUnit = null) =>
     return ['litros (L)'];
   }
 
+  if (family === 'length') {
+    return ['metros lineares (m)'];
+  }
+
   return [normalizedConsumptionUnit, normalizedPurchaseUnit].filter(Boolean);
 };
 
@@ -349,18 +392,22 @@ export const formatPurchasePackageContent = (
   purchaseUnitQuantity,
   purchaseUnit,
   consumptionUnit,
-  purchaseUnitKgQuantity = null
+  purchaseUnitKgQuantity = null,
+  purchaseUnitLinearMeterQuantity = null
 ) => {
   const quantity = resolvePackageContentQuantity(
     purchaseUnit,
     purchaseUnitQuantity,
-    purchaseUnitKgQuantity
+    purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity,
+    consumptionUnit
   );
   const contentUnit = getPurchaseContentUnit(
     PACKAGE_PURCHASE_TYPE,
     purchaseUnit,
     consumptionUnit,
-    purchaseUnitKgQuantity
+    purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity
   );
 
   return `${formatNumber(quantity)} ${getUnitShortLabel(contentUnit)}`;
@@ -370,13 +417,15 @@ export const formatPurchasePackageDetails = (
   purchaseUnitQuantity,
   purchaseUnit,
   consumptionUnit,
-  purchaseUnitKgQuantity = null
+  purchaseUnitKgQuantity = null,
+  purchaseUnitLinearMeterQuantity = null
 ) => {
   const content = formatPurchasePackageContent(
     purchaseUnitQuantity,
     purchaseUnit,
     consumptionUnit,
-    purchaseUnitKgQuantity
+    purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity
   );
 
   if (isCountUnit(purchaseUnit)) {
@@ -393,6 +442,7 @@ export const calculatePurchaseMetrics = ({
   purchaseType,
   purchaseUnitQuantity,
   purchaseUnitKgQuantity = null,
+  purchaseUnitLinearMeterQuantity = null,
   purchaseUnit,
   purchasePrice,
   requiredQuantityOverride = null,
@@ -411,13 +461,16 @@ export const calculatePurchaseMetrics = ({
     normalizedPurchaseType,
     normalizedPurchaseUnit,
     normalizedConsumptionUnit,
-    purchaseUnitKgQuantity
+    purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity
   );
   const normalizedPurchaseUnitQuantity = ensurePositiveNumber(
     resolvePackageContentQuantity(
       normalizedPurchaseUnit,
       purchaseUnitQuantity,
-      purchaseUnitKgQuantity
+      purchaseUnitKgQuantity,
+      purchaseUnitLinearMeterQuantity,
+      normalizedConsumptionUnit
     ),
     1
   );
@@ -459,6 +512,7 @@ export const buildPurchaseMetricsInputForCalculation = ({
   purchaseType,
   purchaseUnitQuantity,
   purchaseUnitKgQuantity = null,
+  purchaseUnitLinearMeterQuantity = null,
   purchaseUnit,
   purchasePrice,
   requiredQuantityOverride = null,
@@ -471,6 +525,7 @@ export const buildPurchaseMetricsInputForCalculation = ({
       purchaseType,
       purchaseUnitQuantity,
       purchaseUnitKgQuantity,
+      purchaseUnitLinearMeterQuantity,
       purchaseUnit,
       purchasePrice,
       requiredQuantityOverride,
@@ -498,6 +553,7 @@ export const buildPurchaseMetricsInputForCalculation = ({
       ? convertLitersToKg(purchaseUnitQuantity, density)
       : purchaseUnitQuantity,
     purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity,
     purchaseUnit: purchaseUnitUsesLiters ? KG_UNIT : purchaseUnit,
     purchasePrice: directPricePerKg,
     requiredQuantityOverride: requiredQuantityOverride === null
@@ -511,14 +567,16 @@ export const formatPurchaseUnitSummary = (
   purchaseUnitQuantity,
   purchaseUnit,
   consumptionUnit = null,
-  purchaseUnitKgQuantity = null
+  purchaseUnitKgQuantity = null,
+  purchaseUnitLinearMeterQuantity = null
 ) => {
   const count = parseNumericInput(purchaseUnitsNeeded);
   const content = formatPurchasePackageContent(
     purchaseUnitQuantity,
     purchaseUnit,
     consumptionUnit,
-    purchaseUnitKgQuantity
+    purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity
   );
   const packageLabel = getPurchaseContainerLabel(
     purchaseUnit,

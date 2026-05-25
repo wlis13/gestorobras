@@ -44,6 +44,7 @@ import {
   isDirectPurchaseType,
   isLiterUnit,
   isUnPurchaseUnit,
+  LINEAR_METER_UNIT,
   PACKAGE_PURCHASE_TYPE,
   parseNumericInput,
   PURCHASE_TYPE_OPTIONS,
@@ -82,6 +83,15 @@ const AREA_UNITS = [
 const getAreaUnitLabel = (unit) => unit === 'm3' ? 'm³' : 'm²';
 
 const getMaterialDensity = (material) => getDensityKgPerLiter(material?.densityKgPerLiter);
+
+const APPLICATION_AREA_UNITS = [
+  ...AREA_UNITS,
+  { value: 'ml', label: 'Metro linear' },
+];
+
+const getApplicationAreaUnitLabel = (unit) => (
+  unit === 'ml' ? 'metro linear' : getAreaUnitLabel(unit)
+);
 
 const getInitialDensityInput = (material) => {
   const density = getDensityKgPerLiter(material?.densityKgPerLiter, 1);
@@ -127,6 +137,33 @@ const getInitialKgPerUnitInput = (material, purchaseUnit, consumptionUnit) => {
   return '';
 };
 
+const getInitialLinearMeterPerUnitInput = (material, purchaseUnit, consumptionUnit) => {
+  if (!isUnPurchaseUnit(purchaseUnit)) return '';
+
+  const explicitMeters = parseNumericInput(material?.purchaseUnitLinearMeterQuantity);
+  if (explicitMeters > 0) {
+    return formatNumberForInput(explicitMeters, 4);
+  }
+
+  const legacyQuantity = parseNumericInput(material?.purchaseUnitQuantity);
+  if (
+    legacyQuantity > 0 &&
+    canConvertMeasurementUnits(consumptionUnit, LINEAR_METER_UNIT)
+  ) {
+    return formatNumberForInput(
+      convertMeasurement(legacyQuantity, consumptionUnit, LINEAR_METER_UNIT),
+      4
+    );
+  }
+
+  return '';
+};
+
+const usesLinearMeterPerUnit = (consumptionUnit) => {
+  const effectiveConsumptionUnit = isLiterUnit(consumptionUnit) ? KG_UNIT : consumptionUnit;
+  return canConvertMeasurementUnits(effectiveConsumptionUnit, LINEAR_METER_UNIT);
+};
+
 const isDirectMaterial = (material) => isDirectPurchaseType(material?.purchaseType);
 
 const hasPurchaseConfiguration = (material) => {
@@ -145,7 +182,11 @@ const hasPurchaseConfiguration = (material) => {
   if (
     material.purchaseType === PACKAGE_PURCHASE_TYPE &&
     isUnitPackagePurchase(material.purchaseType, material.purchaseUnit) &&
-    parseNumericInput(material.purchaseUnitKgQuantity) <= 0
+    (
+      usesLinearMeterPerUnit(material.consumptionUnit)
+        ? parseNumericInput(material.purchaseUnitLinearMeterQuantity) <= 0
+        : parseNumericInput(material.purchaseUnitKgQuantity) <= 0
+    )
   ) {
     return false;
   }
@@ -204,7 +245,8 @@ const getBuySummary = (material) => (
       material.purchaseUnitQuantity,
       material.purchaseUnit,
       material.consumptionUnit,
-      material.purchaseUnitKgQuantity
+      material.purchaseUnitKgQuantity,
+      material.purchaseUnitLinearMeterQuantity
     )
 );
 
@@ -223,16 +265,21 @@ const getPurchaseDetailLine = (material) => {
 
   const purchaseDetails = (
     isUnitPackagePurchase(material.purchaseType, material.purchaseUnit) &&
-    parseNumericInput(material.purchaseUnitKgQuantity) <= 0
+    (
+      usesLinearMeterPerUnit(material.consumptionUnit)
+        ? parseNumericInput(material.purchaseUnitLinearMeterQuantity) <= 0
+        : parseNumericInput(material.purchaseUnitKgQuantity) <= 0
+    )
   )
-    ? 'Kg por unidade por definir'
+    ? `${usesLinearMeterPerUnit(material.consumptionUnit) ? 'Metros lineares' : 'Kg'} por unidade por definir`
     : isCountUnit(material.purchaseUnit) && !material.consumptionUnit
       ? 'Conteudo tecnico definido na obra'
     : formatPurchasePackageDetails(
       material.purchaseUnitQuantity,
       material.purchaseUnit,
       material.consumptionUnit,
-      material.purchaseUnitKgQuantity
+      material.purchaseUnitKgQuantity,
+      material.purchaseUnitLinearMeterQuantity
     );
 
   return `Compra: ${purchaseDetails} · ${getPriceLabel(material)}`;
@@ -265,6 +312,22 @@ function ChoiceSelector({ label, value, options, onSelect, error = null }) {
         })}
       </View>
       {error ? <Text style={styles.fieldError}>{error}</Text> : null}
+    </View>
+  );
+}
+
+function SectionGroupHeader({ iconName, title, subtitle, tone = 'info' }) {
+  const color = tone === 'cost' ? colors.success : colors.secondary;
+
+  return (
+    <View style={styles.sectionGroupHeader}>
+      <View style={[styles.sectionGroupIcon, { backgroundColor: `${color}18` }]}>
+        <Ionicons name={iconName} size={18} color={color} />
+      </View>
+      <View style={styles.sectionGroupText}>
+        <Text style={styles.sectionGroupTitle}>{title}</Text>
+        <Text style={styles.sectionGroupSubtitle}>{subtitle}</Text>
+      </View>
     </View>
   );
 }
@@ -480,6 +543,14 @@ function DensityPromptModal({
 }
 
 const getDisplayData = (material) => {
+  if (!isDirectMaterial(material)) {
+    return {
+      displayUnit: 'UN',
+      displayUnitShort: 'UN',
+      displayQuantity: parseNumericInput(material.purchaseUnitsNeeded),
+    };
+  }
+
   const displayUnit = resolveQuantityDisplayUnit(
     material.consumptionUnit,
     material.purchaseUnit,
@@ -512,6 +583,7 @@ const buildLiveMetrics = (material, totalAreaM2, requiredQuantityOverride) => {
     purchaseType: material.purchaseType,
     purchaseUnitQuantity: material.purchaseUnitQuantity,
     purchaseUnitKgQuantity: material.purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity: material.purchaseUnitLinearMeterQuantity,
     purchaseUnit: material.purchaseUnit,
     purchasePrice: material.purchasePrice,
     requiredQuantityOverride: requiredQuantity,
@@ -551,6 +623,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const [pickedPurchaseType, setPickedPurchaseType] = useState('');
   const [pickedPurchaseUnitQuantity, setPickedPurchaseUnitQuantity] = useState('1');
   const [pickedPurchaseUnitKgQuantity, setPickedPurchaseUnitKgQuantity] = useState('');
+  const [pickedPurchaseUnitLinearMeterQuantity, setPickedPurchaseUnitLinearMeterQuantity] = useState('');
   const [pickedPurchaseUnit, setPickedPurchaseUnit] = useState('');
   const [pickedPurchasePrice, setPickedPurchasePrice] = useState('');
   const [pickedDisplayUnit, setPickedDisplayUnit] = useState('');
@@ -565,6 +638,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const [editPurchaseType, setEditPurchaseType] = useState('');
   const [editPurchaseUnitQuantity, setEditPurchaseUnitQuantity] = useState('1');
   const [editPurchaseUnitKgQuantity, setEditPurchaseUnitKgQuantity] = useState('');
+  const [editPurchaseUnitLinearMeterQuantity, setEditPurchaseUnitLinearMeterQuantity] = useState('');
   const [editPurchaseUnit, setEditPurchaseUnit] = useState('');
   const [editPurchasePrice, setEditPurchasePrice] = useState('');
   const [editDisplayUnit, setEditDisplayUnit] = useState('');
@@ -633,6 +707,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       purchaseType: pickedPurchaseType,
       purchaseUnitQuantity: parseNumericInput(pickedPurchaseUnitQuantity),
       purchaseUnitKgQuantity: parseNumericInput(pickedPurchaseUnitKgQuantity),
+      purchaseUnitLinearMeterQuantity: parseNumericInput(pickedPurchaseUnitLinearMeterQuantity),
       purchaseUnit: pickedPurchaseUnit,
       purchasePrice: parseNumericInput(pickedPurchasePrice),
     }
@@ -647,6 +722,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       purchaseType: editPurchaseType,
       purchaseUnitQuantity: parseNumericInput(editPurchaseUnitQuantity),
       purchaseUnitKgQuantity: parseNumericInput(editPurchaseUnitKgQuantity),
+      purchaseUnitLinearMeterQuantity: parseNumericInput(editPurchaseUnitLinearMeterQuantity),
       purchaseUnit: editPurchaseUnit,
       purchasePrice: parseNumericInput(editPurchasePrice),
     }
@@ -691,6 +767,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     purchaseUnit,
     purchaseUnitQuantity,
     purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity,
     purchasePrice,
     consumptionUnit,
     densityKgPerLiter,
@@ -712,23 +789,34 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     }
 
     if (isDirectPurchaseType(purchaseType) && isCountUnit(purchaseUnit)) {
-      return 'Compra por medida direta aceita apenas g, kg ou L.';
+      return 'Compra por medida direta aceita apenas g, kg, L ou m.';
     }
 
     if (
       purchaseType === PACKAGE_PURCHASE_TYPE &&
       isUnitPackagePurchase(purchaseType, purchaseUnit) &&
-      !canConvertMeasurementUnits(effectiveConsumptionUnit, KG_UNIT)
+      !canConvertMeasurementUnits(effectiveConsumptionUnit, KG_UNIT) &&
+      !canConvertMeasurementUnits(effectiveConsumptionUnit, LINEAR_METER_UNIT)
     ) {
-      return 'Compra em UN exige unidade de consumo em g ou kg.';
+      return 'Compra em UN exige unidade de consumo em g, kg ou m.';
     }
 
     if (
       purchaseType === PACKAGE_PURCHASE_TYPE &&
       isUnitPackagePurchase(purchaseType, purchaseUnit) &&
+      canConvertMeasurementUnits(effectiveConsumptionUnit, KG_UNIT) &&
       parseNumericInput(purchaseUnitKgQuantity) <= 0
     ) {
       return 'Informe a quantidade de kg por unidade.';
+    }
+
+    if (
+      purchaseType === PACKAGE_PURCHASE_TYPE &&
+      isUnitPackagePurchase(purchaseType, purchaseUnit) &&
+      canConvertMeasurementUnits(effectiveConsumptionUnit, LINEAR_METER_UNIT) &&
+      parseNumericInput(purchaseUnitLinearMeterQuantity) <= 0
+    ) {
+      return 'Informe a quantidade de metro linear por unidade.';
     }
 
     if (
@@ -764,6 +852,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     setPickedPurchaseType('');
     setPickedPurchaseUnitQuantity('1');
     setPickedPurchaseUnitKgQuantity('');
+    setPickedPurchaseUnitLinearMeterQuantity('');
     setPickedPurchaseUnit('');
     setPickedPurchasePrice('');
     setPickedDisplayUnit('');
@@ -798,6 +887,11 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       initialPurchaseUnit,
       initialConsumptionUnit
     );
+    const initialPurchaseUnitLinearMeterQuantity = getInitialLinearMeterPerUnitInput(
+      item,
+      initialPurchaseUnit,
+      initialConsumptionUnit
+    );
     const initialPurchasePrice = parseNumericInput(item.purchasePrice) > 0
       ? formatNumberForInput(item.purchasePrice, 4)
       : '';
@@ -826,6 +920,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     setPickedPurchaseType(initialPurchaseType);
     setPickedPurchaseUnitQuantity(initialPurchaseUnitQuantity);
     setPickedPurchaseUnitKgQuantity(initialPurchaseUnitKgQuantity);
+    setPickedPurchaseUnitLinearMeterQuantity(initialPurchaseUnitLinearMeterQuantity);
     setPickedPurchaseUnit(initialPurchaseUnit);
     setPickedPurchasePrice(initialPurchasePrice);
     setPickedDensityKgPerLiter(initialDensity);
@@ -1010,12 +1105,12 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     const requiredQuantity = parseNumericInput(pickedRequiredQuantity);
 
     if (applicationAreaM2 <= 0) {
-      Alert.alert('Area invalida', `Informe a area em ${getAreaUnitLabel(pickedAreaUnit)} onde o produto sera aplicado.`);
+      Alert.alert('Medida invalida', `Informe a medida em ${getApplicationAreaUnitLabel(pickedAreaUnit)} onde o produto sera aplicado.`);
       return;
     }
 
     if (consumptionPerSquareMeter <= 0) {
-      Alert.alert('Consumo invalido', `Insira um consumo por ${getAreaUnitLabel(pickedAreaUnit)} valido.`);
+      Alert.alert('Consumo invalido', `Insira um consumo por ${getApplicationAreaUnitLabel(pickedAreaUnit)} valido.`);
       return;
     }
 
@@ -1029,6 +1124,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       purchaseUnit: pickedPurchaseUnit,
       purchaseUnitQuantity: pickedPurchaseUnitQuantity,
       purchaseUnitKgQuantity: pickedPurchaseUnitKgQuantity,
+      purchaseUnitLinearMeterQuantity: pickedPurchaseUnitLinearMeterQuantity,
       purchasePrice: pickedPurchasePrice,
       consumptionUnit: pickedConsumptionUnit,
       densityKgPerLiter: pickedDensityValue,
@@ -1063,6 +1159,9 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         purchaseUnitKgQuantity: isUnitPackagePurchase(pickedPurchaseType, pickedPurchaseUnit)
           ? parseNumericInput(pickedPurchaseUnitKgQuantity)
           : null,
+        purchaseUnitLinearMeterQuantity: isUnitPackagePurchase(pickedPurchaseType, pickedPurchaseUnit)
+          ? parseNumericInput(pickedPurchaseUnitLinearMeterQuantity)
+          : null,
         purchaseUnit: pickedPurchaseUnit,
         purchasePrice: parseNumericInput(pickedPurchasePrice),
         requiredQuantity,
@@ -1089,6 +1188,11 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       initialConsumptionUnit
     );
     const initialPurchaseUnitKgQuantity = getInitialKgPerUnitInput(
+      material,
+      initialPurchaseUnit,
+      initialConsumptionUnit
+    );
+    const initialPurchaseUnitLinearMeterQuantity = getInitialLinearMeterPerUnitInput(
       material,
       initialPurchaseUnit,
       initialConsumptionUnit
@@ -1123,6 +1227,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
         : '1'
     );
     setEditPurchaseUnitKgQuantity(initialPurchaseUnitKgQuantity);
+    setEditPurchaseUnitLinearMeterQuantity(initialPurchaseUnitLinearMeterQuantity);
     setEditPurchaseUnit(initialPurchaseUnit);
     setEditPurchasePrice(
       parseNumericInput(material.purchasePrice) > 0
@@ -1274,12 +1379,12 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     const requiredQuantity = parseNumericInput(editRequiredQuantity);
 
     if (applicationAreaM2 <= 0) {
-      Alert.alert('Area invalida', `Informe a area em ${getAreaUnitLabel(editAreaUnit)} onde o produto sera aplicado.`);
+      Alert.alert('Medida invalida', `Informe a medida em ${getApplicationAreaUnitLabel(editAreaUnit)} onde o produto sera aplicado.`);
       return;
     }
 
     if (consumptionPerSquareMeter <= 0) {
-      Alert.alert('Consumo invalido', `Insira um consumo por ${getAreaUnitLabel(editAreaUnit)} valido.`);
+      Alert.alert('Consumo invalido', `Insira um consumo por ${getApplicationAreaUnitLabel(editAreaUnit)} valido.`);
       return;
     }
 
@@ -1293,6 +1398,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
       purchaseUnit: editPurchaseUnit,
       purchaseUnitQuantity: editPurchaseUnitQuantity,
       purchaseUnitKgQuantity: editPurchaseUnitKgQuantity,
+      purchaseUnitLinearMeterQuantity: editPurchaseUnitLinearMeterQuantity,
       purchasePrice: editPurchasePrice,
       consumptionUnit: editConsumptionUnit,
       densityKgPerLiter: editDensityValue,
@@ -1324,6 +1430,9 @@ export default function ObraMateriaisScreen({ route, navigation }) {
           : parseNumericInput(editPurchaseUnitQuantity),
         purchaseUnitKgQuantity: isUnitPackagePurchase(editPurchaseType, editPurchaseUnit)
           ? parseNumericInput(editPurchaseUnitKgQuantity)
+          : null,
+        purchaseUnitLinearMeterQuantity: isUnitPackagePurchase(editPurchaseType, editPurchaseUnit)
+          ? parseNumericInput(editPurchaseUnitLinearMeterQuantity)
           : null,
         purchaseUnit: editPurchaseUnit,
         purchasePrice: parseNumericInput(editPurchasePrice),
@@ -1448,7 +1557,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 <View style={styles.metaRow}>
                   <View style={styles.pill}>
                     <Text style={styles.pillTxt}>
-                      {`${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/${getAreaUnitLabel(item.applicationAreaUnit)}`}
+                      {`${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/${getApplicationAreaUnitLabel(item.applicationAreaUnit)}`}
                     </Text>
                   </View>
                   <Text style={styles.unitPrice}>{getPriceLabel(item)}</Text>
@@ -1457,7 +1566,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   <Text style={styles.secondaryLine}>
                     {`Equivalente tecnico: ${formatNumber(
                       getEquivalentKg(item.consumptionPerSquareMeter, getMaterialDensity(item))
-                    )} kg/${getAreaUnitLabel(item.applicationAreaUnit)}`}
+                    )} kg/${getApplicationAreaUnitLabel(item.applicationAreaUnit)}`}
                   </Text>
                 ) : null}
 
@@ -1465,10 +1574,10 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   {`Quantidade necessaria: ${formatNumber(displayQuantity)} ${displayUnitShort}`}
                 </Text>
                 <Text style={styles.secondaryLine}>
-                  {`Area aplicada: ${formatNumber(
+                  {`Medida aplicada: ${formatNumber(
                     getMaterialApplicationArea(item, obraArea),
                     2
-                  )} ${getAreaUnitLabel(item.applicationAreaUnit)}`}
+                  )} ${getApplicationAreaUnitLabel(item.applicationAreaUnit)}`}
                 </Text>
                 {!isDirectMaterial(item) && buySummary ? (
                   <Text style={styles.secondaryLine}>{`Comprar: ${buySummary}`}</Text>
@@ -1603,6 +1712,13 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
               </View>
 
+              <SectionGroupHeader
+                iconName="cash-outline"
+                title="Compra e custo"
+                subtitle="Como o material e comprado e quanto custa cada unidade."
+                tone="cost"
+              />
+
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeaderInline}>
                   <Ionicons name="swap-horizontal-outline" size={16} color={colors.text} />
@@ -1640,12 +1756,24 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   {pickedPurchaseType === PACKAGE_PURCHASE_TYPE &&
                   isUnitPackagePurchase(pickedPurchaseType, pickedPurchaseUnit) ? (
                     <QuantityField
-                      label="Quantidade de kg por unidade"
-                      value={pickedPurchaseUnitKgQuantity}
-                      onChangeText={setPickedPurchaseUnitKgQuantity}
-                      unitLabel="kg"
+                      label={
+                        usesLinearMeterPerUnit(pickedConsumptionUnit)
+                          ? "Quantidade de metro linear por unidade"
+                          : "Quantidade de kg por unidade"
+                      }
+                      value={
+                        usesLinearMeterPerUnit(pickedConsumptionUnit)
+                          ? pickedPurchaseUnitLinearMeterQuantity
+                          : pickedPurchaseUnitKgQuantity
+                      }
+                      onChangeText={
+                        usesLinearMeterPerUnit(pickedConsumptionUnit)
+                          ? setPickedPurchaseUnitLinearMeterQuantity
+                          : setPickedPurchaseUnitKgQuantity
+                      }
+                      unitLabel={usesLinearMeterPerUnit(pickedConsumptionUnit) ? 'm' : 'kg'}
                       canConvert={false}
-                      placeholder="Ex: 25"
+                      placeholder={usesLinearMeterPerUnit(pickedConsumptionUnit) ? 'Ex: 50' : 'Ex: 25'}
                     />
                   ) : null}
 
@@ -1682,23 +1810,36 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                   pickedPurchaseUnit ? (
                     <Text style={styles.sectionHint}>
                       {isUnitPackagePurchase(pickedPurchaseType, pickedPurchaseUnit)
-                        ? pickedPurchaseUnitKgQuantity
-                          ? `Cada UN comprada equivale a ${formatNumber(
-                            pickedPurchaseUnitKgQuantity
-                          )} kg.`
-                          : 'Informe quantos kg existem em cada UN.'
+                        ? usesLinearMeterPerUnit(pickedConsumptionUnit)
+                          ? pickedPurchaseUnitLinearMeterQuantity
+                            ? `Cada UN comprada equivale a ${formatNumber(
+                              pickedPurchaseUnitLinearMeterQuantity
+                            )} m.`
+                            : 'Informe quantos metros lineares existem em cada UN.'
+                          : pickedPurchaseUnitKgQuantity
+                            ? `Cada UN comprada equivale a ${formatNumber(
+                              pickedPurchaseUnitKgQuantity
+                            )} kg.`
+                            : 'Informe quantos kg existem em cada UN.'
                         : isCountUnit(pickedPurchaseUnit)
                           ? 'O conteudo tecnico da embalagem sera definido pelo consumo desta obra.'
                         : `Cada unidade comprada contem ${formatPurchasePackageContent(
                           pickedPurchaseUnitQuantity,
                           pickedPurchaseUnit,
                           pickedConsumptionUnit,
-                          pickedPurchaseUnitKgQuantity
+                          pickedPurchaseUnitKgQuantity,
+                          pickedPurchaseUnitLinearMeterQuantity
                         )}.`}
                     </Text>
                   ) : null}
                 </View>
               )}
+
+              <SectionGroupHeader
+                iconName="calculator-outline"
+                title="Consumo e quantidade"
+                subtitle="Quanto sera usado na obra e qual quantidade precisa ser prevista."
+              />
 
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeaderInline}>
@@ -1707,14 +1848,14 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
 
                 <ChoiceSelector
-                  label="Unidade da area"
+                  label="Unidade da medida"
                   value={pickedAreaUnit}
-                  options={AREA_UNITS}
+                  options={APPLICATION_AREA_UNITS}
                   onSelect={setPickedAreaUnit}
                 />
 
                 <QuantityField
-                  label={`Consumo por ${getAreaUnitLabel(pickedAreaUnit)}`}
+                  label={`Consumo por ${getApplicationAreaUnitLabel(pickedAreaUnit)}`}
                   value={pickedConsumption}
                   onChangeText={handlePickedConsumptionChange}
                   unitLabel={getUnitShortLabel(pickedConsumptionUnit)}
@@ -1739,77 +1880,93 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 ) : null}
 
                 <QuantityField
-                  label={`Area aplicada na obra (${getAreaUnitLabel(pickedAreaUnit)})`}
+                  label={`Medida aplicada na obra (${getApplicationAreaUnitLabel(pickedAreaUnit)})`}
                   value={pickedApplicationArea}
                   onChangeText={handlePickedApplicationAreaChange}
-                  unitLabel={getAreaUnitLabel(pickedAreaUnit)}
+                  unitLabel={getApplicationAreaUnitLabel(pickedAreaUnit)}
                   canConvert={false}
                   placeholder="Ex: 120"
                   popupKeyboard
                 />
               </View>
 
-              <QuantityField
-                label="Quantidade necessaria"
-                value={pickedQty}
-                onChangeText={handlePickedQtyChange}
-                unitLabel={pickedDisplayUnitShort}
-                canConvert={pickedCanConvert}
-                onPressConvert={() => setUnitSelectorTarget('pick')}
-                placeholder="Ex: 10"
-                popupKeyboard
-              />
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeaderInline}>
+                  <Ionicons name="cube-outline" size={16} color={colors.text} />
+                  <Text style={styles.sectionCardTitle}>Quantidade necessaria</Text>
+                </View>
 
-              {pickedLiveMetrics && (
-                <>
-                  <Text style={styles.calculationHint}>
-                    {`Calculo base: ${formatNumber(pickedAreaValue)} ${getAreaUnitLabel(pickedAreaUnit)} x ${formatNumber(
-                      pickedDraftMaterial.consumptionPerSquareMeter
-                    )} ${getUnitShortLabel(pickedConsumptionUnit)} = ${formatNumber(
-                      pickedLiveMetrics.requiredQuantity
-                    )} ${getUnitShortLabel(pickedConsumptionUnit)}`}
-                  </Text>
-                  {isUnitPackagePurchase(
-                    pickedDraftMaterial.purchaseType,
-                    pickedDraftMaterial.purchaseUnit
-                  ) && parseNumericInput(pickedDraftMaterial.purchaseUnitKgQuantity) > 0 ? (
-                    <Text style={styles.secondaryLine}>
-                      {`Conversao da compra: 1 UN = ${formatNumber(
-                        pickedDraftMaterial.purchaseUnitKgQuantity
-                      )} kg`}
+                <QuantityField
+                  label="Quantidade necessaria"
+                  value={pickedQty}
+                  onChangeText={handlePickedQtyChange}
+                  unitLabel={pickedDisplayUnitShort}
+                  canConvert={pickedCanConvert}
+                  onPressConvert={() => setUnitSelectorTarget('pick')}
+                  placeholder="Ex: 10"
+                  popupKeyboard
+                />
+
+                {pickedLiveMetrics && (
+                  <>
+                    <Text style={styles.calculationHint}>
+                      {`Calculo base: ${formatNumber(pickedAreaValue)} ${getApplicationAreaUnitLabel(pickedAreaUnit)} x ${formatNumber(
+                        pickedDraftMaterial.consumptionPerSquareMeter
+                      )} ${getUnitShortLabel(pickedConsumptionUnit)} = ${formatNumber(
+                        pickedLiveMetrics.requiredQuantity
+                      )} ${getUnitShortLabel(pickedConsumptionUnit)}`}
                     </Text>
-                  ) : null}
-                  {isLiterUnit(pickedConsumptionUnit) && pickedLiveMetrics.requiredQuantityInKg !== null ? (
-                    <Text style={styles.secondaryLine}>
-                      {`Equivalente a ${formatNumber(pickedLiveMetrics.requiredQuantityInKg)} kg`}
-                    </Text>
-                  ) : null}
-                  {!hasPurchaseConfiguration(pickedDraftMaterial) ? (
-                    <Text style={styles.secondaryLine}>
-                      Complete a configuracao de compra para ver o custo total.
-                    </Text>
-                  ) : null}
-                  {!isDirectMaterial(pickedDraftMaterial) && getBuySummary({
-                    ...pickedDraftMaterial,
-                    purchaseUnitsNeeded: pickedLiveMetrics.purchaseUnitsNeeded,
-                  }) ? (
-                    <Text style={styles.secondaryLine}>
-                      {`Comprar: ${formatPurchaseUnitSummary(
-                        pickedLiveMetrics.purchaseUnitsNeeded,
-                        pickedDraftMaterial.purchaseUnitQuantity,
-                        pickedDraftMaterial.purchaseUnit,
-                        pickedConsumptionUnit,
-                        pickedDraftMaterial.purchaseUnitKgQuantity
-                      )}`}
-                    </Text>
-                  ) : null}
-                  {hasPurchaseConfiguration(pickedDraftMaterial) ? (
-                    <Text style={styles.secondaryLineStrong}>
-                      {`Custo total: ${formatEur(pickedLiveMetrics.totalCost)}`}
-                    </Text>
-                  ) : null}
-                </>
-              )}
+                    {isUnitPackagePurchase(
+                      pickedDraftMaterial.purchaseType,
+                      pickedDraftMaterial.purchaseUnit
+                    ) && (
+                      usesLinearMeterPerUnit(pickedConsumptionUnit)
+                        ? parseNumericInput(pickedDraftMaterial.purchaseUnitLinearMeterQuantity) > 0
+                        : parseNumericInput(pickedDraftMaterial.purchaseUnitKgQuantity) > 0
+                    ) ? (
+                      <Text style={styles.secondaryLine}>
+                        {usesLinearMeterPerUnit(pickedConsumptionUnit)
+                          ? `Conversao da compra: 1 UN = ${formatNumber(
+                            pickedDraftMaterial.purchaseUnitLinearMeterQuantity
+                          )} m`
+                          : `Conversao da compra: 1 UN = ${formatNumber(
+                            pickedDraftMaterial.purchaseUnitKgQuantity
+                          )} kg`}
+                      </Text>
+                    ) : null}
+                    {isLiterUnit(pickedConsumptionUnit) && pickedLiveMetrics.requiredQuantityInKg !== null ? (
+                      <Text style={styles.secondaryLine}>
+                        {`Equivalente a ${formatNumber(pickedLiveMetrics.requiredQuantityInKg)} kg`}
+                      </Text>
+                    ) : null}
+                    {!hasPurchaseConfiguration(pickedDraftMaterial) ? (
+                      <Text style={styles.secondaryLine}>
+                        Complete a configuracao de compra para ver o custo total.
+                      </Text>
+                    ) : null}
+                    {!isDirectMaterial(pickedDraftMaterial) && getBuySummary({
+                      ...pickedDraftMaterial,
+                      purchaseUnitsNeeded: pickedLiveMetrics.purchaseUnitsNeeded,
+                    }) ? (
+                      <Text style={styles.secondaryLine}>
+                        {`Comprar: ${formatPurchaseUnitSummary(
+                          pickedLiveMetrics.purchaseUnitsNeeded,
+                          pickedDraftMaterial.purchaseUnitQuantity,
+                          pickedDraftMaterial.purchaseUnit,
+                          pickedConsumptionUnit,
+                          pickedDraftMaterial.purchaseUnitKgQuantity,
+                          pickedDraftMaterial.purchaseUnitLinearMeterQuantity
+                        )}`}
+                      </Text>
+                    ) : null}
+                    {hasPurchaseConfiguration(pickedDraftMaterial) ? (
+                      <Text style={styles.secondaryLineStrong}>
+                        {`Custo total: ${formatEur(pickedLiveMetrics.totalCost)}`}
+                      </Text>
+                    ) : null}
+                  </>
+                )}
+              </View>
 
               <Button
                 title="Adicionar a Obra"
@@ -1843,6 +2000,13 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
               </View>
             )}
+
+            <SectionGroupHeader
+              iconName="cash-outline"
+              title="Compra e custo"
+              subtitle="Como o material e comprado e quanto custa cada unidade."
+              tone="cost"
+            />
 
             <View style={styles.sectionCard}>
               <View style={styles.sectionHeaderInline}>
@@ -1881,12 +2045,24 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 {editPurchaseType === PACKAGE_PURCHASE_TYPE &&
                 isUnitPackagePurchase(editPurchaseType, editPurchaseUnit) ? (
                   <QuantityField
-                    label="Quantidade de kg por unidade"
-                    value={editPurchaseUnitKgQuantity}
-                    onChangeText={setEditPurchaseUnitKgQuantity}
-                    unitLabel="kg"
+                    label={
+                      usesLinearMeterPerUnit(editConsumptionUnit)
+                        ? "Quantidade de metro linear por unidade"
+                        : "Quantidade de kg por unidade"
+                    }
+                    value={
+                      usesLinearMeterPerUnit(editConsumptionUnit)
+                        ? editPurchaseUnitLinearMeterQuantity
+                        : editPurchaseUnitKgQuantity
+                    }
+                    onChangeText={
+                      usesLinearMeterPerUnit(editConsumptionUnit)
+                        ? setEditPurchaseUnitLinearMeterQuantity
+                        : setEditPurchaseUnitKgQuantity
+                    }
+                    unitLabel={usesLinearMeterPerUnit(editConsumptionUnit) ? 'm' : 'kg'}
                     canConvert={false}
-                    placeholder="Ex: 25"
+                    placeholder={usesLinearMeterPerUnit(editConsumptionUnit) ? 'Ex: 50' : 'Ex: 25'}
                   />
                 ) : null}
 
@@ -1923,23 +2099,36 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 editPurchaseUnit ? (
                   <Text style={styles.sectionHint}>
                     {isUnitPackagePurchase(editPurchaseType, editPurchaseUnit)
-                      ? editPurchaseUnitKgQuantity
-                        ? `Cada UN comprada equivale a ${formatNumber(
-                          editPurchaseUnitKgQuantity
-                        )} kg.`
-                        : 'Informe quantos kg existem em cada UN.'
+                      ? usesLinearMeterPerUnit(editConsumptionUnit)
+                        ? editPurchaseUnitLinearMeterQuantity
+                          ? `Cada UN comprada equivale a ${formatNumber(
+                            editPurchaseUnitLinearMeterQuantity
+                          )} m.`
+                          : 'Informe quantos metros lineares existem em cada UN.'
+                        : editPurchaseUnitKgQuantity
+                          ? `Cada UN comprada equivale a ${formatNumber(
+                            editPurchaseUnitKgQuantity
+                          )} kg.`
+                          : 'Informe quantos kg existem em cada UN.'
                       : isCountUnit(editPurchaseUnit)
                         ? 'O conteudo tecnico da embalagem sera definido pelo consumo desta obra.'
                       : `Cada unidade comprada contem ${formatPurchasePackageContent(
                         editPurchaseUnitQuantity,
                         editPurchaseUnit,
                         editConsumptionUnit,
-                        editPurchaseUnitKgQuantity
+                        editPurchaseUnitKgQuantity,
+                        editPurchaseUnitLinearMeterQuantity
                       )}.`}
                   </Text>
                 ) : null}
               </View>
             )}
+
+            <SectionGroupHeader
+              iconName="calculator-outline"
+              title="Consumo e quantidade"
+              subtitle="Quanto sera usado na obra e qual quantidade precisa ser prevista."
+            />
 
             <View style={styles.sectionCard}>
               <View style={styles.sectionHeaderInline}>
@@ -1948,14 +2137,14 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               </View>
 
               <ChoiceSelector
-                label="Unidade da area"
+                label="Unidade da medida"
                 value={editAreaUnit}
-                options={AREA_UNITS}
+                options={APPLICATION_AREA_UNITS}
                 onSelect={setEditAreaUnit}
               />
 
               <QuantityField
-                label={`Consumo por ${getAreaUnitLabel(editAreaUnit)}`}
+                label={`Consumo por ${getApplicationAreaUnitLabel(editAreaUnit)}`}
                 value={editConsumption}
                 onChangeText={handleEditConsumptionChange}
                 unitLabel={getUnitShortLabel(editConsumptionUnit)}
@@ -1980,77 +2169,93 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               ) : null}
 
               <QuantityField
-                label={`Area aplicada na obra (${getAreaUnitLabel(editAreaUnit)})`}
+                label={`Medida aplicada na obra (${getApplicationAreaUnitLabel(editAreaUnit)})`}
                 value={editApplicationArea}
                 onChangeText={handleEditApplicationAreaChange}
-                unitLabel={getAreaUnitLabel(editAreaUnit)}
+                unitLabel={getApplicationAreaUnitLabel(editAreaUnit)}
                 canConvert={false}
                 placeholder="Ex: 120"
                 popupKeyboard
               />
             </View>
 
-            <QuantityField
-              label="Quantidade necessaria"
-              value={editQty}
-              onChangeText={handleEditQtyChange}
-              unitLabel={editDisplayUnitShort}
-              canConvert={editCanConvert}
-              onPressConvert={() => setUnitSelectorTarget('edit')}
-              placeholder="Ex: 10"
-              popupKeyboard
-            />
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionHeaderInline}>
+                <Ionicons name="cube-outline" size={16} color={colors.text} />
+                <Text style={styles.sectionCardTitle}>Quantidade necessaria</Text>
+              </View>
 
-            {editLiveMetrics && (
-              <>
-                <Text style={styles.calculationHint}>
-                  {`Calculo base: ${formatNumber(editAreaValue)} ${getAreaUnitLabel(editAreaUnit)} x ${formatNumber(
-                    editDraftMaterial.consumptionPerSquareMeter
-                  )} ${getUnitShortLabel(editConsumptionUnit)} = ${formatNumber(
-                    editLiveMetrics.requiredQuantity
-                  )} ${getUnitShortLabel(editConsumptionUnit)}`}
-                </Text>
-                {isUnitPackagePurchase(
-                  editDraftMaterial.purchaseType,
-                  editDraftMaterial.purchaseUnit
-                ) && parseNumericInput(editDraftMaterial.purchaseUnitKgQuantity) > 0 ? (
-                  <Text style={styles.secondaryLine}>
-                    {`Conversao da compra: 1 UN = ${formatNumber(
-                      editDraftMaterial.purchaseUnitKgQuantity
-                    )} kg`}
+              <QuantityField
+                label="Quantidade necessaria"
+                value={editQty}
+                onChangeText={handleEditQtyChange}
+                unitLabel={editDisplayUnitShort}
+                canConvert={editCanConvert}
+                onPressConvert={() => setUnitSelectorTarget('edit')}
+                placeholder="Ex: 10"
+                popupKeyboard
+              />
+
+              {editLiveMetrics && (
+                <>
+                  <Text style={styles.calculationHint}>
+                    {`Calculo base: ${formatNumber(editAreaValue)} ${getApplicationAreaUnitLabel(editAreaUnit)} x ${formatNumber(
+                      editDraftMaterial.consumptionPerSquareMeter
+                    )} ${getUnitShortLabel(editConsumptionUnit)} = ${formatNumber(
+                      editLiveMetrics.requiredQuantity
+                    )} ${getUnitShortLabel(editConsumptionUnit)}`}
                   </Text>
-                ) : null}
-                {isLiterUnit(editConsumptionUnit) && editLiveMetrics.requiredQuantityInKg !== null ? (
-                  <Text style={styles.secondaryLine}>
-                    {`Equivalente a ${formatNumber(editLiveMetrics.requiredQuantityInKg)} kg`}
-                  </Text>
-                ) : null}
-                {!hasPurchaseConfiguration(editDraftMaterial) ? (
-                  <Text style={styles.secondaryLine}>
-                    Complete a configuracao de compra para ver o custo total.
-                  </Text>
-                ) : null}
-                {!isDirectMaterial(editDraftMaterial) && getBuySummary({
-                  ...editDraftMaterial,
-                  purchaseUnitsNeeded: editLiveMetrics.purchaseUnitsNeeded,
-                }) ? (
-                  <Text style={styles.secondaryLine}>
-                    {`Comprar: ${formatPurchaseUnitSummary(
-                      editLiveMetrics.purchaseUnitsNeeded,
-                      editDraftMaterial.purchaseUnitQuantity,
-                      editDraftMaterial.purchaseUnit,
-                      editConsumptionUnit,
-                      editDraftMaterial.purchaseUnitKgQuantity
-                    )}`}
-                  </Text>
-                ) : null}
-                {hasPurchaseConfiguration(editDraftMaterial) ? (
-                  <Text style={styles.secondaryLineStrong}>
-                    {`Custo total: ${formatEur(editLiveMetrics.totalCost)}`}
-                  </Text>
-                ) : null}
-              </>
-            )}
+                  {isUnitPackagePurchase(
+                    editDraftMaterial.purchaseType,
+                    editDraftMaterial.purchaseUnit
+                  ) && (
+                    usesLinearMeterPerUnit(editConsumptionUnit)
+                      ? parseNumericInput(editDraftMaterial.purchaseUnitLinearMeterQuantity) > 0
+                      : parseNumericInput(editDraftMaterial.purchaseUnitKgQuantity) > 0
+                  ) ? (
+                    <Text style={styles.secondaryLine}>
+                      {usesLinearMeterPerUnit(editConsumptionUnit)
+                        ? `Conversao da compra: 1 UN = ${formatNumber(
+                          editDraftMaterial.purchaseUnitLinearMeterQuantity
+                        )} m`
+                        : `Conversao da compra: 1 UN = ${formatNumber(
+                          editDraftMaterial.purchaseUnitKgQuantity
+                        )} kg`}
+                    </Text>
+                  ) : null}
+                  {isLiterUnit(editConsumptionUnit) && editLiveMetrics.requiredQuantityInKg !== null ? (
+                    <Text style={styles.secondaryLine}>
+                      {`Equivalente a ${formatNumber(editLiveMetrics.requiredQuantityInKg)} kg`}
+                    </Text>
+                  ) : null}
+                  {!hasPurchaseConfiguration(editDraftMaterial) ? (
+                    <Text style={styles.secondaryLine}>
+                      Complete a configuracao de compra para ver o custo total.
+                    </Text>
+                  ) : null}
+                  {!isDirectMaterial(editDraftMaterial) && getBuySummary({
+                    ...editDraftMaterial,
+                    purchaseUnitsNeeded: editLiveMetrics.purchaseUnitsNeeded,
+                  }) ? (
+                    <Text style={styles.secondaryLine}>
+                      {`Comprar: ${formatPurchaseUnitSummary(
+                        editLiveMetrics.purchaseUnitsNeeded,
+                        editDraftMaterial.purchaseUnitQuantity,
+                        editDraftMaterial.purchaseUnit,
+                        editConsumptionUnit,
+                        editDraftMaterial.purchaseUnitKgQuantity,
+                        editDraftMaterial.purchaseUnitLinearMeterQuantity
+                      )}`}
+                    </Text>
+                  ) : null}
+                  {hasPurchaseConfiguration(editDraftMaterial) ? (
+                    <Text style={styles.secondaryLineStrong}>
+                      {`Custo total: ${formatEur(editLiveMetrics.totalCost)}`}
+                    </Text>
+                  ) : null}
+                </>
+              )}
+            </View>
 
             <Button
               title="Salvar"
@@ -2285,6 +2490,33 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  sectionGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 18,
+    marginBottom: 2,
+    paddingHorizontal: 2,
+  },
+  sectionGroupIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionGroupText: { flex: 1 },
+  sectionGroupTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  sectionGroupSubtitle: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+    lineHeight: 16,
   },
   sectionHeaderInline: {
     flexDirection: 'row',

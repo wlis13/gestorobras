@@ -30,6 +30,10 @@ const hasValue = (value) => value !== null && value !== undefined;
 
 const normalizeAreaValue = (value) => parseNumericInput(value);
 
+const normalizeApplicationAreaUnit = (unit) => (
+  ['m2', 'm3', 'ml'].includes(unit) ? unit : 'm2'
+);
+
 const haveServicesChanged = (currentServices, normalizedServices) => {
   if (!Array.isArray(currentServices)) return normalizedServices.length > 0;
   if (currentServices.length !== normalizedServices.length) return true;
@@ -65,13 +69,16 @@ const normalizeObraMaterialShape = (material) => ({
   applicationAreaM2: hasValue(material?.applicationAreaM2)
     ? normalizeAreaValue(material.applicationAreaM2)
     : null,
-  applicationAreaUnit: material?.applicationAreaUnit === 'm3' ? 'm3' : 'm2',
+  applicationAreaUnit: normalizeApplicationAreaUnit(material?.applicationAreaUnit),
   consumptionPerSquareMeter: parseNumericInput(material?.consumptionPerSquareMeter),
   consumptionUnit: getConsumptionUnit(material),
   purchaseType: getPurchaseType(material),
   purchaseUnitQuantity: ensurePositiveNumber(material?.purchaseUnitQuantity, 1),
   purchaseUnitKgQuantity: hasValue(material?.purchaseUnitKgQuantity)
     ? parseNumericInput(material.purchaseUnitKgQuantity)
+    : null,
+  purchaseUnitLinearMeterQuantity: hasValue(material?.purchaseUnitLinearMeterQuantity)
+    ? parseNumericInput(material.purchaseUnitLinearMeterQuantity)
     : null,
   purchaseUnit: getPurchaseUnit(material),
   purchasePrice: parseNumericInput(material?.purchasePrice ?? material?.price),
@@ -180,6 +187,7 @@ const syncObraMaterialWithCatalog = (
     purchaseType: resolvedPurchaseType,
     purchaseUnitQuantity: resolvedPurchaseUnitQuantity,
     purchaseUnitKgQuantity: currentMaterial.purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity: currentMaterial.purchaseUnitLinearMeterQuantity,
     purchaseUnit: resolvedPurchaseUnit,
     purchasePrice: resolvedPurchasePrice,
     requiredQuantityOverride: requiredQuantity,
@@ -196,6 +204,7 @@ const syncObraMaterialWithCatalog = (
     purchaseType: resolvedPurchaseType,
     purchaseUnitQuantity: resolvedPurchaseUnitQuantity,
     purchaseUnitKgQuantity: currentMaterial.purchaseUnitKgQuantity,
+    purchaseUnitLinearMeterQuantity: currentMaterial.purchaseUnitLinearMeterQuantity,
     purchaseUnit: resolvedPurchaseUnit,
     purchasePrice: resolvedPurchasePrice,
     image: catalogMaterial.image ?? null,
@@ -223,6 +232,7 @@ const hasMaterialSnapshotChanged = (currentMaterial, syncedMaterial) => (
   normalizeMaterialUnit(currentMaterial.purchaseUnit) !== normalizeMaterialUnit(syncedMaterial.purchaseUnit) ||
   parseNumericInput(currentMaterial.purchaseUnitQuantity) !== parseNumericInput(syncedMaterial.purchaseUnitQuantity) ||
   parseNumericInput(currentMaterial.purchaseUnitKgQuantity) !== parseNumericInput(syncedMaterial.purchaseUnitKgQuantity) ||
+  parseNumericInput(currentMaterial.purchaseUnitLinearMeterQuantity) !== parseNumericInput(syncedMaterial.purchaseUnitLinearMeterQuantity) ||
   parseNumericInput(currentMaterial.purchasePrice) !== parseNumericInput(syncedMaterial.purchasePrice) ||
   parseNumericInput(currentMaterial.requiredQuantity) !== parseNumericInput(syncedMaterial.requiredQuantity) ||
   parseNumericInput(currentMaterial.requiredQuantityInPurchaseUnit) !== parseNumericInput(syncedMaterial.requiredQuantityInPurchaseUnit) ||
@@ -569,6 +579,7 @@ export const obraService = {
                 purchaseType: fallbackMaterial.purchaseType,
                 purchaseUnitQuantity: fallbackMaterial.purchaseUnitQuantity,
                 purchaseUnitKgQuantity: fallbackMaterial.purchaseUnitKgQuantity,
+                purchaseUnitLinearMeterQuantity: fallbackMaterial.purchaseUnitLinearMeterQuantity,
                 purchaseUnit: fallbackMaterial.purchaseUnit,
                 purchasePrice: fallbackMaterial.purchasePrice,
                 requiredQuantityOverride,
@@ -633,6 +644,7 @@ export const obraService = {
                     purchaseType: mergedMaterial.purchaseType,
                     purchaseUnitQuantity: mergedMaterial.purchaseUnitQuantity,
                     purchaseUnitKgQuantity: mergedMaterial.purchaseUnitKgQuantity,
+                    purchaseUnitLinearMeterQuantity: mergedMaterial.purchaseUnitLinearMeterQuantity,
                     purchaseUnit: mergedMaterial.purchaseUnit,
                     purchasePrice: mergedMaterial.purchasePrice,
                     requiredQuantityOverride,
