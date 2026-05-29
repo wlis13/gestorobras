@@ -20,6 +20,8 @@ const COMPANY = {
   phone: '934654132',
 };
 
+const DEFAULT_DOCUMENT_TITLE = 'Orçamento Grupo BSS';
+
 const IMAGE_ASSETS = {
   '../image/Bss-logo-retangular.png': {
     module: require('./image/Bss-logo-retangular.png'),
@@ -233,10 +235,9 @@ export async function generateHtmlPdfFromLayout(form, layout) {
   assertTextAssetLoaded(template, layout.templateFileName || 'template.html');
 
   const budgetNumber = formatBudgetNumber(form.numero, form.ano);
-  const title = clean(form.trabalhos?.[0]?.descricao) || 'Orçamento';
   const html = replacePlaceholders(removeDynamicImageSections(template), {
     LAYOUT_NAME: escapeHtml(layout.title),
-    DOCUMENT_TITLE: escapeHtml(title),
+    DOCUMENT_TITLE: escapeHtml(DEFAULT_DOCUMENT_TITLE),
     BUDGET_NUMBER: escapeHtml(budgetNumber),
     DATE: escapeHtml(clean(form.data) || todayPT()),
     COMPANY_NAME: escapeHtml(COMPANY.name),
