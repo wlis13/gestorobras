@@ -95,6 +95,15 @@ const formatMoneyValue = (value) => {
   return `${grouped},${decimalPart}`;
 };
 
+const moneyValueToCents = (value) => Math.max(0, Math.round((Number(value) || 0) * 100));
+
+const moneyInputToCents = (value) => {
+  const digits = onlyDigits(value);
+  return digits ? parseInt(digits, 10) : 0;
+};
+
+const formatMoneyCents = (cents) => formatMoneyValue((Number(cents) || 0) / 100);
+
 const buildAddress = ({ rua, numero, localidade }) =>
   [clean(rua), clean(numero) && `nº ${clean(numero)}`, clean(localidade)]
     .filter(Boolean)
@@ -121,6 +130,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const [trabalhos, setTrabalhos] = useState([newItem('1')]);
   const [ferramentas, setFerramentas] = useState([newItem('1')]);
   const [valorTotal, setValorTotal] = useState('');
+  const [obraMaterialsTotalCents, setObraMaterialsTotalCents] = useState(0);
+  const [valorTotalExtraDigits, setValorTotalExtraDigits] = useState('');
   const [prazoNum, setPrazoNum] = useState('7');
   const [prazoUnit, setPrazoUnit] = useState('Dias');
   const [garantiaNum, setGarantiaNum] = useState('2');
@@ -236,12 +247,58 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const updateClienteNome = (value) => {
     setClienteNome(value);
     setObraSuggestionsVisible(true);
+    setObraMaterialsTotalCents(0);
+    setValorTotalExtraDigits('');
   };
 
   const selectObraForBudget = (obra) => {
+    const materialsTotalCents = moneyValueToCents(obra.totalMaterials);
     setClienteNome(obra.name);
-    setValorTotal(formatMoneyValue(obra.totalMaterials));
+    setObraMaterialsTotalCents(materialsTotalCents);
+    setValorTotalExtraDigits('');
+    setValorTotal(formatMoneyCents(materialsTotalCents));
     setObraSuggestionsVisible(false);
+  };
+
+  const updateValorTotal = (value) => {
+    if (obraMaterialsTotalCents <= 0) {
+      setValorTotal(formatMoneyInput(value));
+      return;
+    }
+
+    const nextDigits = onlyDigits(value);
+    const currentDigits = onlyDigits(valorTotal);
+
+    if (!nextDigits) {
+      setObraMaterialsTotalCents(0);
+      setValorTotalExtraDigits('');
+      setValorTotal('');
+      return;
+    }
+
+    if (!valorTotalExtraDigits && currentDigits.startsWith(nextDigits) && nextDigits.length < currentDigits.length) {
+      setObraMaterialsTotalCents(0);
+      setValorTotalExtraDigits('');
+      setValorTotal(formatMoneyInput(value));
+      return;
+    }
+
+    let nextExtraDigits = valorTotalExtraDigits;
+
+    if (nextDigits.startsWith(currentDigits)) {
+      nextExtraDigits = `${valorTotalExtraDigits}${nextDigits.slice(currentDigits.length)}`;
+    } else if (currentDigits.startsWith(nextDigits) && nextDigits.length < currentDigits.length) {
+      const removedCount = currentDigits.length - nextDigits.length;
+      nextExtraDigits = valorTotalExtraDigits.slice(
+        0,
+        Math.max(0, valorTotalExtraDigits.length - removedCount)
+      );
+    } else {
+      nextExtraDigits = nextDigits;
+    }
+
+    setValorTotalExtraDigits(nextExtraDigits);
+    setValorTotal(formatMoneyCents(obraMaterialsTotalCents + moneyInputToCents(nextExtraDigits)));
   };
 
   const gerarPDF = async () => {
@@ -571,7 +628,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               <TextInput
                 style={[s.input, { flex: 1 }]}
                 value={valorTotal}
-                onChangeText={(v) => setValorTotal(formatMoneyInput(v))}
+                onChangeText={updateValorTotal}
                 placeholder="1.500,00"
                 placeholderTextColor={PLACEHOLDER_COLOR}
                 keyboardType="numeric"
