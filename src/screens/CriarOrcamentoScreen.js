@@ -31,6 +31,11 @@ const WARRANTY_UNITS = ['Anos'];
 const BUDGET_OPTIONS = Array.from({ length: 999 }, (_, i) => String(i + 1).padStart(3, '0'));
 const BUDGET_SEQUENCE_KEY = '@gestor_obras:budget_sequence_by_year';
 const DEFAULT_NEXT_BUDGET_NUMBER = 5;
+const DEFAULT_IVA_RATE = '23';
+const TOTAL_VALUE_MODES = [
+  { id: 'without_iva', label: 'Valor (sem IVA)' },
+  { id: 'with_iva', label: 'Valor (com IVA)' },
+];
 const clean = (value) => String(value ?? '').trim();
 
 const onlyDigits = (value) => String(value ?? '').replace(/\D/g, '');
@@ -95,7 +100,21 @@ const formatMoneyValue = (value) => {
   return `${grouped},${decimalPart}`;
 };
 
-const moneyValueToCents = (value) => Math.max(0, Math.round((Number(value) || 0) * 100));
+const parseMoneyValue = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+
+  const text = clean(value);
+  if (!text) return 0;
+
+  const normalized = text.includes(',')
+    ? text.replace(/\./g, '').replace(',', '.')
+    : text;
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const moneyValueToCents = (value) => Math.max(0, Math.round(parseMoneyValue(value) * 100));
 
 const moneyInputToCents = (value) => {
   const digits = onlyDigits(value);
@@ -103,6 +122,25 @@ const moneyInputToCents = (value) => {
 };
 
 const formatMoneyCents = (cents) => formatMoneyValue((Number(cents) || 0) / 100);
+
+const sanitizeIvaRateInput = (value) => {
+  const normalized = String(value ?? '').replace(/[^\d,.]/g, '').replace(',', '.');
+  const [integerPart = '', decimalPart] = normalized.split('.');
+  const sanitizedInteger = integerPart.slice(0, 3);
+
+  if (decimalPart === undefined) return sanitizedInteger;
+  return `${sanitizedInteger}.${decimalPart.slice(0, 2)}`;
+};
+
+const parseIvaRate = (value) => {
+  const parsed = Number(String(value ?? '').replace(',', '.'));
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+};
+
+const formatIvaRateLabel = (value) => {
+  const rate = parseIvaRate(value);
+  return Number.isInteger(rate) ? String(rate) : String(rate).replace('.', ',');
+};
 
 const buildAddress = ({ rua, numero, localidade }) =>
   [clean(rua), clean(numero) && `nº ${clean(numero)}`, clean(localidade)]
@@ -129,9 +167,10 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const [clientePostal, setClientePostal] = useState('');
   const [trabalhos, setTrabalhos] = useState([newItem('1')]);
   const [ferramentas, setFerramentas] = useState([newItem('1')]);
-  const [valorTotal, setValorTotal] = useState('');
-  const [obraMaterialsTotalCents, setObraMaterialsTotalCents] = useState(0);
-  const [valorTotalExtraDigits, setValorTotalExtraDigits] = useState('');
+  const [selectedObraId, setSelectedObraId] = useState(null);
+  const [maoDeObra, setMaoDeObra] = useState('');
+  const [ivaRate, setIvaRate] = useState(DEFAULT_IVA_RATE);
+  const [totalValueMode, setTotalValueMode] = useState('without_iva');
   const [prazoNum, setPrazoNum] = useState('7');
   const [prazoUnit, setPrazoUnit] = useState('Dias');
   const [garantiaNum, setGarantiaNum] = useState('2');
@@ -152,14 +191,31 @@ export default function CriarOrcamentoScreen({ navigation }) {
         id: obra.id,
         name: clean(obra.name),
         client: clean(obra.client),
-        totalMaterials: (obra.materials ?? []).reduce(
-          (sum, material) => sum + (parseFloat(material?.totalCost) || 0),
+        materialsTotalCents: (obra.materials ?? []).reduce(
+          (sum, material) => sum + moneyValueToCents(material?.totalCost),
           0
         ),
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-PT')),
     [obras]
   );
+
+  const selectedObra = useMemo(
+    () => obraOptions.find((obra) => obra.id === selectedObraId) || null,
+    [obraOptions, selectedObraId]
+  );
+
+  const materialsTotalCents = selectedObra?.materialsTotalCents ?? 0;
+  const laborTotalCents = moneyInputToCents(maoDeObra);
+  const subtotalWithoutIvaCents = materialsTotalCents + laborTotalCents;
+  const totalWithIvaCents = Math.round(subtotalWithoutIvaCents * (1 + parseIvaRate(ivaRate) / 100));
+  const selectedTotalCents = totalValueMode === 'with_iva'
+    ? totalWithIvaCents
+    : subtotalWithoutIvaCents;
+  const valorTotal = formatMoneyCents(selectedTotalCents);
+  const totalLabel = totalValueMode === 'with_iva'
+    ? `Valor (com IVA ${formatIvaRateLabel(ivaRate)}%)`
+    : 'Valor (sem IVA)';
 
   const filteredObraOptions = useMemo(() => {
     const query = clean(clienteNome).toLowerCase();
@@ -247,59 +303,16 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const updateClienteNome = (value) => {
     setClienteNome(value);
     setObraSuggestionsVisible(true);
-    setObraMaterialsTotalCents(0);
-    setValorTotalExtraDigits('');
+    setSelectedObraId(null);
   };
 
   const selectObraForBudget = (obra) => {
-    const materialsTotalCents = moneyValueToCents(obra.totalMaterials);
+    setSelectedObraId(obra.id);
     setClienteNome(obra.name);
-    setObraMaterialsTotalCents(materialsTotalCents);
-    setValorTotalExtraDigits('');
-    setValorTotal(formatMoneyCents(materialsTotalCents));
     setObraSuggestionsVisible(false);
   };
 
-  const updateValorTotal = (value) => {
-    if (obraMaterialsTotalCents <= 0) {
-      setValorTotal(formatMoneyInput(value));
-      return;
-    }
-
-    const nextDigits = onlyDigits(value);
-    const currentDigits = onlyDigits(valorTotal);
-
-    if (!nextDigits) {
-      setObraMaterialsTotalCents(0);
-      setValorTotalExtraDigits('');
-      setValorTotal('');
-      return;
-    }
-
-    if (!valorTotalExtraDigits && currentDigits.startsWith(nextDigits) && nextDigits.length < currentDigits.length) {
-      setObraMaterialsTotalCents(0);
-      setValorTotalExtraDigits('');
-      setValorTotal(formatMoneyInput(value));
-      return;
-    }
-
-    let nextExtraDigits = valorTotalExtraDigits;
-
-    if (nextDigits.startsWith(currentDigits)) {
-      nextExtraDigits = `${valorTotalExtraDigits}${nextDigits.slice(currentDigits.length)}`;
-    } else if (currentDigits.startsWith(nextDigits) && nextDigits.length < currentDigits.length) {
-      const removedCount = currentDigits.length - nextDigits.length;
-      nextExtraDigits = valorTotalExtraDigits.slice(
-        0,
-        Math.max(0, valorTotalExtraDigits.length - removedCount)
-      );
-    } else {
-      nextExtraDigits = nextDigits;
-    }
-
-    setValorTotalExtraDigits(nextExtraDigits);
-    setValorTotal(formatMoneyCents(obraMaterialsTotalCents + moneyInputToCents(nextExtraDigits)));
-  };
+  const updateMaoDeObra = (value) => setMaoDeObra(formatMoneyInput(value));
 
   const gerarPDF = async () => {
     if (!clienteNome.trim()) {
@@ -319,6 +332,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         trabalhos,
         ferramentas,
         valorTotal,
+        totalLabel,
         prazo: `${prazoNum || '0'} ${prazoUnit}`,
         garantia: `${garantiaNum || '0'} ${garantiaUnit}`,
         pagamento,
@@ -504,7 +518,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                       ) : null}
                     </View>
                     <Text style={s.obraSuggestionValue}>
-                      {formatMoneyValue(obra.totalMaterials)} EUR
+                      {formatMoneyCents(obra.materialsTotalCents)} EUR
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -623,17 +637,71 @@ export default function CriarOrcamentoScreen({ navigation }) {
         <View style={s.section}>
           <Text style={s.sectionTitle}>Valores</Text>
           <View style={s.field}>
-            <Text style={s.label}>Total (sem IVA)</Text>
+            <Text style={s.label}>Total de materiais</Text>
+            <View style={s.currencyRow}>
+              <View style={[s.input, s.readOnlyMoneyInput]}>
+                <Text style={s.readOnlyMoneyText}>{formatMoneyCents(materialsTotalCents)}</Text>
+              </View>
+              <Text style={s.currency}>EUR</Text>
+            </View>
+          </View>
+
+          <View style={s.field}>
+            <Text style={s.label}>Mão de obra</Text>
             <View style={s.currencyRow}>
               <TextInput
                 style={[s.input, { flex: 1 }]}
-                value={valorTotal}
-                onChangeText={updateValorTotal}
-                placeholder="1.500,00"
+                value={maoDeObra}
+                onChangeText={updateMaoDeObra}
+                placeholder="750,00"
                 placeholderTextColor={PLACEHOLDER_COLOR}
                 keyboardType="numeric"
                 maxLength={15}
               />
+              <Text style={s.currency}>EUR</Text>
+            </View>
+          </View>
+
+          <View style={s.field}>
+            <Text style={s.label}>Valor a utilizar no orçamento</Text>
+            <View style={s.totalModeRow}>
+              {TOTAL_VALUE_MODES.map((mode) => (
+                <TouchableOpacity
+                  key={mode.id}
+                  style={[s.totalModeBtn, totalValueMode === mode.id && s.totalModeBtnActive]}
+                  onPress={() => setTotalValueMode(mode.id)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[s.totalModeText, totalValueMode === mode.id && s.totalModeTextActive]}>
+                    {mode.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          <View style={s.field}>
+            <Text style={s.label}>Taxa de IVA</Text>
+            <View style={s.currencyRow}>
+              <TextInput
+                style={[s.input, { flex: 1 }]}
+                value={ivaRate}
+                onChangeText={(value) => setIvaRate(sanitizeIvaRateInput(value))}
+                placeholder="23"
+                placeholderTextColor={PLACEHOLDER_COLOR}
+                keyboardType="numeric"
+                maxLength={6}
+              />
+              <Text style={s.currency}>%</Text>
+            </View>
+          </View>
+
+          <View style={s.field}>
+            <Text style={s.label}>{totalLabel}</Text>
+            <View style={s.currencyRow}>
+              <View style={[s.input, s.readOnlyMoneyInput, s.totalMoneyInput]}>
+                <Text style={s.totalMoneyText}>{valorTotal}</Text>
+              </View>
               <Text style={s.currency}>EUR</Text>
             </View>
           </View>
@@ -1055,6 +1123,38 @@ const s = StyleSheet.create({
   slash: { fontSize: 18, fontWeight: '700', color: PRIMARY, marginHorizontal: 2 },
   currencyRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   currency: { fontSize: 13, fontWeight: '700', color: PRIMARY },
+  readOnlyMoneyInput: {
+    flex: 1,
+    minHeight: 40,
+    justifyContent: 'center',
+    backgroundColor: '#F2F4F7',
+  },
+  readOnlyMoneyText: { fontSize: 14, fontWeight: '700', color: colors.text ?? '#111' },
+  totalMoneyInput: { borderColor: PRIMARY, backgroundColor: '#EEF4FF' },
+  totalMoneyText: { fontSize: 16, fontWeight: '800', color: PRIMARY },
+  totalModeRow: { flexDirection: 'row', gap: 8 },
+  totalModeBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    backgroundColor: '#FAFBFC',
+  },
+  totalModeBtnActive: {
+    backgroundColor: PRIMARY,
+    borderColor: PRIMARY,
+  },
+  totalModeText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textSecondary ?? '#667085',
+    textAlign: 'center',
+  },
+  totalModeTextActive: { color: '#fff' },
 
   // Number + unit selector (Prazo / Garantia)
   numUnitRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -250,6 +250,7 @@ export async function generateHtmlPdfFromLayout(form, layout) {
     CLIENT_NAME: escapeHtml(form.clienteNome),
     CLIENT_ADDRESS: escapeHtml(form.clienteEndereco),
     CLIENT_POSTAL: escapeHtml(form.clientePostal),
+    TOTAL_LABEL: escapeHtml(clean(form.totalLabel) || 'Valor (sem IVA)'),
     TOTAL: escapeHtml(formatCurrency(form.valorTotal)),
     WORK_ITEMS: renderList(form.trabalhos),
     TOOLS: renderList(form.ferramentas),
