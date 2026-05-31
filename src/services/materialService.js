@@ -10,6 +10,7 @@ import {
   normalizePurchaseType,
   parseNumericInput,
 } from '../utils/materials';
+import { GLOBAL_NAVY_SOURCE, mergeGlobalNavyMaterials } from './globalNavyMaterials';
 
 const MATERIALS_KEY = '@gestor_obras:materials';
 
@@ -35,7 +36,12 @@ const normalizeStoredMaterial = (material) => {
 
   return {
     id: material?.id || generateId(),
+    source: material?.source || null,
+    sourceName: material?.sourceName || null,
+    externalId: material?.externalId ?? null,
+    code: material?.code?.trim?.() || '',
     name: material?.name?.trim() || '',
+    description: material?.description?.trim?.() || '',
     densityKgPerLiter: ensurePositiveNumber(material?.densityKgPerLiter, 1),
     consumptionPerSquareMeter: parseNumericInput(material?.consumptionPerSquareMeter),
     consumptionUnit: normalizeMaterialUnit(material?.consumptionUnit) || CONSUMPTION_UNITS[0],
@@ -48,6 +54,7 @@ const normalizeStoredMaterial = (material) => {
     image: material?.image ?? null,
     technicalSheetFile,
     technicalSheetLink: material?.technicalSheetLink?.trim() || '',
+    readOnly: Boolean(material?.readOnly || material?.source === GLOBAL_NAVY_SOURCE),
     createdAt: material?.createdAt || new Date().toISOString(),
     updatedAt: material?.updatedAt || material?.createdAt || new Date().toISOString(),
   };
@@ -58,7 +65,9 @@ export const materialService = {
     try {
       const data = await AsyncStorage.getItem(MATERIALS_KEY);
       const materials = data ? JSON.parse(data) : [];
-      const normalizedMaterials = materials.map(normalizeStoredMaterial);
+      const normalizedMaterials = mergeGlobalNavyMaterials(
+        materials.map(normalizeStoredMaterial)
+      );
 
       if (JSON.stringify(materials) !== JSON.stringify(normalizedMaterials)) {
         await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify(normalizedMaterials));

@@ -1748,7 +1748,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                     <View style={styles.info}>
                       <Text style={styles.name}>{item.name}</Text>
                       <Text style={styles.secondaryLine}>
-                        Defina tipo de compra e preco para esta obra.
+                        {item.description || 'Defina tipo de compra e preco para esta obra.'}
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color={colors.border} />
@@ -1771,7 +1771,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 <View style={styles.info}>
                   <Text style={styles.name}>{pickedItem.name}</Text>
                   <Text style={styles.secondaryLine}>
-                    Esta configuracao sera definida apenas nesta obra.
+                    {pickedItem.description || 'Esta configuracao sera definida apenas nesta obra.'}
                   </Text>
                 </View>
               </View>

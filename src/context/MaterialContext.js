@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { materialService } from '../services/materialService';
+import { GLOBAL_NAVY_SOURCE, mergeGlobalNavyMaterials } from '../services/globalNavyMaterials';
 import { useObras } from './ObraContext';
 import { useAuth } from './AuthContext';
 
@@ -123,6 +124,7 @@ function mapSupabaseRow(row) {
   const unit = row.unit || DEFAULT_UNIT;
   return {
     id: row.id,
+    source: null,
     name: row.name || '',
     densityKgPerLiter: row.density_kg_per_liter ?? 1,
     consumptionPerSquareMeter: row.consumption_per_m2 ?? 0,
@@ -136,6 +138,7 @@ function mapSupabaseRow(row) {
       ? { uri: row.technical_sheet_file, name: 'Ficha tecnica.pdf', mimeType: 'application/pdf' }
       : null,
     technicalSheetLink: row.technical_sheet || '',
+    readOnly: false,
     createdAt: row.created_at || new Date().toISOString(),
     updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
   };
@@ -159,7 +162,7 @@ export function MaterialProvider({ children }) {
 
         if (!error) {
           // Supabase respondeu sem erro — usar seus dados (mesmo que vazio)
-          const mapped = (data ?? []).map(mapSupabaseRow);
+          const mapped = mergeGlobalNavyMaterials((data ?? []).map(mapSupabaseRow));
           // Salva no AsyncStorage para que obraService encontre os materiais pelo ID do Supabase
           await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify(mapped));
           setMaterials(mapped);
@@ -240,6 +243,10 @@ export function MaterialProvider({ children }) {
   };
 
   const updateMaterial = async (id, updates) => {
+    if (materials.some((material) => material.id === id && material.source === GLOBAL_NAVY_SOURCE)) {
+      throw new Error('Materiais importados do GlobalNavy nao podem ser editados diretamente.');
+    }
+
     if (user?.id) {
       const currentMaterial = materials.find((material) => material.id === id) || null;
       const imageUrl = await resolveImageUrlForSave(
@@ -304,6 +311,10 @@ export function MaterialProvider({ children }) {
   };
 
   const deleteMaterial = async (id) => {
+    if (materials.some((material) => material.id === id && material.source === GLOBAL_NAVY_SOURCE)) {
+      throw new Error('Materiais importados do GlobalNavy nao podem ser apagados.');
+    }
+
     if (user?.id) {
       const { error } = await supabase.from('materials').delete().eq('id', id);
       if (error) {

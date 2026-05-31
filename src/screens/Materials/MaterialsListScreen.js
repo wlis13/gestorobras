@@ -147,6 +147,7 @@ export default function MaterialsListScreen({ navigation }) {
         renderItem={({ item }) => {
           const hasPdf = Boolean(item.technicalSheetFile?.uri);
           const hasLink = Boolean(item.technicalSheetLink?.trim());
+          const canManageItem = isAdmin && !item.readOnly;
 
           return (
             <View style={styles.card}>
@@ -161,7 +162,7 @@ export default function MaterialsListScreen({ navigation }) {
               <View style={styles.info}>
                 <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.helper}>
-                  Configuracao comercial definida dentro de cada obra.
+                  {item.description || 'Configuracao comercial definida dentro de cada obra.'}
                 </Text>
                 {parseNumericInput(item.consumptionPerSquareMeter) > 0 ? (
                   <Text style={styles.consumptionLine}>
@@ -205,7 +206,7 @@ export default function MaterialsListScreen({ navigation }) {
                 </View>
               </View>
 
-              {isAdmin && (
+              {canManageItem && (
                 <>
                   <TouchableOpacity
                     style={styles.editBtn}
