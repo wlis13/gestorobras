@@ -237,6 +237,22 @@ const getPriceLabel = (material) => (
       : `${formatEur(material.purchasePrice)}/un`
 );
 
+const normalizeSearchText = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const compareMaterialNames = (a, b) =>
+  String(a?.name ?? '').localeCompare(String(b?.name ?? ''), 'pt-PT', {
+    numeric: true,
+    sensitivity: 'base',
+  });
+
+const hasMaterialImage = (material) =>
+  typeof material?.image === 'string' && /^(https?:|file:|content:)/i.test(material.image);
+
 const getBuySummary = (material) => (
   !hasPurchaseConfiguration(material) || isDirectMaterial(material)
     ? null
@@ -613,6 +629,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
   const [menuMaterial, setMenuMaterial] = useState(null);
   const [pickModal, setPickModal] = useState(false);
+  const [catalogSearch, setCatalogSearch] = useState('');
   const [pickedItem, setPickedItem] = useState(null);
   const [pickedQty, setPickedQty] = useState('');
   const [pickedRequiredQuantity, setPickedRequiredQuantity] = useState(0);
@@ -652,6 +669,15 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const obra = getObra(obraId);
   const obraMaterials = obra?.materials ?? [];
   const obraArea = parseNumericInput(obra?.totalAreaM2);
+  const visibleCatalog = useMemo(() => {
+    const query = normalizeSearchText(catalogSearch);
+    return [...(catalog ?? [])]
+      .sort(compareMaterialNames)
+      .filter((material) => {
+        if (!query) return true;
+        return normalizeSearchText(material?.name).includes(query);
+      });
+  }, [catalog, catalogSearch]);
 
   useEffect(() => {
     const total = obraMaterials.reduce(
@@ -843,6 +869,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
 
   const openPick = () => {
     setPickedItem(null);
+    setCatalogSearch('');
     setPickedQty('');
     setPickedRequiredQuantity(0);
     setPickedConsumption('');
@@ -1663,7 +1690,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
           </View>
 
           {!pickedItem && (
-            catalog.length === 0 ? (
+            (catalog ?? []).length === 0 ? (
               <View style={styles.catalogEmpty}>
                 <Ionicons name="cube-outline" size={52} color={colors.border} />
                 <Text style={styles.emptyTxt}>Catalogo vazio</Text>
@@ -1673,18 +1700,51 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               </View>
             ) : (
               <FlatList
-                data={catalog}
+                data={visibleCatalog}
                 keyExtractor={(item) => item.id}
-                contentContainerStyle={{ padding: 16, gap: 10 }}
+                contentContainerStyle={[styles.catalogList, visibleCatalog.length === 0 && { flex: 1 }]}
+                ListHeaderComponent={(
+                  <View style={styles.searchWrap}>
+                    <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+                    <TextInput
+                      style={styles.searchInput}
+                      value={catalogSearch}
+                      onChangeText={setCatalogSearch}
+                      placeholder="Buscar material por nome"
+                      placeholderTextColor={colors.textSecondary}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    {catalogSearch ? (
+                      <TouchableOpacity onPress={() => setCatalogSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                )}
+                ListHeaderComponentStyle={styles.searchHeader}
+                ListEmptyComponent={(
+                  <View style={styles.catalogEmpty}>
+                    <Ionicons name="search-outline" size={52} color={colors.border} />
+                    <Text style={styles.emptyTxt}>Nenhum material encontrado</Text>
+                    <Text style={[styles.emptyHint, { textAlign: 'center' }]}>
+                      Tente outro nome na busca.
+                    </Text>
+                  </View>
+                )}
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={styles.catalogItem}
                     onPress={() => selectCatalogMaterial(item)}
                     activeOpacity={0.75}
                   >
-                    <View style={styles.catalogIconWrap}>
-                      <Ionicons name="cube-outline" size={22} color={colors.secondary} />
-                    </View>
+                    {hasMaterialImage(item) ? (
+                      <Image source={{ uri: item.image }} style={styles.catalogImage} resizeMode="cover" />
+                    ) : (
+                      <View style={styles.catalogIconWrap}>
+                        <Ionicons name="cube-outline" size={22} color={colors.secondary} />
+                      </View>
+                    )}
                     <View style={styles.info}>
                       <Text style={styles.name}>{item.name}</Text>
                       <Text style={styles.secondaryLine}>
@@ -1701,9 +1761,13 @@ export default function ObraMateriaisScreen({ route, navigation }) {
           {!!pickedItem && (
             <ScrollView style={{ padding: 20 }} keyboardShouldPersistTaps="handled">
               <View style={styles.selectedCard}>
-                <View style={styles.catalogIconWrap}>
-                  <Ionicons name="cube-outline" size={22} color={colors.secondary} />
-                </View>
+                {hasMaterialImage(pickedItem) ? (
+                  <Image source={{ uri: pickedItem.image }} style={styles.catalogImage} resizeMode="cover" />
+                ) : (
+                  <View style={styles.catalogIconWrap}>
+                    <Ionicons name="cube-outline" size={22} color={colors.secondary} />
+                  </View>
+                )}
                 <View style={styles.info}>
                   <Text style={styles.name}>{pickedItem.name}</Text>
                   <Text style={styles.secondaryLine}>
@@ -2425,6 +2489,26 @@ const styles = StyleSheet.create({
   emptyTxt: { fontSize: 16, fontWeight: '700', color: colors.text },
   emptyHint: { fontSize: 13, color: colors.textSecondary },
   catalogEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
+  catalogList: { padding: 16, gap: 10 },
+  searchHeader: { marginBottom: 2 },
+  searchWrap: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 42,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: colors.text,
+  },
   fab: {
     position: 'absolute',
     bottom: 24,
@@ -2471,6 +2555,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
+  },
+  catalogImage: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    marginRight: 12,
+    backgroundColor: colors.border,
   },
   selectedCard: {
     flexDirection: 'row',

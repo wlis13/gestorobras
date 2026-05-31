@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Alert,
   Image,
   Linking,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,10 +30,34 @@ const normalizeLinkUrl = (value) => {
   return `https://${trimmed}`;
 };
 
+const normalizeSearchText = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const compareMaterialNames = (a, b) =>
+  String(a?.name ?? '').localeCompare(String(b?.name ?? ''), 'pt-PT', {
+    numeric: true,
+    sensitivity: 'base',
+  });
+
 export default function MaterialsListScreen({ navigation }) {
   const { materials, deleteMaterial } = useMaterials();
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const [search, setSearch] = useState('');
+
+  const visibleMaterials = useMemo(() => {
+    const query = normalizeSearchText(search);
+    return [...(materials ?? [])]
+      .sort(compareMaterialNames)
+      .filter((material) => {
+        if (!query) return true;
+        return normalizeSearchText(material?.name).includes(query);
+      });
+  }, [materials, search]);
 
   const confirmDelete = (material) => {
     Alert.alert(
@@ -85,14 +110,38 @@ export default function MaterialsListScreen({ navigation }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
       <FlatList
-        data={materials}
+        data={visibleMaterials}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.list, materials.length === 0 && { flex: 1 }]}
+        contentContainerStyle={[styles.list, visibleMaterials.length === 0 && { flex: 1 }]}
+        ListHeaderComponent={(
+          <View style={styles.searchWrap}>
+            <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+            <TextInput
+              style={styles.searchInput}
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Buscar material por nome"
+              placeholderTextColor={colors.textSecondary}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            {search ? (
+              <TouchableOpacity onPress={() => setSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        )}
+        ListHeaderComponentStyle={styles.searchHeader}
         ListEmptyComponent={(
           <View style={styles.empty}>
             <Ionicons name="cube-outline" size={56} color={colors.border} />
-            <Text style={styles.emptyTitle}>Nenhum material ainda</Text>
-            <Text style={styles.emptyHint}>Toque em + para adicionar o primeiro</Text>
+            <Text style={styles.emptyTitle}>
+              {(materials ?? []).length === 0 ? 'Nenhum material ainda' : 'Nenhum material encontrado'}
+            </Text>
+            <Text style={styles.emptyHint}>
+              {(materials ?? []).length === 0 ? 'Toque em + para adicionar o primeiro' : 'Tente outro nome na busca'}
+            </Text>
           </View>
         )}
         renderItem={({ item }) => {
@@ -101,7 +150,7 @@ export default function MaterialsListScreen({ navigation }) {
 
           return (
             <View style={styles.card}>
-              {item.image && item.image.startsWith('http') ? (
+              {item.image && /^(https?:|file:|content:)/i.test(item.image) ? (
                 <Image source={{ uri: item.image }} style={styles.preview} resizeMode="cover" />
               ) : (
                 <View style={styles.iconWrap}>
@@ -195,6 +244,25 @@ export default function MaterialsListScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   list: { padding: 16, paddingBottom: 100 },
+  searchHeader: { marginBottom: 12 },
+  searchWrap: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 42,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: colors.text,
+  },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

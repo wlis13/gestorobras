@@ -2,7 +2,7 @@
   "expo": {
     "name": "Gestor Obras BSS",
     "slug": "gestor-obras",
-    "version": "1.1.8",
+    "version": "1.2.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
