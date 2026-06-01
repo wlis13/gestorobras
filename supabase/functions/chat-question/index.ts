@@ -676,12 +676,12 @@ const MAX_OLDER_HISTORY_MESSAGE_CHARS = 360;
 const MAX_RECENT_HISTORY_MESSAGE_CHARS = 1200;
 const MAX_RECENT_HISTORY_MESSAGES = 6;
 const MAX_HISTORY_MESSAGES = 14;
-const MAX_APP_CONTEXT_CHARS = 4200;
+const MAX_APP_CONTEXT_CHARS = 5600;
 const MAX_CONVERSATION_HISTORY_CONTEXT_CHARS = 1400;
 const MAX_USER_MEMORY_CONTEXT_CHARS = 800;
 const MAX_KNOWLEDGE_CONTEXT_CHARS = 1400;
 const MAX_OBRA_SUMMARY_ROWS = 30;
-const MAX_MATERIAL_SUMMARY_ROWS = 60;
+const MAX_MATERIAL_SUMMARY_ROWS = 90;
 const MAX_KNOWLEDGE_FILE_CHARS = 800;
 const MAX_TECHNICAL_SHEET_CONTEXT_CHARS = 2500;
 const MAX_TECHNICAL_SHEET_TEXT_CHARS = 700;
@@ -887,7 +887,7 @@ const detectConversationalIntent = (
     hasAnyKeyword(normalized, [
       'obra', 'obras', 'material', 'materiais', 'produto', 'produtos', 'catalogo',
       'ficha tecnica', 'consumo', 'rendimento', 'densidade', 'orcamento', 'custo',
-      'preco', 'valor', 'sikafloor', 'epoxi', 'epoxy', 'microcimento',
+      'preco', 'valor', 'globalnavy', 'global navy', 'sikafloor', 'epoxi', 'epoxy', 'microcimento',
     ])
   );
   const hasContextFeedbackCue = hasAnyKeyword(normalized, [
@@ -1008,7 +1008,7 @@ const classifyUserIntent = (query: string, attachments: Attachment[] = []): Inte
     reasons.push('termos tecnicos');
   }
 
-  if (hasAnyKeyword(normalized, ['material', 'materiais', 'produto', 'produtos', 'catalogo', 'catálogo', 'fornecedor', 'preco do material', 'preço do material'])) {
+  if (hasAnyKeyword(normalized, ['material', 'materiais', 'produto', 'produtos', 'catalogo', 'catálogo', 'globalnavy', 'global navy', 'fornecedor', 'preco do material', 'preço do material'])) {
     scores.materials += 3;
     reasons.push('materiais/catalogo');
   }
@@ -1216,6 +1216,97 @@ const readAnyNumber = (row: Record<string, unknown>, keys: string[]) => {
   return null;
 };
 
+const GLOBAL_NAVY_SOURCE = 'globalnavy';
+const GLOBAL_NAVY_PRODUCTS_FILE = new URL('./globalnavy_produtos_com_imagens.json', import.meta.url);
+
+let globalNavyMaterialsCache: Record<string, unknown>[] | null = null;
+
+const cleanTextValue = (value: unknown) => String(value ?? '').trim();
+
+const normalizeGlobalNavyProductUrl = (product: Record<string, unknown>) =>
+  cleanTextValue(product.product_url) || cleanTextValue(product.source_url);
+
+const buildGlobalNavyMaterialId = (product: Record<string, unknown>) => {
+  const code = cleanTextValue(product.codigo);
+  if (code) return `${GLOBAL_NAVY_SOURCE}-${code.toLowerCase()}`;
+
+  return `${GLOBAL_NAVY_SOURCE}-${cleanTextValue(product.id) || 'produto'}`;
+};
+
+const mapGlobalNavyProductToContextMaterial = (
+  product: Record<string, unknown>,
+  retrievedAt: string
+) => {
+  const code = cleanTextValue(product.codigo);
+  const name = cleanTextValue(product.nome) || code || `GlobalNavy ${cleanTextValue(product.id)}`;
+  const technicalSheetUrl = cleanTextValue(product.technical_sheet_url);
+  const productUrl = normalizeGlobalNavyProductUrl(product);
+
+  return {
+    id: buildGlobalNavyMaterialId(product),
+    source: GLOBAL_NAVY_SOURCE,
+    manufacturer: 'GlobalNavy',
+    brand: 'GlobalNavy',
+    code,
+    name,
+    description: cleanTextValue(product.descricao),
+    unit: 'L',
+    technical_sheet: technicalSheetUrl,
+    technical_sheet_file: technicalSheetUrl,
+    product_url: productUrl,
+    source_url: productUrl,
+    image_url: cleanTextValue(product.image_url),
+    created_at: retrievedAt,
+    updated_at: retrievedAt,
+  };
+};
+
+const getGlobalNavyMaterialsForContext = async () => {
+  if (globalNavyMaterialsCache) return globalNavyMaterialsCache;
+
+  try {
+    const text = await Deno.readTextFile(GLOBAL_NAVY_PRODUCTS_FILE);
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const products = Array.isArray(parsed.products) ? parsed.products : [];
+    const retrievedAt = cleanTextValue(parsed.retrieved_at);
+
+    globalNavyMaterialsCache = products
+      .filter((product): product is Record<string, unknown> =>
+        Boolean(product && typeof product === 'object')
+      )
+      .map((product) => mapGlobalNavyProductToContextMaterial(product, retrievedAt))
+      .filter((material) => cleanTextValue(material.name));
+  } catch (error) {
+    console.warn('[chat-question] Could not load GlobalNavy products JSON', error);
+    globalNavyMaterialsCache = [];
+  }
+
+  return globalNavyMaterialsCache;
+};
+
+const mergeGlobalNavyContextMaterials = (
+  materials: Record<string, unknown>[],
+  globalNavyMaterials: Record<string, unknown>[]
+) => {
+  const seen = new Set<string>();
+  const merged: Record<string, unknown>[] = [];
+
+  [...materials, ...globalNavyMaterials].forEach((material) => {
+    const id = readString(material, 'id');
+    const code = readString(material, 'code');
+    const name = readString(material, 'name');
+    const key = code
+      ? `code:${normalizeTextForMatch(code)}`
+      : id || `name:${normalizeTextForMatch(name)}`;
+
+    if (key && seen.has(key)) return;
+    if (key) seen.add(key);
+    merged.push(material);
+  });
+
+  return merged;
+};
+
 const formatObraMaterialForContext = (value: unknown, index: number) => {
   if (!value || typeof value !== 'object') {
     return `${index + 1}. Material sem detalhes`;
@@ -1304,6 +1395,8 @@ const isMaterialsDataRequest = (query: string) => {
     'produto',
     'produtos',
     'catalogo',
+    'globalnavy',
+    'global navy',
     'catálogo',
     'consumo',
     'preco',
@@ -1793,14 +1886,21 @@ const formatMaterialForContext = (row: Record<string, unknown>, index: number) =
   const price = readNumber(row, 'price');
   const consumption = readNumber(row, 'consumption_per_m2');
   const density = readNumber(row, 'density_kg_per_liter');
+  const code = readString(row, 'code');
+  const source = readString(row, 'source');
+  const productUrl = readString(row, 'product_url') || readString(row, 'source_url');
 
   return [
-    `${index + 1}. ${readString(row, 'name') || 'Produto sem nome'}`,
+    `${index + 1}. ${code ? `${code} - ` : ''}${readString(row, 'name') || 'Produto sem nome'}`,
+    source ? `fonte: ${source}` : '',
+    `fabricante: ${readString(row, 'manufacturer') || readString(row, 'brand') || 'nao informado'}`,
     `unidade: ${readString(row, 'unit') || 'nao informada'}`,
     price !== null ? `preco: ${price}` : '',
     consumption !== null ? `consumo_por_m2: ${consumption}` : '',
     density !== null ? `densidade_kg_l: ${density}` : '',
+    `descricao: ${stringifyCompact(row.description, 360) || 'nao informada'}`,
     `ficha_tecnica: ${readString(row, 'technical_sheet') || readString(row, 'technical_sheet_file') || 'nao informada'}`,
+    productUrl ? `pagina_produto: ${productUrl}` : '',
     `atualizado_em: ${readString(row, 'updated_at') || readString(row, 'created_at') || 'nao informado'}`,
   ].filter(Boolean).join(' | ');
 };
@@ -1812,9 +1912,10 @@ const formatObraSummaryForContext = (row: Record<string, unknown>, index: number
 ].join(' | ');
 
 const formatMaterialSummaryForContext = (row: Record<string, unknown>, index: number) => [
-  `${index + 1}. ${readString(row, 'name') || 'Produto sem nome'}`,
-  `unidade: ${readString(row, 'unit') || 'nao informada'}`,
-].join(' | ');
+  `${index + 1}. ${readString(row, 'code') ? `${readString(row, 'code')} - ` : ''}${readString(row, 'name') || 'Produto sem nome'}`,
+  readString(row, 'source') ? `fonte: ${readString(row, 'source')}` : '',
+  readString(row, 'unit') ? `unidade: ${readString(row, 'unit')}` : '',
+].filter(Boolean).join(' | ');
 
 const formatLimitedSummary = (
   rows: Record<string, unknown>[],
@@ -1842,12 +1943,16 @@ const getObraSearchText = (obra: Record<string, unknown>) => [
 ].filter(Boolean).join(' ');
 
 const getMaterialSearchText = (material: Record<string, unknown>) => [
+  readString(material, 'code'),
   readString(material, 'name'),
   readString(material, 'manufacturer'),
   readString(material, 'brand'),
   readString(material, 'category'),
+  readString(material, 'source'),
+  stringifyCompact(material.description, 400),
   readString(material, 'technical_sheet'),
   readString(material, 'technical_sheet_file'),
+  readString(material, 'product_url'),
 ].filter(Boolean).join(' ');
 
 const rankRowsForQuery = (
@@ -2160,13 +2265,15 @@ const buildTechnicalSheetContext = async (
     };
   }
 
-  const materials = await fetchSupabaseRows(
+  const supabaseMaterials = await fetchSupabaseRows(
     supabaseUrl,
     supabaseAnonKey,
     authorization,
     'materials',
     'select=*&order=name.asc'
   );
+  const globalNavyMaterials = await getGlobalNavyMaterialsForContext();
+  const materials = mergeGlobalNavyContextMaterials(supabaseMaterials, globalNavyMaterials);
   const { selected, pdfCandidates } = await getPdfCandidatesForQuery(materials, query, 3);
 
   const notes: string[] = [];
@@ -2821,6 +2928,7 @@ const buildAppContext = async (
       stats: {
         obrasCount: 0,
         materialsCount: 0,
+        globalNavyMaterialsCount: 0,
         selectedObrasCount: 0,
         selectedMaterialsCount: 0,
         obrasSample: [] as string[],
@@ -2829,10 +2937,12 @@ const buildAppContext = async (
     };
   }
 
-  const [obras, materials] = await Promise.all([
+  const [obras, supabaseMaterials, globalNavyMaterials] = await Promise.all([
     fetchSupabaseRows(supabaseUrl, supabaseAnonKey, authorization, 'obras', 'select=*&order=created_at.desc'),
     fetchSupabaseRows(supabaseUrl, supabaseAnonKey, authorization, 'materials', 'select=*&order=name.asc'),
+    getGlobalNavyMaterialsForContext(),
   ]);
+  const materials = mergeGlobalNavyContextMaterials(supabaseMaterials, globalNavyMaterials);
   const wantsObras = intent.needsObras || isObrasDataRequest(query);
   const wantsMaterials = intent.needsMaterials || isMaterialsDataRequest(query);
   const selectedObras = fillSelectionWithRecentRows(
@@ -2848,7 +2958,7 @@ const buildAppContext = async (
 
   const context = [
     'CONTEXTO DO APP GESTOR DE OBRAS',
-    'Estas linhas vieram diretamente das tabelas Supabase `obras` e `materials` acessiveis pelo usuario autenticado.',
+    'Estas linhas combinam as tabelas Supabase `obras` e `materials` acessiveis pelo usuario autenticado com o catalogo local GlobalNavy do arquivo globalnavy_produtos_com_imagens.json.',
     `Total de obras disponiveis para este usuario: ${obras.length}`,
     `Resumo compacto das obras:\n${formatLimitedSummary(obras, MAX_OBRA_SUMMARY_ROWS, formatObraSummaryForContext)}`,
     'Detalhes de obras selecionadas:',
@@ -2858,7 +2968,7 @@ const buildAppContext = async (
         ? 'A pergunta parece pedir obras, mas nenhuma obra foi retornada pelo Supabase para este usuario.'
         : 'Nenhuma obra diretamente relevante para a pergunta atual foi incluida no contexto.',
     '',
-    `Total de produtos/materiais disponiveis para este usuario: ${materials.length}`,
+    `Total de produtos/materiais disponiveis: ${materials.length} (${supabaseMaterials.length} do Supabase + ${globalNavyMaterials.length} do catalogo GlobalNavy local).`,
     `Resumo compacto dos produtos/materiais:\n${formatLimitedSummary(materials, MAX_MATERIAL_SUMMARY_ROWS, formatMaterialSummaryForContext)}`,
     'Detalhes de produtos/materiais selecionados:',
     selectedMaterials.length
@@ -2873,6 +2983,7 @@ const buildAppContext = async (
     stats: {
       obrasCount: obras.length,
       materialsCount: materials.length,
+      globalNavyMaterialsCount: globalNavyMaterials.length,
       selectedObrasCount: selectedObras.length,
       selectedMaterialsCount: selectedMaterials.length,
       obrasSample: obras.slice(0, 5).map((obra) => readString(obra, 'name') || 'Obra sem nome'),
@@ -3109,13 +3220,15 @@ Deno.serve(async (req) => {
   }
 
   if (isTechnicalSheetDiagnosticRequest || isTechnicalSheetIndexRequest) {
-    const materials = await fetchSupabaseRows(
+    const supabaseMaterials = await fetchSupabaseRows(
       supabaseUrl,
       supabaseAnonKey,
       authorization,
       'materials',
       'select=*&order=name.asc'
     );
+    const globalNavyMaterials = await getGlobalNavyMaterialsForContext();
+    const materials = mergeGlobalNavyContextMaterials(supabaseMaterials, globalNavyMaterials);
     const materialsWithSheet = materials.filter((material) => readTechnicalSheetUrl(material));
     const { pdfCandidates } = await getPdfCandidatesForQuery(
       materials,
@@ -3152,6 +3265,7 @@ Deno.serve(async (req) => {
       text: [
         isTechnicalSheetIndexRequest ? 'Indexacao de fichas tecnicas:' : 'Diagnostico de fichas tecnicas:',
         `Materiais encontrados: ${materials.length}`,
+        `Materiais GlobalNavy do JSON local: ${globalNavyMaterials.length}`,
         `Materiais com campo de ficha tecnica: ${materialsWithSheet.length}`,
         `PDFs candidatos encontrados: ${pdfCandidates.length}`,
         `Candidatos: ${pdfCandidates.length ? pdfCandidates.slice(0, 8).map((item) => `${item.name} -> ${item.url}`).join(' | ') : 'nenhum'}`,
@@ -3252,6 +3366,7 @@ Deno.serve(async (req) => {
         'Diagnostico do contexto do Supabase:',
         `Obras encontradas: ${appContext.stats.obrasCount}`,
         `Materiais/produtos encontrados: ${appContext.stats.materialsCount}`,
+        `Materiais GlobalNavy carregados do JSON local: ${appContext.stats.globalNavyMaterialsCount}`,
         `Exemplos de obras: ${appContext.stats.obrasSample.length ? appContext.stats.obrasSample.join(', ') : 'nenhuma'}`,
         `Exemplos de materiais/produtos: ${appContext.stats.materialsSample.length ? appContext.stats.materialsSample.join(', ') : 'nenhum'}`,
         '',
