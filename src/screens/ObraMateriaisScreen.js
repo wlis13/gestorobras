@@ -1699,11 +1699,8 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </Text>
               </View>
             ) : (
-              <FlatList
-                data={visibleCatalog}
-                keyExtractor={(item) => item.id}
-                contentContainerStyle={[styles.catalogList, visibleCatalog.length === 0 && { flex: 1 }]}
-                ListHeaderComponent={(
+              <>
+                <View style={styles.fixedSearchBar}>
                   <View style={styles.searchWrap}>
                     <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
                     <TextInput
@@ -1721,40 +1718,45 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                       </TouchableOpacity>
                     ) : null}
                   </View>
-                )}
-                ListHeaderComponentStyle={styles.searchHeader}
-                ListEmptyComponent={(
-                  <View style={styles.catalogEmpty}>
-                    <Ionicons name="search-outline" size={52} color={colors.border} />
-                    <Text style={styles.emptyTxt}>Nenhum material encontrado</Text>
-                    <Text style={[styles.emptyHint, { textAlign: 'center' }]}>
-                      Tente outro nome na busca.
-                    </Text>
-                  </View>
-                )}
-                renderItem={({ item }) => (
-                  <TouchableOpacity
-                    style={styles.catalogItem}
-                    onPress={() => selectCatalogMaterial(item)}
-                    activeOpacity={0.75}
-                  >
-                    {hasMaterialImage(item) ? (
-                      <Image source={{ uri: item.image }} style={styles.catalogImage} resizeMode="cover" />
-                    ) : (
-                      <View style={styles.catalogIconWrap}>
-                        <Ionicons name="cube-outline" size={22} color={colors.secondary} />
-                      </View>
-                    )}
-                    <View style={styles.info}>
-                      <Text style={styles.name}>{item.name}</Text>
-                      <Text style={styles.secondaryLine}>
-                        {item.description || 'Defina tipo de compra e preco para esta obra.'}
+                </View>
+
+                <FlatList
+                  data={visibleCatalog}
+                  keyExtractor={(item) => item.id}
+                  contentContainerStyle={[styles.catalogList, visibleCatalog.length === 0 && { flex: 1 }]}
+                  ListEmptyComponent={(
+                    <View style={styles.catalogEmpty}>
+                      <Ionicons name="search-outline" size={52} color={colors.border} />
+                      <Text style={styles.emptyTxt}>Nenhum material encontrado</Text>
+                      <Text style={[styles.emptyHint, { textAlign: 'center' }]}>
+                        Tente outro nome na busca.
                       </Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.border} />
-                  </TouchableOpacity>
-                )}
-              />
+                  )}
+                  renderItem={({ item }) => (
+                    <TouchableOpacity
+                      style={styles.catalogItem}
+                      onPress={() => selectCatalogMaterial(item)}
+                      activeOpacity={0.75}
+                    >
+                      {hasMaterialImage(item) ? (
+                        <Image source={{ uri: item.image }} style={styles.catalogImage} resizeMode="cover" />
+                      ) : (
+                        <View style={styles.catalogIconWrap}>
+                          <Ionicons name="cube-outline" size={22} color={colors.secondary} />
+                        </View>
+                      )}
+                      <View style={styles.info}>
+                        <Text style={styles.name}>{item.name}</Text>
+                        <Text style={styles.secondaryLine}>
+                          {item.description || 'Defina tipo de compra e preco para esta obra.'}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={18} color={colors.border} />
+                    </TouchableOpacity>
+                  )}
+                />
+              </>
             )
           )}
 
@@ -2490,7 +2492,16 @@ const styles = StyleSheet.create({
   emptyHint: { fontSize: 13, color: colors.textSecondary },
   catalogEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
   catalogList: { padding: 16, gap: 10 },
-  searchHeader: { marginBottom: 2 },
+  fixedSearchBar: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
+    backgroundColor: colors.background,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    zIndex: 2,
+    elevation: 2,
+  },
   searchWrap: {
     minHeight: 44,
     flexDirection: 'row',

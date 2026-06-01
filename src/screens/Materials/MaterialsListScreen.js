@@ -109,30 +109,30 @@ export default function MaterialsListScreen({ navigation }) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
+      <View style={styles.fixedSearchBar}>
+        <View style={styles.searchWrap}>
+          <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+          <TextInput
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Buscar material por nome"
+            placeholderTextColor={colors.textSecondary}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          {search ? (
+            <TouchableOpacity onPress={() => setSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+
       <FlatList
         data={visibleMaterials}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.list, visibleMaterials.length === 0 && { flex: 1 }]}
-        ListHeaderComponent={(
-          <View style={styles.searchWrap}>
-            <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
-            <TextInput
-              style={styles.searchInput}
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Buscar material por nome"
-              placeholderTextColor={colors.textSecondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            {search ? (
-              <TouchableOpacity onPress={() => setSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        )}
-        ListHeaderComponentStyle={styles.searchHeader}
         ListEmptyComponent={(
           <View style={styles.empty}>
             <Ionicons name="cube-outline" size={56} color={colors.border} />
@@ -245,7 +245,16 @@ export default function MaterialsListScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   list: { padding: 16, paddingBottom: 100 },
-  searchHeader: { marginBottom: 12 },
+  fixedSearchBar: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
+    backgroundColor: colors.background,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    zIndex: 2,
+    elevation: 2,
+  },
   searchWrap: {
     minHeight: 44,
     flexDirection: 'row',
