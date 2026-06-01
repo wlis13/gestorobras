@@ -30,16 +30,27 @@ const normalizeMessages = (messages: unknown) => {
     ))
     .map((message) => ({
       role: (message as { role: 'user' | 'assistant' }).role,
-      content: (message as { content: string }).content.trim().slice(0, MAX_HISTORY_MESSAGE_CHARS),
+      content: (message as { content: string }).content.trim(),
     }))
     .filter((message) => message.content.length > 0)
     .filter((message, index, list) => {
       const previous = list[index - 1];
       return !previous || previous.role !== message.role || previous.content !== message.content;
+    })
+    .slice(-MAX_HISTORY_MESSAGES)
+    .map((message, index, list) => {
+      const recentStartIndex = Math.max(list.length - MAX_RECENT_HISTORY_MESSAGES, 0);
+      const maxChars = index >= recentStartIndex
+        ? MAX_RECENT_HISTORY_MESSAGE_CHARS
+        : MAX_OLDER_HISTORY_MESSAGE_CHARS;
+
+      return {
+        ...message,
+        content: message.content.slice(0, maxChars),
+      };
     });
 
   return normalized
-    .slice(-MAX_HISTORY_MESSAGES)
     .filter((message, index, list) => (
       index === list.length - 1 ||
       !(message.role === 'assistant' && list[index + 1]?.role === 'assistant')
@@ -661,8 +672,10 @@ const TARGET_MODEL_TOKENS_PER_REQUEST = 3600;
 const TOKEN_CHAR_RATIO = 3.4;
 const SYSTEM_CONTEXT_TOKEN_BUDGET = 4200;
 const MAX_SYSTEM_CONTEXT_CHARS = Math.floor(SYSTEM_CONTEXT_TOKEN_BUDGET * TOKEN_CHAR_RATIO);
-const MAX_HISTORY_MESSAGE_CHARS = 450;
-const MAX_HISTORY_MESSAGES = 10;
+const MAX_OLDER_HISTORY_MESSAGE_CHARS = 360;
+const MAX_RECENT_HISTORY_MESSAGE_CHARS = 1200;
+const MAX_RECENT_HISTORY_MESSAGES = 6;
+const MAX_HISTORY_MESSAGES = 14;
 const MAX_APP_CONTEXT_CHARS = 4200;
 const MAX_CONVERSATION_HISTORY_CONTEXT_CHARS = 1400;
 const MAX_USER_MEMORY_CONTEXT_CHARS = 800;
@@ -743,6 +756,14 @@ type IntentCategory =
   | 'casual'
   | 'document';
 
+type ConversationalIntent =
+  | 'none'
+  | 'casual_conversation'
+  | 'greeting'
+  | 'gratitude'
+  | 'humor'
+  | 'contextual_feedback';
+
 type IntentProfile = {
   primary: IntentCategory;
   confidence: number;
@@ -752,6 +773,8 @@ type IntentProfile = {
   needsFinancial: boolean;
   needsKnowledge: boolean;
   isCasual: boolean;
+  conversationalIntent: ConversationalIntent;
+  skipRetrieval: boolean;
   reasons: string[];
 };
 
@@ -834,8 +857,122 @@ const getTechnicalSpecificity = (query: string) => {
   };
 };
 
+const isLikelyQuestionOrCommand = (text: string) => {
+  const normalized = normalizeTextForMatch(text);
+
+  return (
+    text.includes('?') ||
+    hasAnyKeyword(normalized, [
+      'qual', 'quais', 'quanto', 'quantos', 'quando', 'onde', 'como', 'porque', 'por que',
+      'liste', 'lista', 'mostre', 'mostrar', 'procure', 'buscar', 'busque', 'calcule',
+      'calcular', 'analise', 'analisar', 'resuma', 'explique', 'diga', 'verifique',
+    ])
+  );
+};
+
+const detectConversationalIntent = (
+  query: string,
+  normalized: string,
+  attachments: Attachment[]
+): ConversationalIntent => {
+  if (attachments.length > 0) return 'none';
+
+  const compact = normalized.replace(/[^a-z0-9]+/g, '');
+  const shortText = normalized.length <= 180;
+  const mostlyLaughter = /^(k{2,}|kk+k+|ha(ha)+|rs(rs)+|hehe+|hihi+)+$/i.test(compact);
+  const hasLaughter = mostlyLaughter || hasAnyKeyword(normalized, ['kkkk', 'kkk', 'haha', 'rsrs']);
+  const asksForWork = isLikelyQuestionOrCommand(query);
+  const hasDomainSignal = (
+    getTechnicalSpecificity(query).hasCode ||
+    hasAnyKeyword(normalized, [
+      'obra', 'obras', 'material', 'materiais', 'produto', 'produtos', 'catalogo',
+      'ficha tecnica', 'consumo', 'rendimento', 'densidade', 'orcamento', 'custo',
+      'preco', 'valor', 'sikafloor', 'epoxi', 'epoxy', 'microcimento',
+    ])
+  );
+  const hasContextFeedbackCue = hasAnyKeyword(normalized, [
+    'presta atencao', 'preste atencao', 'atencao no contexto',
+    'interpretei', 'interpretou errado', 'entendeu errado', 'nao foi isso',
+    'nao era isso', 'voce nao entendeu', 'voce nao percebeu',
+  ]);
+
+  if (
+    shortText &&
+    (hasContextFeedbackCue || (normalized.includes('contexto') && hasLaughter)) &&
+    !hasAnyKeyword(normalized, ['qual contexto', 'contexto da obra', 'contexto do material'])
+  ) {
+    return 'contextual_feedback';
+  }
+
+  if (shortText && !asksForWork && hasAnyKeyword(normalized, [
+    'otima resposta', 'boa resposta', 'excelente resposta', 'respondeu bem',
+    'obrigado', 'obrigada', 'valeu', 'perfeito', 'show', 'top', 'parabens',
+    'estou te parabenizando', 'te parabenizando',
+  ])) {
+    return 'gratitude';
+  }
+
+  if (shortText && !asksForWork && hasLaughter) {
+    return 'humor';
+  }
+
+  if (
+    shortText &&
+    !hasDomainSignal &&
+    hasAnyKeyword(normalized, ['oi', 'ola', 'bom dia', 'boa tarde', 'boa noite', 'tudo bem', 'como vai'])
+  ) {
+    return 'greeting';
+  }
+
+  if (shortText && !asksForWork && !hasDomainSignal) {
+    return 'casual_conversation';
+  }
+
+  return 'none';
+};
+
+const buildConversationalReply = (
+  intent: ConversationalIntent,
+  query: string,
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>
+) => {
+  const normalized = normalizeTextForMatch(query);
+  const hasPreviousAssistant = messages.some((message) => (
+    message.role === 'assistant' && message.content.trim().length > 0
+  ));
+
+  if (intent === 'contextual_feedback') {
+    if (normalized.includes('contexto') || normalized.includes('presta atencao') || normalized.includes('preste atencao')) {
+      return 'Verdade, interpretei como busca de dados quando era contexto da conversa. Obrigado pelo toque, vou prestar mais atencao.';
+    }
+
+    return 'Entendi. Eu li isso do jeito errado. Vou considerar melhor o contexto da conversa antes de buscar nos dados.';
+  }
+
+  if (intent === 'gratitude') {
+    if (normalized.includes('parabenizando')) {
+      return 'Kkkkk agora entendi. Obrigado pelo parabens!';
+    }
+
+    return hasPreviousAssistant
+      ? 'Obrigado! Fico contente que a resposta tenha ajudado.'
+      : 'Obrigado! Estou por aqui para ajudar.';
+  }
+
+  if (intent === 'humor') {
+    return 'Kkkkk entendi. Vou acompanhar o tom da conversa e nao tratar isso como busca nos dados.';
+  }
+
+  if (intent === 'greeting') {
+    return 'Ola! Como posso ajudar agora?';
+  }
+
+  return 'Entendi. Pode continuar.';
+};
+
 const classifyUserIntent = (query: string, attachments: Attachment[] = []): IntentProfile => {
   const normalized = normalizeTextForMatch(query);
+  const conversationalIntent = detectConversationalIntent(query, normalized, attachments);
   const scores: Record<IntentCategory, number> = {
     technical: 0,
     financial: 0,
@@ -847,6 +984,11 @@ const classifyUserIntent = (query: string, attachments: Attachment[] = []): Inte
   };
   const reasons: string[] = [];
   const technicalSpecificity = getTechnicalSpecificity(query);
+
+  if (conversationalIntent !== 'none') {
+    scores.casual += conversationalIntent === 'contextual_feedback' ? 5 : 4;
+    reasons.push(`intencao conversacional: ${conversationalIntent}`);
+  }
 
   if (technicalSpecificity.hasCode) {
     scores.technical += 3;
@@ -899,17 +1041,23 @@ const classifyUserIntent = (query: string, attachments: Attachment[] = []): Inte
     .sort((left, right) => right[1] - left[1]) as Array<[IntentCategory, number]>;
   const [primary, primaryScore] = ranked[0];
   const totalScore = Object.values(scores).reduce((sum, score) => sum + score, 0);
-  const isCasual = primary === 'casual' && primaryScore >= Math.max(scores.technical, scores.obra, scores.materials, scores.financial);
+  const skipRetrieval = conversationalIntent !== 'none';
+  const isCasual = (
+    skipRetrieval ||
+    (primary === 'casual' && primaryScore >= Math.max(scores.technical, scores.obra, scores.materials, scores.financial))
+  );
 
   return {
     primary: primaryScore > 0 ? primary : 'casual',
     confidence: totalScore > 0 ? Math.min(1, primaryScore / Math.max(totalScore, 1) + 0.25) : 0.5,
-    needsTechnical: scores.technical > 0 || scores.materials >= 3,
-    needsObras: scores.obra > 0 || scores.financial > 0,
-    needsMaterials: scores.materials > 0 || scores.technical > 0 || scores.financial > 0,
-    needsFinancial: scores.financial > 0,
-    needsKnowledge: scores.technical > 0 || scores.administrative > 0 || scores.materials > 0,
+    needsTechnical: !skipRetrieval && (scores.technical > 0 || scores.materials >= 3),
+    needsObras: !skipRetrieval && (scores.obra > 0 || scores.financial > 0),
+    needsMaterials: !skipRetrieval && (scores.materials > 0 || scores.technical > 0 || scores.financial > 0),
+    needsFinancial: !skipRetrieval && scores.financial > 0,
+    needsKnowledge: !skipRetrieval && (scores.technical > 0 || scores.administrative > 0 || scores.materials > 0),
     isCasual,
+    conversationalIntent,
+    skipRetrieval,
     reasons: reasons.length ? unique(reasons) : ['sem sinais fortes; contexto minimo'],
   };
 };
@@ -922,6 +1070,8 @@ const formatIntentForContext = (intent: IntentProfile) => [
   `Carregar obras: ${intent.needsObras ? 'sim' : 'nao'}`,
   `Carregar materiais: ${intent.needsMaterials ? 'sim' : 'nao'}`,
   `Carregar financeiro: ${intent.needsFinancial ? 'sim' : 'nao'}`,
+  `Intencao conversacional: ${intent.conversationalIntent}`,
+  `Pular RAG/dados: ${intent.skipRetrieval ? 'sim' : 'nao'}`,
   `Motivos: ${intent.reasons.join(' | ')}`,
 ].join('\n');
 
@@ -2906,6 +3056,29 @@ Deno.serve(async (req) => {
     lastUserMessage.includes('indexar pdf');
 
   if (
+    intent.skipRetrieval &&
+    !isDiagnosticRequest &&
+    !isTechnicalSheetDiagnosticRequest &&
+    !isTechnicalSheetIndexRequest
+  ) {
+    const text = buildConversationalReply(intent.conversationalIntent, lastUserMessageRaw, messages);
+
+    console.log('[chat-question] Conversational reply without retrieval', {
+      totalMs: Date.now() - metrics.startedAt,
+      intent: intent.primary,
+      conversationalIntent: intent.conversationalIntent,
+      reasons: intent.reasons,
+    });
+
+    return jsonResponse({
+      text,
+      model: 'conversation-router',
+      intent: intent.primary,
+      conversationalIntent: intent.conversationalIntent,
+    });
+  }
+
+  if (
     attachments.length === 0 &&
     !memoryCandidate &&
     !isDiagnosticRequest &&
@@ -3167,7 +3340,8 @@ Deno.serve(async (req) => {
       'Nunca invente nomes de obras, produtos, quantidades, precos, fornecedores, datas, documentos ou conclusoes tecnicas.',
       'Nunca invente medidas, consumos, rendimentos, precos, fichas tecnicas, normas, paginas ou fontes. Se citar valor tecnico, ele precisa existir no contexto.',
       'Quando usar dados tecnicos, cite a fonte pelo nome do documento/material quando ela estiver disponivel no contexto.',
-      'Se a resposta nao estiver claramente suportada pelo contexto, diga exatamente: "Nao encontrei essa informacao nos dados disponiveis."',
+      'Para conversa casual, cumprimento, agradecimento, humor ou feedback sobre a conversa, responda naturalmente e nunca use o fallback de dados.',
+      'Use o fallback "Nao encontrei essa informacao nos dados disponiveis." apenas para perguntas reais sobre dados, obras, materiais, valores, documentos ou informacoes tecnicas sem suporte no contexto.',
       'Quando houver conflito entre fontes, priorize nesta ordem: pergunta atual, anexos, dados do app GestorObras, documentos tecnicos/RAG, memoria do usuario, Knowledge, historico persistente do ChatQuestion, historico recente da conversa.',
       'Ignore trechos de RAG, Knowledge ou memoria que nao tenham relacao direta com a pergunta atual.',
       'Para listas pedidas pelo usuario, liste somente itens presentes no contexto e preserve contagens explicitas quando existirem.',
