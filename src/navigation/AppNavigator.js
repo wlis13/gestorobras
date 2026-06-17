@@ -25,6 +25,7 @@ import CreateMaterialScreen from '../screens/Materials/CreateMaterialScreen';
 import CriarOrcamentoScreen from '../screens/CriarOrcamentoScreen';
 import ChatQuestionScreen from '../screens/ChatQuestionScreen';
 import ObraMateriaisScreen from '../screens/ObraMateriaisScreen';
+import ProdutosGlobalnavyScreen from '../screens/ProdutosGlobalnavyScreen';
 import LoginScreen from '../screens/Auth/LoginScreen';
 import RegisterScreen from '../screens/Auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/Auth/ForgotPasswordScreen';
@@ -40,6 +41,7 @@ const MENU_WIDTH = 280;
 
 const MENU_ITEMS = [
   { id: 'materials', label: 'Catálogo de Materiais', icon: 'cube-outline',               screen: 'MaterialsList' },
+  { id: 'globalnavy-products', label: 'Produtos Globalnavy', icon: 'boat-outline',        screen: 'ProdutosGlobalnavy', adminOnly: true },
   { id: 'budget',    label: 'Criar Orçamento',        icon: 'receipt-outline',            screen: 'CriarOrcamento' },
   { id: 'chat',      label: 'ChatQuestion',            icon: 'help-circle-outline',         screen: 'ChatQuestion' },
   { id: 'language',  label: 'Linguagem',               icon: 'language-outline',            screen: 'Linguagem' },
@@ -73,6 +75,7 @@ function AuthStack() {
 }
 
 function AppStack({ onLogout }) {
+  const { user } = useAuth();
   // menuMounted  → whether the overlay elements exist in the tree
   // menuVisible  → used only to toggle the header icon (hamburger ↔ X)
   const [menuMounted,  setMenuMounted]  = useState(false);
@@ -136,7 +139,7 @@ function AppStack({ onLogout }) {
     setMenuMounted(false);
     setMenuVisible(false);
     resetAnimValues();
-    const navigableScreens = ['MaterialsList', 'CriarOrcamento', 'ChatQuestion'];
+    const navigableScreens = ['MaterialsList', 'ProdutosGlobalnavy', 'CriarOrcamento', 'ChatQuestion'];
     if (navigableScreens.includes(screen) && navRef.current) {
       navRef.current.push(screen);
     }
@@ -277,6 +280,11 @@ function AppStack({ onLogout }) {
           options={{ title: 'Catálogo de Materiais' }}
         />
         <Stack.Screen
+          name="ProdutosGlobalnavy"
+          component={ProdutosGlobalnavyScreen}
+          options={{ title: 'Produtos Globalnavy' }}
+        />
+        <Stack.Screen
           name="CreateMaterial"
           component={CreateMaterialScreen}
           options={({ route }) => ({
@@ -313,7 +321,7 @@ function AppStack({ onLogout }) {
           <Animated.View
             style={[menuStyles.panel, { top: OVERLAY_TOP, transform: [{ translateX: slideAnim }] }]}
           >
-            {MENU_ITEMS.map((item) => (
+            {MENU_ITEMS.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
               <TouchableOpacity
                 key={item.id}
                 style={menuStyles.item}

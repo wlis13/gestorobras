@@ -1,0 +1,2359 @@
+{
+  "source": "Globalnavy PDFs e catalogo oficial",
+  "generatedAt": "2026-06-17",
+  "pricePdf": "I_80 Globalnavy Tabela de Precos PVP 2026_2 Rev00_compressed.PDF",
+  "pricePdfDate": "2026-06-11",
+  "miningPdf": "Apresentação_Mineradoras_BR_rev0.pdf",
+  "products": [
+    {
+      "code": "GN001TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "Diluentes NA NA Lt Diluente aromático. GlobalThin GN001TH",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "9,52 €",
+          "totalPrice": "9,52 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "8,89 €",
+          "totalPrice": "44,44 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "8,00 €",
+          "totalPrice": "200,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN002HT",
+      "priceCategory": "Maritima & Protective - Alta temperatura / Galvanizados e ligas",
+      "pricePage": 9,
+      "tableDescription": "Alta Temperatura GlobalTemp GN002 High Temperature Alumínio Cinza 26% Lt Tinta de silicone modificada. Resistência a temperaturas elevadas (até 340ºC).",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "24,17 €",
+          "totalPrice": "24,17 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "22,56 €",
+          "totalPrice": "112,78 €"
+        }
+      ]
+    },
+    {
+      "code": "GN002TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "GlobalThin GN002TH NA NA Lt Diluente sintético.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "6,35 €",
+          "totalPrice": "6,35 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "5,92 €",
+          "totalPrice": "29,61 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "5,33 €",
+          "totalPrice": "133,25 €"
+        }
+      ]
+    },
+    {
+      "code": "GN003TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "GlobalThin GN003TH NA NA Lt Diluente epóxi.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "11,67 €",
+          "totalPrice": "11,67 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "10,89 €",
+          "totalPrice": "54,44 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "9,80 €",
+          "totalPrice": "245,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN004TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "Global Paint Stripper GN004TH. NA NA Lt Decapante para antifouling/ selante.",
+      "priceRows": []
+    },
+    {
+      "code": "GN005TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "GlobalThin GN005TH NA NA Lt Diluente para etil silicato de zinco- GNZS01HB.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "14,85 €",
+          "totalPrice": "14,85 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "13,86 €",
+          "totalPrice": "69,30 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "12,47 €",
+          "totalPrice": "311,75 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "12,30 €",
+          "totalPrice": "61,50 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "11,07 €",
+          "totalPrice": "276,75 €"
+        }
+      ]
+    },
+    {
+      "code": "GN007TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "GlobalThin GN007TH NA NA Lt Diluente rápido para poliuretano/ epóxi.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "7,78 €",
+          "totalPrice": "38,89 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "7,00 €",
+          "totalPrice": "175,00 €"
+        },
+        {
+          "package": "1",
+          "unitPrice": "9,36 €",
+          "totalPrice": "9,36 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "8,73 €",
+          "totalPrice": "43,67 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "7,86 €",
+          "totalPrice": "196,50 €"
+        }
+      ]
+    },
+    {
+      "code": "GN008TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "GlobalThin GN008TH NA NA Lt Diluente à base de álcoois.",
+      "priceRows": []
+    },
+    {
+      "code": "GN010TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "Lt Diluente poliuretano. GlobalThin GN010TH NA NA",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "11,67 €",
+          "totalPrice": "11,67 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "10,89 €",
+          "totalPrice": "54,44 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "9,80 €",
+          "totalPrice": "245,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN012HT",
+      "priceCategory": "Maritima & Protective - Alta temperatura / Galvanizados e ligas",
+      "pricePage": 9,
+      "tableDescription": "GlobalTemp GN012 High Temperature Alumínio Preto 28% Lt Tinta com resistência a temperaturas elevadas (até 640ºC).",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "37,78 €",
+          "totalPrice": "188,89 €"
+        }
+      ]
+    },
+    {
+      "code": "GN015TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "GlobalThin GN015TH NA NA Lt Diluente vinílico.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "9,17 €",
+          "totalPrice": "9,17 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "8,56 €",
+          "totalPrice": "42,78 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "7,70 €",
+          "totalPrice": "192,50 €"
+        }
+      ]
+    },
+    {
+      "code": "GN028IN",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "Global GN028 Silica tipo I (0,1mm) NA NA kg Sílica tipo I (0,1mm).",
+      "priceRows": [
+        {
+          "package": "25",
+          "unitPrice": "0,93 €",
+          "totalPrice": "23,25 €"
+        }
+      ]
+    },
+    {
+      "code": "GN030TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "GlobalThin GN030TH NA NA Lt Diluente à Base de Acetonas.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "5,48 €",
+          "totalPrice": "5,48 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "5,11 €",
+          "totalPrice": "25,56 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "4,60 €",
+          "totalPrice": "115,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN046TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "GlobalThin GN046TH NA NA Lt Diluente shop primer.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "7,14 €",
+          "totalPrice": "7,14 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "6,67 €",
+          "totalPrice": "33,33 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "6,00 €",
+          "totalPrice": "150,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN060IN",
+      "priceCategory": "Diversos - Aditivos",
+      "pricePage": 25,
+      "tableDescription": "Cargas Global GN060 Sílica 0,2-0,4 mm / NA NA kg Areias de sílica: grão 0,2-0,4 mm (GN060) grão 0,6-1,2 mm (GN064).",
+      "priceRows": [
+        {
+          "package": "25",
+          "unitPrice": "0,93 €",
+          "totalPrice": "23,25 €"
+        }
+      ]
+    },
+    {
+      "code": "GN077TH",
+      "priceCategory": "Diversos - Diluentes e cargas",
+      "pricePage": 24,
+      "tableDescription": "Cargas GlobalThin GN077TH NA NA Lt Diluente celuloso.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "8,64 €",
+          "totalPrice": "8,64 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "8,07 €",
+          "totalPrice": "40,33 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "7,26 €",
+          "totalPrice": "181,50 €"
+        }
+      ]
+    },
+    {
+      "code": "GN100CA",
+      "priceCategory": "Diversos - Aditivos",
+      "pricePage": 25,
+      "tableDescription": "GlobalDur GN100 Epoxy Accelerator NA 100% Lt Acelerador de cura para epóxis.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "30,00 €",
+          "totalPrice": "30,00 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "28,00 €",
+          "totalPrice": "140,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN101EC",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 4,
+      "tableDescription": "Primários SEM Solventes Orgânicos - Tecnologia ECO GlobalDur GN101 Electrically Conductive Epoxy Cinza Vermelho O.F. 100% Lt Primário, intermédio e acabamento epóxi sem solventes. Aplicação sobre ferro e concreto, é electricamente condutor e tem excelente performance anticorrosiva. Sem restrições de Ponto de Orvalho. AÇO",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "37,52 €",
+          "totalPrice": "37,52 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "35,02 €",
+          "totalPrice": "175,11 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "31,52 €",
+          "totalPrice": "630,40 €"
+        }
+      ]
+    },
+    {
+      "code": "GN101EK",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 6,
+      "tableDescription": "Intermédios e Acabamentos SEM Solventes GlobalDur GN101 Epoxy Krimer Cinza Vermelho O.F. 100% Lt Primário, intermédio e acabamento epóxi sem solventes. Aplicação sobre áreas húmidas (hidrodecapagem) ou secas. Sem restrições de Ponto de Orvalho.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "36,07 €",
+          "totalPrice": "36,07 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "33,67 €",
+          "totalPrice": "168,33 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "30,30 €",
+          "totalPrice": "606,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN101EP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 6,
+      "tableDescription": "GlobalDur GN101 Epoxy Primer Cinza Vermelho O.F. 100% Lt Primário, intermédio e acabamento epóxi sem solventes anticorrosivo. Aplicação em áreas húmidas (hidrodecapagem) ou secas. Cura a temperaturas ≥ - 10ºC. Tecnologia HASTIE.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "38,86 €",
+          "totalPrice": "38,86 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "36,27 €",
+          "totalPrice": "181,33 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "32,64 €",
+          "totalPrice": "652,80 €"
+        }
+      ]
+    },
+    {
+      "code": "GN101HT",
+      "priceCategory": "Maritima & Protective - Alta temperatura / Galvanizados e ligas",
+      "pricePage": 9,
+      "tableDescription": "Galvanizados e Ligas GlobalDur GN101 High Temperature Epoxy Cinza Vermelho O.F. 100% Lt Primário, intermédio e acabamento epóxi sem solventes anticorrosivo para altas temperaturas. Aplicação em áreas húmidas (hidrodecapagem) ou secas. Aplicação e cura",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "47,62 €",
+          "totalPrice": "47,62 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "44,44 €",
+          "totalPrice": "222,22 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "40,00 €",
+          "totalPrice": "800,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN101LCEP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 6,
+      "tableDescription": "GlobalDur GN101 LC Epoxy Primer Cinza Vermelho O.F. 100% Lt Primário, intermédio e acabamento epóxi isento de solventes para aço hidrodecapado (oxidação remanescente) sem restrições de Ponto de Orvalho. Tecnologia HASTIE.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "29,88 €",
+          "totalPrice": "29,88 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "27,89 €",
+          "totalPrice": "139,44 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "25,10 €",
+          "totalPrice": "502,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN106EP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 4,
+      "tableDescription": "Primários COM Solventes GlobalDur GN106 Epoxy Primer Branco 49% Lt Primário e intermédio epóxi de alto corpo para aço.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "19,11 €",
+          "totalPrice": "19,11 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "17,83 €",
+          "totalPrice": "89,17 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "16,05 €",
+          "totalPrice": "321,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN107EF",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 6,
+      "tableDescription": "GlobalDur GN107 Epoxy Flexible Incolor 100% kg Resina epóxi flexível sem solventes para aplicação em laminagens com fibra de vidro em aço ou betão.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "41,28 €",
+          "totalPrice": "41,28 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "38,52 €",
+          "totalPrice": "192,62 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "34,67 €",
+          "totalPrice": "693,44 €"
+        }
+      ]
+    },
+    {
+      "code": "GN107EL",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 6,
+      "tableDescription": "GlobalDur GN107 Epoxy Laminate Incolor 100% kg Resina epóxi com flexibilidade sem solventes, para ser aplicada em laminagem com fibra de vidro, ou sobre aço ou betão.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "27,47 €",
+          "totalPrice": "27,47 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "22,87 €",
+          "totalPrice": "114,35 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "24,73 €",
+          "totalPrice": "494,60 €"
+        }
+      ]
+    },
+    {
+      "code": "GN108EC",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 7,
+      "tableDescription": "Primários e Acabamentos COM Solventes GlobalDur 108 Epoxy Coal Tar Castanho Preto 70% Lt Epóxi multiusos de base coal tar.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "12,54 €",
+          "totalPrice": "12,54 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "11,70 €",
+          "totalPrice": "58,50 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "10,53 €",
+          "totalPrice": "210,60 €"
+        }
+      ]
+    },
+    {
+      "code": "GN109EM",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 6,
+      "tableDescription": "GlobalDur GN109 Epoxy Mastic Incolor 100% kg Resina epóxi sem solventes. Excelente tixótropia. Utilizável como selagem de meias canas, rodapés e verticais.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "45,57 €",
+          "totalPrice": "45,57 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "42,53 €",
+          "totalPrice": "212,67 €"
+        }
+      ]
+    },
+    {
+      "code": "GN112EP",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 17,
+      "tableDescription": "Primários SEM Solventes Orgânicos - Tecnologia ECO GlobalDur GN112 Epoxy Primer Incolor 100% kg Primário epóxi para superfícies vidradas (cerâmico, betão afagado).",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "35,36 €",
+          "totalPrice": "35,36 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "33,00 €",
+          "totalPrice": "165,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "29,70 €",
+          "totalPrice": "594,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN112FCLT",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 17,
+      "tableDescription": "GlobalDur GN112 Fast Curing Low Branco 100% kg Cura rápida (até 2 horas) e cura a baixas temperaturas. Primário/ acabamento epóxi para superfícies vidradas (cerâmico, betão afagado). Especialmente indicado para",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "27,30 €",
+          "totalPrice": "27,30 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "26,14 €",
+          "totalPrice": "130,70 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "24,57 €",
+          "totalPrice": "491,40 €"
+        }
+      ]
+    },
+    {
+      "code": "GN113EP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 4,
+      "tableDescription": "GlobalDur GN113 Epoxy Primer MiO 54% Lt Alumínio Vermelho Primário, intermédio e acabamento de alto corpo para aço. Formulação epóxi / poliamida e óxido de ferro micáceo.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "21,43 €",
+          "totalPrice": "21,43 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "20,00 €",
+          "totalPrice": "100,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "18,00 €",
+          "totalPrice": "360,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN113EZ",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 5,
+      "tableDescription": "Primários de Zinco GlobalDur GN113 Zinc Primer Cinza 53% Lt Primário de zinco formulado à base de epóxi / poliamida.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "32,14 €",
+          "totalPrice": "32,14 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "30,00 €",
+          "totalPrice": "150,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "27,00 €",
+          "totalPrice": "540,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN114EP",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 17,
+      "tableDescription": "GlobalDur GN114 Epoxy Primer Incolor 100% Kg Primário epóxi sem solventes para betão húmido e/ou verde ( > 7 dias de cura).",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "30,12 €",
+          "totalPrice": "30,12 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "28,11 €",
+          "totalPrice": "140,55 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "25,30 €",
+          "totalPrice": "506,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN114EZ",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 5,
+      "tableDescription": "** - Consultar a Globalnavy antes de orçamentar. GlobalDur GN114 Zinc Primer Cinza 55% Lt Primário de zinco formulado à base de epóxi/ poliamida. Nível de zinco - SSPC 3 .",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "43,83 €",
+          "totalPrice": "43,83 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "40,91 €",
+          "totalPrice": "204,55 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "36,82 €",
+          "totalPrice": "736,40 €"
+        }
+      ]
+    },
+    {
+      "code": "GN114FCLT",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 17,
+      "tableDescription": "Primários SEM Solventes Orgânicos - Tecnologia ECO (continuação) GlobalDur GN114 Fast Curing Incolor 100% kg Cura rápida e cura a baixas temperaturas e superfícies húmidas. Primário epóxi sem",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "34,91 €",
+          "totalPrice": "34,91 €"
+        },
+        {
+          "package": "4",
+          "unitPrice": "32,58 €",
+          "totalPrice": "130,34 €"
+        },
+        {
+          "package": "16",
+          "unitPrice": "29,33 €",
+          "totalPrice": "469,22 €"
+        }
+      ]
+    },
+    {
+      "code": "GN114IR",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 17,
+      "tableDescription": "Resina epóxi de injeção sem solventes. Resinas de Injeção Resinas SEM Solventes - Tecnologia ECO GlobalDur GN114 Injection Resin Incolor 100% kg",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "36,67 €",
+          "totalPrice": "36,67 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "34,22 €",
+          "totalPrice": "171,11 €"
+        },
+        {
+          "package": "16",
+          "unitPrice": "30,80 €",
+          "totalPrice": "492,80 €"
+        }
+      ]
+    },
+    {
+      "code": "GN115ES",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 6,
+      "tableDescription": "Incolor 100% kg Resina epóxi de injeção sem solventes. GlobalDur GN114 Injection Resin",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "36,67 €",
+          "totalPrice": "36,67 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "34,22 €",
+          "totalPrice": "171,11 €"
+        },
+        {
+          "package": "16",
+          "unitPrice": "30,80 €",
+          "totalPrice": "492,80 €"
+        }
+      ]
+    },
+    {
+      "code": "GN120EC",
+      "priceCategory": "Pavimentos",
+      "pricePage": 12,
+      "tableDescription": "GlobalDur GN120 Epoxy Cove Incolor 100% kg Resina epóxi incolor sem solventes, de alta viscosidade, especialmente formulado para meias canas.",
+      "priceRows": [
+        {
+          "package": "16",
+          "unitPrice": "25,01 €",
+          "totalPrice": "400,22 €"
+        }
+      ]
+    },
+    {
+      "code": "GN120ER",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 17,
+      "tableDescription": "GlobalDur GN120 Epoxy Resin Incolor 100% kg Resina epóxi incolor sem solventes com boa viscosidade, para pavimentos multicamadas e argamassas.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "22,42 €",
+          "totalPrice": "89,66 €"
+        },
+        {
+          "package": "16",
+          "unitPrice": "20,17 €",
+          "totalPrice": "322,78 €"
+        }
+      ]
+    },
+    {
+      "code": "GN120LCER",
+      "priceCategory": "Pavimentos",
+      "pricePage": 12,
+      "tableDescription": "GlobalDur GN120 LC Epoxy Resin Incolor 100% kg Resina epóxi incolor sem solventes com boa viscosidade para pavimentos.",
+      "priceRows": [
+        {
+          "package": "7",
+          "unitPrice": "12,22 €",
+          "totalPrice": "85,56 €"
+        },
+        {
+          "package": "24.5",
+          "unitPrice": "11,00 €",
+          "totalPrice": "269,50 €"
+        }
+      ]
+    },
+    {
+      "code": "GN121EP",
+      "priceCategory": "Pavimentos",
+      "pricePage": 13,
+      "tableDescription": "Primários e Acabamentos COM Solventes GlobalDur GN121 Epoxy Primer Branco CARTA DE CORES 75% Lt Excelente primário epóxi multiusos conversor e tolerante à humidade. Aplicação em aço e betão.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "27,38 €",
+          "totalPrice": "27,38 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "25,56 €",
+          "totalPrice": "127,78 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "23,00 €",
+          "totalPrice": "460,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN122EP",
+      "priceCategory": "Maritima & Protective - Galvanizados, ligas e fibra de vidro",
+      "pricePage": 10,
+      "tableDescription": "GlobalDur GN122 Epoxy Primer Branco Vermelho O.F. 80% Lt Primário epóxi especial anti-osmose para GFR.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "36,90 €",
+          "totalPrice": "36,90 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "34,44 €",
+          "totalPrice": "172,22 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "31,00 €",
+          "totalPrice": "620,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN123ER",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 17,
+      "tableDescription": "GlobalDur GN123 Epoxy Resin Transparen te 100% Kg Resina epóxi transparente resistente ao amarelecimento indicada para moldar.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "36,67 €",
+          "totalPrice": "36,67 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "34,22 €",
+          "totalPrice": "171,11 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "30,80 €",
+          "totalPrice": "616,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN124WP",
+      "priceCategory": "Maritima & Protective - Alta temperatura / Galvanizados e ligas",
+      "pricePage": 9,
+      "tableDescription": "Primário de secagem rápida para aço inox, alumínio, galvanizado, ligas leves. Excelente \"Wash primer\" baseado em resinas epóxi e pigmentos anticorrosivos. Primários GlobalDur GN124 Wash Primer Ocre (G1001) 45% Lt",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "29,76 €",
+          "totalPrice": "29,76 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "27,78 €",
+          "totalPrice": "138,89 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "25,00 €",
+          "totalPrice": "500,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN125EP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 7,
+      "tableDescription": "GlobalDur GN125 Epoxy Paint Cinza Vermelho 75% Lt Excelente tinta epóxi anticorrosiva, multiusos, conversor e tolerante à humidade com altos sólidos.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "17,48 €",
+          "totalPrice": "17,48 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "16,31 €",
+          "totalPrice": "81,56 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "14,68 €",
+          "totalPrice": "293,60 €"
+        }
+      ]
+    },
+    {
+      "code": "GN130EPSF",
+      "priceCategory": "Pavimentos",
+      "pricePage": 13,
+      "tableDescription": "GlobalDur GN130 Epoxy Paint Grupo 0 CARTA DE CORES 100% kg Tinta epóxi sem solventes para pavimentos. Excelente resistência ao impacto e abrasão.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "17,04 €",
+          "totalPrice": "136,36 €"
+        },
+        {
+          "package": "26",
+          "unitPrice": "15,34 €",
+          "totalPrice": "398,84 €"
+        }
+      ]
+    },
+    {
+      "code": "GN131SP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 5,
+      "tableDescription": "GlobalDur GN131 Shop Primer Vermelho 30% Lt \"Pré-primário\" epóxi desenvolvido especificamente para aplicação em estaleiro para o sistema final GN101 Series.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "19,05 €",
+          "totalPrice": "19,05 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "17,78 €",
+          "totalPrice": "88,89 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "16,00 €",
+          "totalPrice": "320,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN132EF",
+      "priceCategory": "Pavimentos",
+      "pricePage": 13,
+      "tableDescription": "GlobalDur GN132 Epoxy Finish SL Grupo 0 CARTA DE CORES 100% kg Tinta e auto alisante epóxi sem solventes para pavimentos. Excelente nivelamento, resistência ao impacto e abrasão. Acabamentos SEM Solventes",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "23,02 €",
+          "totalPrice": "23,02 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "21,49 €",
+          "totalPrice": "107,44 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "19,34 €",
+          "totalPrice": "386,80 €"
+        }
+      ]
+    },
+    {
+      "code": "GN132EFLT",
+      "priceCategory": "Pavimentos",
+      "pricePage": 13,
+      "tableDescription": "GlobalDur GN132 Epoxy Finish Low Temp Grupo 0 Cores RAL/ NCS (1) 100% Kg Cura rápida e Cura a Baixas Temperaturas. Tinta e Autonivelante epóxi sem solventes para pavimentos. Excelente resistência ao impacto e abrasão.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "30,00 €",
+          "totalPrice": "150,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "27,00 €",
+          "totalPrice": "540,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN133EN",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 6,
+      "tableDescription": "GlobalDur GN133 Epoxy Novolac Branco Vermelho 100% Lt Primário, intermédio e acabamento epóxi com solventes. Excelentes propriedades anticorrosivas, resistência química e resistente à temperatura.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "44,44 €",
+          "totalPrice": "222,22 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "40,00 €",
+          "totalPrice": "800,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN133UE",
+      "priceCategory": "Tintas sub-aquaticas",
+      "pricePage": 22,
+      "tableDescription": "Aço, Betão, Fibra de Vidro e Madeira Primários SEM Solventes Orgânicos - Tecnologia ECO GlobalDur GN133 Underwater Branco CARTA DE CORES 100% kg Tinta epóxi formulada para aplicação subaquática para aço e fibra de vidro.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "54,76 €",
+          "totalPrice": "54,76 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "51,11 €",
+          "totalPrice": "255,56 €"
+        }
+      ]
+    },
+    {
+      "code": "GN134UE",
+      "priceCategory": "Tintas sub-aquaticas",
+      "pricePage": 22,
+      "tableDescription": "Resina de Injeção GlobalDur GN134 Underwater Incolor 100% kg Em caso de dúvidas, contatar com Departamento Técnico da Globalnavy. Resina epóxi sem solventes para injeção subaquática em aço e betão.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "45,24 €",
+          "totalPrice": "45,24 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "42,22 €",
+          "totalPrice": "211,11 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "38,00 €",
+          "totalPrice": "760,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN136ET",
+      "priceCategory": "Pavimentos",
+      "pricePage": 13,
+      "tableDescription": "GlobalDur GN136 Epoxy Terrazzo Grupo 0 CARTA DE CORES 100% kg Autonivelante epóxi sem solventes para pavimentos terrazzo. Excelente resistência ao impacto e abrasão.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "22,22 €",
+          "totalPrice": "111,11 €"
+        },
+        {
+          "package": "25",
+          "unitPrice": "20,00 €",
+          "totalPrice": "500,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN136UE",
+      "priceCategory": "Tintas sub-aquaticas",
+      "pricePage": 22,
+      "tableDescription": "GlobalDur GN136 Underwater Epoxy Branco 100% kg Excelente betume epóxi formulado para aplicação subaquática.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "59,52 €",
+          "totalPrice": "59,52 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "55,56 €",
+          "totalPrice": "277,78 €"
+        }
+      ]
+    },
+    {
+      "code": "GN150EW",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "Primários e Acabamentos de Base Aquosa GlobalDur GN150 Epoxy WB Grupo 0 CARTA DE CORES 80% kg Excelente revestimento multiusos (primário/intermédio/acabamento) epóxi altos sólidos de base aquosa. Aplicação em pisos e paredes de alvenaria.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "14,82 €",
+          "totalPrice": "74,11 €"
+        },
+        {
+          "package": "30",
+          "unitPrice": "13,34 €",
+          "totalPrice": "400,20 €"
+        }
+      ]
+    },
+    {
+      "code": "GN151EW",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "GlobalDur GN151 Epoxy Primer WB Incolor 75% kg Primário/resina epóxi base aquosa. Aplicação como primário e multicamada em betão. Barreira de vapor.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "22,71 €",
+          "totalPrice": "22,71 €"
+        },
+        {
+          "package": "4.75",
+          "unitPrice": "21,19 €",
+          "totalPrice": "100,67 €"
+        },
+        {
+          "package": "18",
+          "unitPrice": "19,07 €",
+          "totalPrice": "343,33 €"
+        }
+      ]
+    },
+    {
+      "code": "GN152EW",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "GlobalDur GN152 Epoxy Finish SL Water based CINZA 80% kg Tinta autolisante epóxi cimenticia base aquosa. Aplicação em betão.",
+      "priceRows": [
+        {
+          "package": "8",
+          "unitPrice": "13,33 €",
+          "totalPrice": "106,67 €"
+        },
+        {
+          "package": "24",
+          "unitPrice": "12,00 €",
+          "totalPrice": "288,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN200CA",
+      "priceCategory": "Diversos - Aditivos",
+      "pricePage": 25,
+      "tableDescription": "GlobalThane GN200 PU Accelerator Incolor 60% Lt Acelarador de cura para poliuretanos.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "32,14 €",
+          "totalPrice": "32,14 €"
+        }
+      ]
+    },
+    {
+      "code": "GN204PF",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "Acabamentos COM Solventes (continuação) GlobalThane GN204 Polyurethane Grupo 0 CARTA DE CORES 50% Lt Tinta brilhante de poliuretano. Excelente retenção de cor, brilho e resistência química, abrasão e aos UV's.",
+      "priceRows": [
+        {
+          "package": "0.75",
+          "unitPrice": "45,97 €",
+          "totalPrice": "34,48 €"
+        },
+        {
+          "package": "3.75",
+          "unitPrice": "42,90 €",
+          "totalPrice": "160,88 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "38,61 €",
+          "totalPrice": "579,18 €"
+        }
+      ]
+    },
+    {
+      "code": "GN205PFG",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "GlobalThane GN205 Polyurethane Grupo 0 e 2",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "44,07 €",
+          "totalPrice": "44,07 €"
+        }
+      ]
+    },
+    {
+      "code": "GN205PFS",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "CARTA DE CORES 46% 50% 50% Lt Tinta de poliuretano, brilhante (G), meio brilho (S) ou mate (M). Excelente retenção de cor, brilho, abrasão, resistência química e resistência ao UV's.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "41,13 €",
+          "totalPrice": "205,65 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "37,02 €",
+          "totalPrice": "740,33 €"
+        }
+      ]
+    },
+    {
+      "code": "GN206PF",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 7,
+      "tableDescription": "GlobalThane GN206 Polyurethane Grupo 0 e 2 CARTA DE CORES 64% Lt Tinta de poliuretano de alto teor de sólidos, excelente retenção de cor e brilho. Cumpre com a Norma Petrobrás N-2677.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "44,07 €",
+          "totalPrice": "44,07 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "41,13 €",
+          "totalPrice": "205,65 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "37,02 €",
+          "totalPrice": "740,33 €"
+        }
+      ]
+    },
+    {
+      "code": "GN206PFLC",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 7,
+      "tableDescription": "GlobalThane GN206 Polyurethane Branco Preto CARTA DE CORES 50% Lt Tinta de poliuretano, boa retenção de cor e brilho.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "21,60 €",
+          "totalPrice": "21,60 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "20,16 €",
+          "totalPrice": "100,80 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "18,14 €",
+          "totalPrice": "362,88 €"
+        }
+      ]
+    },
+    {
+      "code": "GN207PVG",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "GlobalThane GN207PV#",
+      "priceRows": [
+        {
+          "package": "0.75",
+          "unitPrice": "44,46 €",
+          "totalPrice": "33,34 €"
+        }
+      ]
+    },
+    {
+      "code": "GN207PVS",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "Incolor 45% 52% 52% Lt Verniz de poliuretano brilhante (G), meio brilho (S) ou mate (M). Excelente retenção de brilho, abrasão, resistência química e resistência ao UV's.",
+      "priceRows": [
+        {
+          "package": "3.75",
+          "unitPrice": "41,49 €",
+          "totalPrice": "155,59 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "37,34 €",
+          "totalPrice": "560,13 €"
+        }
+      ]
+    },
+    {
+      "code": "GN208PVGLC",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "GlobalThane GN208PV#LC",
+      "priceRows": []
+    },
+    {
+      "code": "GN208PVSLC",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "Incolor 46% 50% 50% Lt Verniz de poliuretano brilhante, meio brilho ou mate económico (LC). Boa retenção de brilho, abrasão, resistência química e",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "32,14 €",
+          "totalPrice": "32,14 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "30,00 €",
+          "totalPrice": "150,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "27,00 €",
+          "totalPrice": "540,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN220IR",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 17,
+      "tableDescription": "Impermeabilizantes GlobalThane GN220 Injection Resin Incolor 100% kg Resina de uretano sem solventes para injeção.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "20,00 €",
+          "totalPrice": "100,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "18,00 €",
+          "totalPrice": "360,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN220US",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 18,
+      "tableDescription": "GlobalThane GN220 Urethane Incolor 100% kg Excelente selante uretanado para betão e outros materiais porosos.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "26,19 €",
+          "totalPrice": "26,19 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "24,44 €",
+          "totalPrice": "122,22 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "22,00 €",
+          "totalPrice": "440,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN221UC",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 18,
+      "tableDescription": "GlobalThane GN221 Urethane Coating Branco CARTA DE CORES 90% kg Excelente resina uretanada pigmentada. Excelentes propriedades impermeabilizantes e formulada para reagir perante a presença de humidade.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "24,44 €",
+          "totalPrice": "122,22 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "22,00 €",
+          "totalPrice": "440,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN224PG",
+      "priceCategory": "Colas e selantes",
+      "pricePage": 20,
+      "tableDescription": "GlobalThane GN224 Polyurethane Glue Cinzento 100% kg Cola de base poliuretano para vinil, madeira, linóleo, etc.",
+      "priceRows": [
+        {
+          "package": "7",
+          "unitPrice": "16,00 €",
+          "totalPrice": "112,00 €"
+        },
+        {
+          "package": "35",
+          "unitPrice": "14,40 €",
+          "totalPrice": "504,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN230PP",
+      "priceCategory": "Maritima & Protective - Galvanizados, ligas e fibra de vidro",
+      "pricePage": 10,
+      "tableDescription": "GlobalThane GN230 Polyurethane RAL7000 60% Lt Primário de poliuretano de altos sólidos para madeira e metal. Excelente protecção e de",
+      "priceRows": []
+    },
+    {
+      "code": "GN250PWG",
+      "priceCategory": "Pavimentos",
+      "pricePage": 15,
+      "tableDescription": "GlobalThane GN250 Poliurethane Branco",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "32,14 €",
+          "totalPrice": "32,14 €"
+        }
+      ]
+    },
+    {
+      "code": "GN250PWS",
+      "priceCategory": "Pavimentos",
+      "pricePage": 15,
+      "tableDescription": "Preto CARTA DE CORES 48% Lt Excelente tinta de poliuretano brilhante (G), acetinada (S), ou mate de base aquosa. Boa retenção de cor, brilho e resistência à abrasão.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "30,00 €",
+          "totalPrice": "150,00 €"
+        },
+        {
+          "package": "14",
+          "unitPrice": "27,00 €",
+          "totalPrice": "378,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN257PWG",
+      "priceCategory": "Pavimentos",
+      "pricePage": 15,
+      "tableDescription": "GlobalThane GN257 PU",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "28,56 €",
+          "totalPrice": "28,56 €"
+        }
+      ]
+    },
+    {
+      "code": "GN257PWS",
+      "priceCategory": "Pavimentos",
+      "pricePage": 15,
+      "tableDescription": "Incolor 35% Lt Excelente verniz aquoso bicomponente, brilhante (G), acetinado (S) ou mate (M). Resistente à abrasão e excelente brilho.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "26,66 €",
+          "totalPrice": "133,30 €"
+        },
+        {
+          "package": "17.5",
+          "unitPrice": "23,99 €",
+          "totalPrice": "419,90 €"
+        }
+      ]
+    },
+    {
+      "code": "GN258PWS",
+      "priceCategory": "Maritima & Protective - Anti-incrustantes e Sub-aquaticos",
+      "pricePage": 8,
+      "tableDescription": "Acabamento Anti-Incrustantes Incolor 35% Lt Excelente verniz aquoso bicomponente, brilhante (G), acetinado (S) ou mate (M). Resistente à abrasão e excelente brilho.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "26,66 €",
+          "totalPrice": "133,30 €"
+        },
+        {
+          "package": "17.5",
+          "unitPrice": "23,99 €",
+          "totalPrice": "419,90 €"
+        }
+      ]
+    },
+    {
+      "code": "GN310AP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 7,
+      "tableDescription": "GlobalKyd GN310 Alkyd Multi Purpose Paint Branco 42% Lt Esmalte alquidico multi-funções. Alto brilho e boa resistência aos UV's.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "16,31 €",
+          "totalPrice": "16,31 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "15,22 €",
+          "totalPrice": "76,11 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "13,70 €",
+          "totalPrice": "274,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN330AP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 5,
+      "tableDescription": "GlobalKyd GN330 Alkyd Primer FD Branco RAL7000 42% Lt Primário de secagem rápida, com boas propriedades anticorrosivas.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "12,93 €",
+          "totalPrice": "12,93 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "12,07 €",
+          "totalPrice": "60,33 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "10,86 €",
+          "totalPrice": "217,20 €"
+        }
+      ]
+    },
+    {
+      "code": "GN340AP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 7,
+      "tableDescription": "GlobalKyd GN340 Alkyd Finish FD Branco CARTA DE CORES 42% Lt Acabamento alquídico de secagem rápida.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "14,29 €",
+          "totalPrice": "14,29 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "13,33 €",
+          "totalPrice": "66,67 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "12,00 €",
+          "totalPrice": "240,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN400AV",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "GlobalCryl GN400 Acrylic Varnish Incolor 25% Lt Isolante com solventes. Excelente poder de penetração no betão.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "17,14 €",
+          "totalPrice": "17,14 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "16,00 €",
+          "totalPrice": "80,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "14,40 €",
+          "totalPrice": "288,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN410AP",
+      "priceCategory": "Pavimentos",
+      "pricePage": 14,
+      "tableDescription": "GlobalCryl GN410 Acrylic Paint Branco CARTA DE CORES 40% Lt Tinta acrílica multi-funções.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "20,24 €",
+          "totalPrice": "20,24 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "18,89 €",
+          "totalPrice": "94,44 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "17,00 €",
+          "totalPrice": "340,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN450AW",
+      "priceCategory": "Colas e selantes",
+      "pricePage": 20,
+      "tableDescription": "Tintas Decorativas Primários GlobalCryl GN450 WB Acrylic Primer Branco 30% Lt Isolante acrílico nanoparticula aquoso/ primário com excelente resistência a fungos e algas. Excelente capacidade de absorver e agregação. Para interiores e exteriores. Primários/Acabamentos",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "12,44 €",
+          "totalPrice": "12,44 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "11,61 €",
+          "totalPrice": "58,05 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "10,41 €",
+          "totalPrice": "156,15 €"
+        }
+      ]
+    },
+    {
+      "code": "GN451AW",
+      "priceCategory": "Colas e selantes",
+      "pricePage": 20,
+      "tableDescription": "40% Lt Tinta acrílica aquosa autoreticulável para interiores e exteriores de pavimentos e paredes. Boa resistência química e lavável. GlobalCryl GN451 WB Acrylic Paint Branco CARTA DE CORES",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "16,33 €",
+          "totalPrice": "16,33 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "15,24 €",
+          "totalPrice": "76,22 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "13,72 €",
+          "totalPrice": "205,80 €"
+        }
+      ]
+    },
+    {
+      "code": "GN452AW",
+      "priceCategory": "Colas e selantes",
+      "pricePage": 20,
+      "tableDescription": "GlobalCryl GN452 WB Acrylic Paint Branco CARTA DE CORES 60% Lt Tinta acrilica aquosa para pavimentos exteriores. Boa resistência à intempérie e anti- derrapante para passeios, ciclovias e campos desportivos.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "9,86 €",
+          "totalPrice": "9,86 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "9,20 €",
+          "totalPrice": "46,00 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "8,28 €",
+          "totalPrice": "124,20 €"
+        }
+      ]
+    },
+    {
+      "code": "GN454AW",
+      "priceCategory": "Colas e selantes",
+      "pricePage": 20,
+      "tableDescription": "Tinta plástica excelente poder de cobertura mate para interiores e exteriores. Lt GlobalCryl GN454 WB Acrylic High Branco CARTA DE CORES 50%",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "12,60 €",
+          "totalPrice": "12,60 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "11,76 €",
+          "totalPrice": "58,78 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "10,58 €",
+          "totalPrice": "158,70 €"
+        }
+      ]
+    },
+    {
+      "code": "GN456AWTX",
+      "priceCategory": "Colas e selantes",
+      "pricePage": 20,
+      "tableDescription": "GlobalCryl GN456 WB Textured Branco CARTA DE CORES 72% Lt Tinta acrílica texturada aquosa.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "7,56 €",
+          "totalPrice": "37,78 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "6,80 €",
+          "totalPrice": "102,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN458AW",
+      "priceCategory": "Colas e selantes",
+      "pricePage": 20,
+      "tableDescription": "GlobalCryl GN458 WB Acrylic Enamel Branco CARTA DE CORES 40% Lt Esmalte aquoso acetinado para interiores e exteriores.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "12,71 €",
+          "totalPrice": "63,56 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "11,44 €",
+          "totalPrice": "171,60 €"
+        }
+      ]
+    },
+    {
+      "code": "GN459AW",
+      "priceCategory": "Colas e selantes",
+      "pricePage": 20,
+      "tableDescription": "Branco CARTA DE CORES 50% Lt Membrana elástica aquosa para exteriores. GlobalCryl GN459 WB Elastic Membrane",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "13,00 €",
+          "totalPrice": "65,00 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "11,70 €",
+          "totalPrice": "175,50 €"
+        }
+      ]
+    },
+    {
+      "code": "GN460WP",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 18,
+      "tableDescription": "GlobalCryl GN460 WP NA 50% kg Resina para membrana impermeabilizante cimentícia aquosa.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "9,44 €",
+          "totalPrice": "47,22 €"
+        },
+        {
+          "package": "10",
+          "unitPrice": "8,50 €",
+          "totalPrice": "85,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN460WP2P",
+      "priceCategory": "Impermeabilizantes",
+      "pricePage": 18,
+      "tableDescription": "GlobalCryl GN460 WP 2P Cinza Creme 90% kg Pack para membrana impermeabilizante cimentícia aquosa .",
+      "priceRows": [
+        {
+          "package": "17.5",
+          "unitPrice": "3,18 €",
+          "totalPrice": "55,61 €"
+        },
+        {
+          "package": "35",
+          "unitPrice": "2,86 €",
+          "totalPrice": "100,10 €"
+        }
+      ]
+    },
+    {
+      "code": "GN501VP",
+      "priceCategory": "Maritima & Protective - Galvanizados, ligas e fibra de vidro",
+      "pricePage": 10,
+      "tableDescription": "Fibra de Vidro Galvanizados e Ligas Primário e Acabamento GlobalNyl GN501 Vynil Primer Glossy Branco Preto CARTA DE CORES 40% Lt Tinta vinílica anticorrosiva monocomponente para aplicação direta em aço não tratado (ferrugem remanescente), galvanizados, aluminio e PVC.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "19,64 €",
+          "totalPrice": "19,64 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "18,33 €",
+          "totalPrice": "91,67 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "16,50 €",
+          "totalPrice": "330,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN508VS",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 7,
+      "tableDescription": "GlobalNyl GN508 Vinyl Sealer Preto Vermelho O.F. 35% Lt Selante para sistemas com anti-vegetativos. Formulado para aplicação sobre primários epóxis.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "17,98 €",
+          "totalPrice": "17,98 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "16,78 €",
+          "totalPrice": "83,89 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "15,10 €",
+          "totalPrice": "302,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN521AF",
+      "priceCategory": "Maritima & Protective - Anti-incrustantes e Sub-aquaticos",
+      "pricePage": 8,
+      "tableDescription": "GlobalNyl GN521 Antifouling Rosa Vermelho O.F. Grupo 3 45% Lt Antivegetativo ablativo de proteção prolongada contra o \"fouling\". Boa capacidade de auto polimento. Formulado a partir de copolímeros vinílicos e alto teor de Sub-Aquáticos",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "71,43 €",
+          "totalPrice": "71,43 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "66,67 €",
+          "totalPrice": "333,33 €"
+        },
+        {
+          "package": "15",
+          "unitPrice": "60,00 €",
+          "totalPrice": "900,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN525UA",
+      "priceCategory": "Tintas sub-aquaticas",
+      "pricePage": 22,
+      "tableDescription": "Antivegetativo sub-aquático \"Self polish\" monocomponente. A sua formulação é específica para que a aplicação e secagem sejam feitas dentro de água. GlobalNyl GN525 Underwater Rosa Vermelho O.F. Grupo 3 60% Lt",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "80,95 €",
+          "totalPrice": "80,95 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "75,56 €",
+          "totalPrice": "377,78 €"
+        }
+      ]
+    },
+    {
+      "code": "GN550CP",
+      "priceCategory": "Maritima & Protective - Aco",
+      "pricePage": 5,
+      "tableDescription": "GlobalNyl GN550 Chlorinated Primer Branco Vermelho 37% Lt Primário multiusos, formulado a partir de resinas de borracha clorada e de pigmentos seleccionados. Boa protecção anti-corrosiva, secagem rápida, boa resistência química.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "20,33 €",
+          "totalPrice": "101,67 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "18,30 €",
+          "totalPrice": "366,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN560CF",
+      "priceCategory": "Maritima & Protective - Anti-incrustantes e Sub-aquaticos",
+      "pricePage": 8,
+      "tableDescription": "Primários e Acabamentos COM Solventes (continuação) GlobalNyl GN560CF Chlorinated Finish Branco Preto CARTA DE CORES 38% Lt Tinta de acabamento de borracha clorada. Formulada a partir de resinas de borracha clorada e de pigmentos seleccionados.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "22,56 €",
+          "totalPrice": "112,78 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "20,30 €",
+          "totalPrice": "406,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN600EV",
+      "priceCategory": "Pavimentos",
+      "pricePage": 13,
+      "tableDescription": "GlobalEster GN600 Epoxy Vinyl Éster Branco CARTA DE CORES 100% kg Resina incolor vinil éster de alta resistência química e boa resistência à temperatura. Apropriado para laminagem com fibras de vidro em tanques.",
+      "priceRows": [
+        {
+          "package": "5",
+          "unitPrice": "48,00 €",
+          "totalPrice": "240,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "43,20 €",
+          "totalPrice": "864,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GN601EV",
+      "priceCategory": "Pavimentos",
+      "pricePage": 13,
+      "tableDescription": "GlobalEster GN601 Epoxy Vinyl Éster Incolor 100% kg Compósito epóxi vinil ester com fibra de vidro incorporada, excelente resistência química e térmica.",
+      "priceRows": [
+        {
+          "package": "1",
+          "unitPrice": "48,21 €",
+          "totalPrice": "48,21 €"
+        },
+        {
+          "package": "5",
+          "unitPrice": "45,00 €",
+          "totalPrice": "225,00 €"
+        },
+        {
+          "package": "20",
+          "unitPrice": "40,50 €",
+          "totalPrice": "810,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GNPEP1",
+      "priceCategory": "Diversos - Aditivos",
+      "pricePage": 25,
+      "tableDescription": "Aditivos GlobalSafe Skid Loads Type II NA 100% kg Cargas especiais antiderrapante para vernizes e tintas sem alterar a cor original do substrato.",
+      "priceRows": [
+        {
+          "package": "0.1",
+          "unitPrice": "71,43 €",
+          "totalPrice": "7,14 €"
+        },
+        {
+          "package": "0.5",
+          "unitPrice": "66,67 €",
+          "totalPrice": "33,33 €"
+        }
+      ]
+    },
+    {
+      "code": "GNTIX02",
+      "priceCategory": "Diversos - Aditivos",
+      "pricePage": 25,
+      "tableDescription": "GlobalThix Thixotropic Agent Type I NA 100% kg Agente tixotrópico tipo 2 para epóxis. Baixo teor de poeira e fácil incorporação.",
+      "priceRows": [
+        {
+          "package": "10",
+          "unitPrice": "22,00 €",
+          "totalPrice": "220,00 €"
+        }
+      ]
+    },
+    {
+      "code": "GNTIXO1",
+      "priceCategory": "Diversos - Aditivos",
+      "pricePage": 25,
+      "tableDescription": "GlobalThix Thixotropic Agent Type I NA 100% kg Agente tixotrópico tipo 1 para epóxis.",
+      "priceRows": [
+        {
+          "package": "10",
+          "unitPrice": "35,41 €",
+          "totalPrice": "354,06 €"
+        }
+      ]
+    }
+  ],
+  "miningReferences": {
+    "GN133ENG": [
+      {
+        "page": 4,
+        "application": "INSTALAÇÕES DE EXTRAÇÃO ELETROLITICA E"
+      }
+    ],
+    "GN133ENG0000": [
+      {
+        "page": 4,
+        "application": "INSTALAÇÕES DE EXTRAÇÃO ELETROLITICA E"
+      }
+    ],
+    "GN133EN": [
+      {
+        "page": 4,
+        "application": "INSTALAÇÕES DE EXTRAÇÃO ELETROLITICA E"
+      },
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      },
+      {
+        "page": 11,
+        "application": "• SISTEMAS PARA FIBRAGEM DE TANQUES"
+      },
+      {
+        "page": 18,
+        "application": "MANUTENÇÃO"
+      },
+      {
+        "page": 22,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN101LC": [
+      {
+        "page": 5,
+        "application": "ÁREAS DE MOAGEM"
+      },
+      {
+        "page": 6,
+        "application": "(ISO12944/C3-C4 M)"
+      },
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      },
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      },
+      {
+        "page": 10,
+        "application": "MANUTENÇÃO"
+      },
+      {
+        "page": 12,
+        "application": "MANUTENÇÃO"
+      },
+      {
+        "page": 14,
+        "application": "• INSTALAÇÃO DE ÁCIDO SULFURICO"
+      },
+      {
+        "page": 15,
+        "application": "MANUTENÇÃO"
+      },
+      {
+        "page": 16,
+        "application": "• NAVE DE REFINAÇÃO"
+      },
+      {
+        "page": 17,
+        "application": "• FUNDIÇÃO"
+      },
+      {
+        "page": 23,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN206LC": [
+      {
+        "page": 5,
+        "application": "ÁREAS DE MOAGEM"
+      },
+      {
+        "page": 6,
+        "application": "(ISO12944/C3-C4 M)"
+      },
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      }
+    ],
+    "GN114EZ": [
+      {
+        "page": 5,
+        "application": "ÁREAS DE MOAGEM"
+      },
+      {
+        "page": 6,
+        "application": "(ISO12944/C3-C4 M)"
+      },
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      },
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      }
+    ],
+    "GN113EP": [
+      {
+        "page": 5,
+        "application": "ÁREAS DE MOAGEM"
+      },
+      {
+        "page": 6,
+        "application": "(ISO12944/C3-C4 M)"
+      },
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      },
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      }
+    ],
+    "GNZS01HB": [
+      {
+        "page": 5,
+        "application": "ÁREAS DE MOAGEM"
+      },
+      {
+        "page": 6,
+        "application": "(ISO12944/C3-C4 M)"
+      },
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      },
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      }
+    ],
+    "GN206PF": [
+      {
+        "page": 5,
+        "application": "ÁREAS DE MOAGEM"
+      },
+      {
+        "page": 6,
+        "application": "(ISO12944/C3-C4 M)"
+      },
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      },
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      },
+      {
+        "page": 23,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN121EP": [
+      {
+        "page": 5,
+        "application": "ÁREAS DE MOAGEM"
+      },
+      {
+        "page": 6,
+        "application": "(ISO12944/C3-C4 M)"
+      },
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      },
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      }
+    ],
+    "GN113EZ": [
+      {
+        "page": 5,
+        "application": "ÁREAS DE MOAGEM"
+      },
+      {
+        "page": 6,
+        "application": "(ISO12944/C3-C4 M)"
+      },
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      },
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      }
+    ],
+    "GN108EC": [
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      }
+    ],
+    "GN221UC": [
+      {
+        "page": 7,
+        "application": "ESPESSADORES E TANQUES DE FLOCULAÇÃO"
+      }
+    ],
+    "GN101EP": [
+      {
+        "page": 8,
+        "application": "INTERIOR E EXTERIOR DE TANQUES E"
+      },
+      {
+        "page": 10,
+        "application": "MANUTENÇÃO"
+      },
+      {
+        "page": 12,
+        "application": "MANUTENÇÃO"
+      },
+      {
+        "page": 14,
+        "application": "• INSTALAÇÃO DE ÁCIDO SULFURICO"
+      },
+      {
+        "page": 16,
+        "application": "• NAVE DE REFINAÇÃO"
+      },
+      {
+        "page": 17,
+        "application": "• FUNDIÇÃO"
+      }
+    ],
+    "GN107EL": [
+      {
+        "page": 11,
+        "application": "• SISTEMAS PARA FIBRAGEM DE TANQUES"
+      }
+    ],
+    "GN101LCEP": [
+      {
+        "page": 11,
+        "application": "• SISTEMAS PARA FIBRAGEM DE TANQUES"
+      }
+    ],
+    "GN114EP": [
+      {
+        "page": 13,
+        "application": "• RECONSTRUÇÃO DE MUROS"
+      }
+    ],
+    "GN120ER": [
+      {
+        "page": 13,
+        "application": "• RECONSTRUÇÃO DE MUROS"
+      },
+      {
+        "page": 22,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN205PF": [
+      {
+        "page": 14,
+        "application": "• INSTALAÇÃO DE ÁCIDO SULFURICO"
+      },
+      {
+        "page": 17,
+        "application": "• FUNDIÇÃO"
+      }
+    ],
+    "GN208PV": [
+      {
+        "page": 14,
+        "application": "• INSTALAÇÃO DE ÁCIDO SULFURICO"
+      },
+      {
+        "page": 17,
+        "application": "• FUNDIÇÃO"
+      },
+      {
+        "page": 22,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN601EV": [
+      {
+        "page": 15,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN120": [
+      {
+        "page": 20,
+        "application": "• REPARAÇÃO EM BETÃO NA ZONA DE EMBARQUE"
+      },
+      {
+        "page": 21,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN205": [
+      {
+        "page": 20,
+        "application": "• REPARAÇÃO EM BETÃO NA ZONA DE EMBARQUE"
+      },
+      {
+        "page": 21,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN204PF": [
+      {
+        "page": 22,
+        "application": "MANUTENÇÃO"
+      }
+    ],
+    "GN132EFSL": [
+      {
+        "page": 22,
+        "application": "MANUTENÇÃO"
+      }
+    ]
+  }
+}
