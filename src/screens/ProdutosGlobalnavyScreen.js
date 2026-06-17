@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
+  Easing,
   FlatList,
   Image,
   Linking,
@@ -10,18 +12,23 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Vibration,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../styles/globalStyles';
 import {
+  buildGlobalnavyAcademy,
   getGlobalnavyProducts,
   GLOBALNAVY_DATA_META,
   normalizeGlobalnavySearchText,
 } from '../data/globalnavyProducts';
 import { openPdfExternally } from '../utils/openPdfExternally';
+
+const ACADEMY_PROGRESS_KEY = '@gestorobras/globalnavy-academy-progress';
 
 const QUICK_FILTERS = [
   { id: 'all', label: 'Todos', icon: 'apps-outline' },
@@ -68,15 +75,68 @@ const SectionTitle = ({ icon, children }) => (
   </View>
 );
 
+const getTodayKey = () => new Date().toISOString().slice(0, 10);
+
+const getYesterdayKey = () => {
+  const date = new Date();
+  date.setDate(date.getDate() - 1);
+  return date.toISOString().slice(0, 10);
+};
+
+const createInitialAcademyProgress = () => ({
+  completedLessons: [],
+  xp: 0,
+  streak: 0,
+  lastStudyDate: null,
+});
+
 export default function ProdutosGlobalnavyScreen() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const [mode, setMode] = useState('academy');
   const [search, setSearch] = useState('');
   const [quickFilter, setQuickFilter] = useState('all');
   const [category, setCategory] = useState('Todas');
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [academyProgress, setAcademyProgress] = useState(createInitialAcademyProgress);
+  const [selectedLesson, setSelectedLesson] = useState(null);
+  const [activeStep, setActiveStep] = useState(0);
+  const [selectedAnswer, setSelectedAnswer] = useState(null);
+  const [answerState, setAnswerState] = useState(null);
+  const [lessonScore, setLessonScore] = useState(0);
 
   const products = useMemo(() => getGlobalnavyProducts(), []);
+  const academyLessons = useMemo(() => buildGlobalnavyAcademy(products), [products]);
+  const coachScale = useRef(new Animated.Value(1)).current;
+  const feedbackScale = useRef(new Animated.Value(0)).current;
+  const completionScale = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    let mounted = true;
+
+    AsyncStorage.getItem(ACADEMY_PROGRESS_KEY)
+      .then((stored) => {
+        if (!mounted || !stored) return;
+        const parsed = JSON.parse(stored);
+        setAcademyProgress({
+          ...createInitialAcademyProgress(),
+          ...parsed,
+          completedLessons: Array.isArray(parsed?.completedLessons) ? parsed.completedLessons : [],
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const persistAcademyProgress = async (nextProgress) => {
+    setAcademyProgress(nextProgress);
+    try {
+      await AsyncStorage.setItem(ACADEMY_PROGRESS_KEY, JSON.stringify(nextProgress));
+    } catch {}
+  };
 
   const categories = useMemo(() => {
     const names = new Set(products.map((product) => product.category).filter(Boolean));
@@ -106,6 +166,157 @@ export default function ProdutosGlobalnavyScreen() {
     mining: products.filter((product) => product.isMiningRecommended).length,
   }), [filteredProducts.length, products]);
 
+  const academyPath = useMemo(() => {
+    const completed = new Set(academyProgress.completedLessons);
+    return academyLessons.map((lesson, index) => {
+      const previousLesson = academyLessons[index - 1];
+      const unlocked = index === 0 || completed.has(previousLesson?.id);
+      return {
+        ...lesson,
+        completed: completed.has(lesson.id),
+        unlocked,
+      };
+    });
+  }, [academyLessons, academyProgress.completedLessons]);
+
+  const academyCompletion = useMemo(() => {
+    if (academyLessons.length === 0) return 0;
+    return Math.round((academyProgress.completedLessons.length / academyLessons.length) * 100);
+  }, [academyLessons.length, academyProgress.completedLessons.length]);
+
+  const playFeedback = (type) => {
+    if (type === 'wrong') {
+      Vibration.vibrate([0, 80, 45, 80]);
+    } else if (type === 'complete') {
+      Vibration.vibrate([0, 45, 35, 45, 35, 90]);
+    } else {
+      Vibration.vibrate(35);
+    }
+  };
+
+  const animateCoach = (type) => {
+    Animated.sequence([
+      Animated.timing(coachScale, {
+        toValue: type === 'wrong' ? 0.92 : 1.12,
+        duration: 120,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.spring(coachScale, {
+        toValue: 1,
+        friction: 4,
+        tension: 120,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const animateFeedback = () => {
+    feedbackScale.setValue(0);
+    Animated.spring(feedbackScale, {
+      toValue: 1,
+      friction: 5,
+      tension: 120,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const animateCompletion = () => {
+    completionScale.setValue(0);
+    Animated.spring(completionScale, {
+      toValue: 1,
+      friction: 4,
+      tension: 90,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const startLesson = (lesson) => {
+    if (!lesson.unlocked) {
+      Alert.alert('Lição bloqueada', 'Complete a lição anterior para desbloquear esta etapa.');
+      return;
+    }
+
+    setSelectedLesson(lesson);
+    setActiveStep(0);
+    setSelectedAnswer(null);
+    setAnswerState(null);
+    setLessonScore(0);
+    feedbackScale.setValue(0);
+    completionScale.setValue(0);
+  };
+
+  const getLessonSteps = (lesson) => {
+    if (!lesson) return [];
+
+    const cards = (lesson.cards ?? []).map((content, index) => ({
+      id: `${lesson.id}-card-${index}`,
+      type: 'card',
+      content,
+    }));
+
+    const questions = (lesson.questions ?? []).map((question) => ({
+      ...question,
+      type: 'question',
+    }));
+
+    return [...cards, ...questions];
+  };
+
+  const finishLesson = async () => {
+    if (!selectedLesson) return;
+
+    const today = getTodayKey();
+    const alreadyCompleted = academyProgress.completedLessons.includes(selectedLesson.id);
+    const completedLessons = alreadyCompleted
+      ? academyProgress.completedLessons
+      : [...academyProgress.completedLessons, selectedLesson.id];
+    const streak = academyProgress.lastStudyDate === today
+      ? academyProgress.streak
+      : academyProgress.lastStudyDate === getYesterdayKey()
+        ? academyProgress.streak + 1
+        : 1;
+    const nextProgress = {
+      completedLessons,
+      xp: academyProgress.xp + (alreadyCompleted ? 8 : selectedLesson.xp),
+      streak,
+      lastStudyDate: today,
+    };
+
+    await persistAcademyProgress(nextProgress);
+    playFeedback('complete');
+    animateCompletion();
+    setActiveStep(getLessonSteps(selectedLesson).length);
+  };
+
+  const handleContinueLesson = () => {
+    if (!selectedLesson) return;
+
+    const steps = getLessonSteps(selectedLesson);
+    if (activeStep >= steps.length - 1) {
+      finishLesson();
+      return;
+    }
+
+    setActiveStep((value) => value + 1);
+    setSelectedAnswer(null);
+    setAnswerState(null);
+    feedbackScale.setValue(0);
+  };
+
+  const handleAnswer = (choice) => {
+    if (!selectedLesson || answerState) return;
+
+    const step = getLessonSteps(selectedLesson)[activeStep];
+    const correct = choice.code === step.answer;
+    setSelectedAnswer(choice.code);
+    setAnswerState(correct ? 'correct' : 'wrong');
+    if (correct) setLessonScore((value) => value + 1);
+    playFeedback(correct ? 'correct' : 'wrong');
+    animateCoach(correct ? 'correct' : 'wrong');
+    animateFeedback();
+  };
+
   const handleOpenTechnicalSheet = async (url) => {
     if (!url) {
       Alert.alert('Indisponível', 'Este produto ainda não tem ficha técnica no catálogo.');
@@ -119,6 +330,280 @@ export default function ProdutosGlobalnavyScreen() {
     }
   };
 
+  const renderModeSwitch = (variant = 'light') => {
+    const academyActive = mode === 'academy';
+    const exploreActive = mode === 'explore';
+    const dark = variant === 'dark';
+
+    return (
+      <View style={[styles.modeSwitch, dark && styles.modeSwitchDark]}>
+        <TouchableOpacity
+          style={[styles.modeButton, academyActive && styles.modeButtonActive]}
+          onPress={() => setMode('academy')}
+        >
+          <Ionicons name="school-outline" size={16} color={academyActive ? '#FFFFFF' : colors.secondary} />
+          <Text style={[styles.modeButtonText, academyActive && styles.modeButtonTextActive]}>Academy</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.modeButton, exploreActive && styles.modeButtonActive]}
+          onPress={() => setMode('explore')}
+        >
+          <Ionicons name="search-outline" size={16} color={exploreActive ? '#FFFFFF' : colors.secondary} />
+          <Text style={[styles.modeButtonText, exploreActive && styles.modeButtonTextActive]}>Explorar</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  const renderLessonModal = () => {
+    const steps = getLessonSteps(selectedLesson);
+    const currentStep = steps[activeStep];
+    const complete = selectedLesson && activeStep >= steps.length;
+    const questionTotal = selectedLesson?.questions?.length ?? 0;
+    const progress = selectedLesson ? Math.min(100, Math.round((activeStep / Math.max(steps.length, 1)) * 100)) : 0;
+
+    return (
+      <Modal
+        visible={Boolean(selectedLesson)}
+        animationType="slide"
+        onRequestClose={() => setSelectedLesson(null)}
+      >
+        <SafeAreaView style={styles.lessonSafeArea} edges={['top', 'bottom']}>
+          {selectedLesson ? (
+            <View style={styles.lessonScreen}>
+              <View style={styles.lessonTopBar}>
+                <TouchableOpacity
+                  style={styles.lessonClose}
+                  onPress={() => setSelectedLesson(null)}
+                >
+                  <Ionicons name="close" size={22} color={colors.textSecondary} />
+                </TouchableOpacity>
+                <View style={styles.lessonProgressTrack}>
+                  <View style={[styles.lessonProgressFill, { width: `${complete ? 100 : progress}%`, backgroundColor: selectedLesson.color }]} />
+                </View>
+                <View style={styles.lessonXpPill}>
+                  <Ionicons name="flash" size={14} color="#7A4C00" />
+                  <Text style={styles.lessonXpText}>{selectedLesson.xp}</Text>
+                </View>
+              </View>
+
+              {complete ? (
+                <View style={styles.completeWrap}>
+                  <Animated.View style={[styles.completeBadge, { backgroundColor: selectedLesson.color, transform: [{ scale: completionScale }] }]}>
+                    <Ionicons name="trophy-outline" size={54} color="#FFFFFF" />
+                  </Animated.View>
+                  <Text style={styles.completeTitle}>Lição concluída</Text>
+                  <Text style={styles.completeText}>
+                    {`Você acertou ${lessonScore} de ${questionTotal} perguntas e ganhou ${selectedLesson.completed ? 8 : selectedLesson.xp} XP.`}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.lessonPrimaryButton, { backgroundColor: selectedLesson.color }]}
+                    onPress={() => setSelectedLesson(null)}
+                  >
+                    <Text style={styles.lessonPrimaryButtonText}>Continuar trilha</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <>
+                  <View style={styles.coachRow}>
+                    <Animated.View style={[styles.coachBubble, { transform: [{ scale: coachScale }] }]}>
+                      <Ionicons name={selectedLesson.icon} size={32} color={selectedLesson.color} />
+                    </Animated.View>
+                    <View style={styles.coachTextWrap}>
+                      <Text style={styles.coachKicker}>GN Coach</Text>
+                      <Text style={styles.coachText}>{selectedLesson.title}</Text>
+                    </View>
+                  </View>
+
+                  <ScrollView contentContainerStyle={styles.lessonContent} showsVerticalScrollIndicator={false}>
+                    {currentStep?.type === 'card' ? (
+                      <View style={styles.studyCard}>
+                        <Text style={styles.studyEyebrow}>Estudo rápido</Text>
+                        <Text style={styles.studyTitle}>{currentStep.content}</Text>
+                        <View style={styles.lessonProductsRow}>
+                          {(selectedLesson.products ?? []).slice(0, 4).map((product) => (
+                            <View key={product.code} style={styles.lessonProductMini}>
+                              {product.image ? (
+                                <Image source={{ uri: product.image }} style={styles.lessonProductImage} resizeMode="cover" />
+                              ) : (
+                                <View style={styles.lessonProductFallback}>
+                                  <Ionicons name="cube-outline" size={16} color={colors.secondary} />
+                                </View>
+                              )}
+                              <Text style={styles.lessonProductCode}>{product.code}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.quizBlock}>
+                        <Text style={styles.quizPrompt}>{currentStep?.prompt}</Text>
+                        <View style={styles.choiceList}>
+                          {(currentStep?.choices ?? []).map((choice) => {
+                            const chosen = selectedAnswer === choice.code;
+                            const correct = answerState && choice.code === currentStep.answer;
+                            const wrong = answerState === 'wrong' && chosen;
+                            return (
+                              <TouchableOpacity
+                                key={choice.code}
+                                style={[
+                                  styles.choiceButton,
+                                  correct && styles.choiceButtonCorrect,
+                                  wrong && styles.choiceButtonWrong,
+                                ]}
+                                onPress={() => handleAnswer(choice)}
+                                activeOpacity={0.82}
+                              >
+                                <Text style={[
+                                  styles.choiceCode,
+                                  (correct || wrong) && styles.choiceTextOn,
+                                ]}>
+                                  {choice.code}
+                                </Text>
+                                <Text style={[
+                                  styles.choiceLabel,
+                                  (correct || wrong) && styles.choiceTextOn,
+                                ]}>
+                                  {choice.label}
+                                </Text>
+                                {correct ? <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" /> : null}
+                                {wrong ? <Ionicons name="close-circle" size={20} color="#FFFFFF" /> : null}
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+
+                        {answerState ? (
+                          <Animated.View
+                            style={[
+                              styles.feedbackBox,
+                              answerState === 'correct' ? styles.feedbackCorrect : styles.feedbackWrong,
+                              { transform: [{ scale: feedbackScale }] },
+                            ]}
+                          >
+                            <Text style={styles.feedbackTitle}>
+                              {answerState === 'correct' ? 'Boa! Resposta certa.' : 'Quase. Vamos fixar.'}
+                            </Text>
+                            <Text style={styles.feedbackText}>{currentStep?.explanation}</Text>
+                          </Animated.View>
+                        ) : null}
+                      </View>
+                    )}
+                  </ScrollView>
+
+                  <View style={styles.lessonFooter}>
+                    <TouchableOpacity
+                      style={[
+                        styles.lessonPrimaryButton,
+                        { backgroundColor: selectedLesson.color },
+                        currentStep?.type === 'question' && !answerState && styles.lessonButtonDisabled,
+                      ]}
+                      disabled={currentStep?.type === 'question' && !answerState}
+                      onPress={handleContinueLesson}
+                    >
+                      <Text style={styles.lessonPrimaryButtonText}>
+                        {activeStep >= steps.length - 1 ? 'Concluir lição' : 'Continuar'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+            </View>
+          ) : null}
+        </SafeAreaView>
+      </Modal>
+    );
+  };
+
+  const renderAcademy = () => (
+    <>
+      <ScrollView style={styles.academyScroll} contentContainerStyle={styles.academyContent}>
+        <View style={styles.academyHero}>
+          {renderModeSwitch('dark')}
+          <View style={styles.academyHeroBody}>
+            <View>
+              <Text style={styles.academyTitle}>Globalnavy Academy</Text>
+              <Text style={styles.academySubtitle}>Lições rápidas para dominar produtos, aplicações e fichas técnicas.</Text>
+            </View>
+            <Animated.View style={[styles.heroCoach, { transform: [{ scale: coachScale }] }]}>
+              <Ionicons name="school-outline" size={34} color="#FFFFFF" />
+            </Animated.View>
+          </View>
+
+          <View style={styles.academyStatsRow}>
+            <View style={styles.academyStat}>
+              <Text style={styles.academyStatValue}>{academyProgress.xp}</Text>
+              <Text style={styles.academyStatLabel}>XP</Text>
+            </View>
+            <View style={styles.academyStat}>
+              <Text style={styles.academyStatValue}>{academyProgress.streak}</Text>
+              <Text style={styles.academyStatLabel}>dias</Text>
+            </View>
+            <View style={styles.academyStat}>
+              <Text style={styles.academyStatValue}>{academyCompletion}%</Text>
+              <Text style={styles.academyStatLabel}>curso</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.pathHeader}>
+          <Text style={styles.pathTitle}>Trilha de estudo</Text>
+          <TouchableOpacity style={styles.pathExploreButton} onPress={() => setMode('explore')}>
+            <Ionicons name="search-outline" size={15} color={colors.secondary} />
+            <Text style={styles.pathExploreText}>Consultar produtos</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.pathWrap}>
+          {academyPath.map((lesson, index) => {
+            const alignRight = index % 2 === 1;
+            return (
+              <View key={lesson.id} style={styles.pathItem}>
+                {index < academyPath.length - 1 ? <View style={styles.pathLine} /> : null}
+                <View style={[styles.lessonNodeRow, alignRight && styles.lessonNodeRowRight]}>
+                  <TouchableOpacity
+                    style={[
+                      styles.lessonNode,
+                      { backgroundColor: lesson.unlocked ? lesson.color : colors.border },
+                      lesson.completed && styles.lessonNodeDone,
+                    ]}
+                    activeOpacity={0.86}
+                    onPress={() => startLesson(lesson)}
+                  >
+                    <Ionicons
+                      name={lesson.completed ? 'checkmark' : lesson.unlocked ? lesson.icon : 'lock-closed-outline'}
+                      size={28}
+                      color="#FFFFFF"
+                    />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.lessonSummary, !lesson.unlocked && styles.lessonSummaryLocked]}
+                    onPress={() => startLesson(lesson)}
+                    activeOpacity={0.86}
+                  >
+                    <View style={styles.lessonSummaryTop}>
+                      <Text style={styles.lessonSummaryTitle}>{lesson.title}</Text>
+                      <View style={styles.lessonSummaryXp}>
+                        <Ionicons name="flash" size={12} color="#7A4C00" />
+                        <Text style={styles.lessonSummaryXpText}>{lesson.completed ? 'rev.' : `${lesson.xp} XP`}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.lessonSummarySubtitle}>{lesson.subtitle}</Text>
+                    <View style={styles.lessonSummaryMeta}>
+                      <Text style={styles.lessonSummaryMetaText}>{`${lesson.products.length} produtos`}</Text>
+                      <Text style={styles.lessonSummaryMetaText}>{`${lesson.questions.length} desafios`}</Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+      {renderLessonModal()}
+    </>
+  );
+
   if (!isAdmin) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
@@ -129,6 +614,14 @@ export default function ProdutosGlobalnavyScreen() {
             Produtos Globalnavy está disponível apenas para usuários admin.
           </Text>
         </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (mode === 'academy') {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+        {renderAcademy()}
       </SafeAreaView>
     );
   }
@@ -194,6 +687,7 @@ export default function ProdutosGlobalnavyScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
       <View style={styles.headerBand}>
+        {renderModeSwitch('dark')}
         <View style={styles.searchWrap}>
           <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
           <TextInput
@@ -403,6 +897,492 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  modeSwitch: {
+    flexDirection: 'row',
+    alignSelf: 'stretch',
+    gap: 8,
+    backgroundColor: colors.background,
+    borderRadius: 8,
+    padding: 4,
+    marginBottom: 12,
+  },
+  modeSwitchDark: {
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  modeButton: {
+    flex: 1,
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 8,
+  },
+  modeButtonActive: {
+    backgroundColor: colors.secondary,
+  },
+  modeButtonText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.secondary,
+  },
+  modeButtonTextActive: {
+    color: '#FFFFFF',
+  },
+  academyScroll: {
+    flex: 1,
+  },
+  academyContent: {
+    paddingBottom: 28,
+  },
+  academyHero: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 16,
+  },
+  academyHeroBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  academyTitle: {
+    fontSize: 24,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    marginBottom: 5,
+  },
+  academySubtitle: {
+    maxWidth: 260,
+    fontSize: 13,
+    lineHeight: 18,
+    color: 'rgba(255,255,255,0.78)',
+  },
+  heroCoach: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
+  academyStatsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+  },
+  academyStat: {
+    flex: 1,
+    minHeight: 62,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+  },
+  academyStatValue: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  academyStatLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: 'rgba(255,255,255,0.72)',
+    marginTop: 2,
+  },
+  pathHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 8,
+  },
+  pathTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  pathExploreButton: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 10,
+  },
+  pathExploreText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.secondary,
+  },
+  pathWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 6,
+  },
+  pathItem: {
+    minHeight: 126,
+    position: 'relative',
+  },
+  pathLine: {
+    position: 'absolute',
+    left: 37,
+    top: 58,
+    bottom: -22,
+    width: 6,
+    borderRadius: 3,
+    backgroundColor: colors.border,
+  },
+  lessonNodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  lessonNodeRowRight: {
+    flexDirection: 'row-reverse',
+  },
+  lessonNode: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 5,
+    borderColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 7,
+    elevation: 4,
+  },
+  lessonNodeDone: {
+    borderColor: colors.accent,
+  },
+  lessonSummary: {
+    flex: 1,
+    minHeight: 92,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+    padding: 12,
+  },
+  lessonSummaryLocked: {
+    opacity: 0.56,
+  },
+  lessonSummaryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  lessonSummaryTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  lessonSummaryXp: {
+    minHeight: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 8,
+    backgroundColor: colors.accent + '30',
+    paddingHorizontal: 8,
+  },
+  lessonSummaryXpText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#7A4C00',
+  },
+  lessonSummarySubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.textSecondary,
+    marginTop: 5,
+  },
+  lessonSummaryMeta: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 8,
+  },
+  lessonSummaryMetaText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.secondary,
+  },
+  lessonSafeArea: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
+  lessonScreen: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
+  lessonTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  lessonClose: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+  },
+  lessonProgressTrack: {
+    flex: 1,
+    height: 14,
+    borderRadius: 7,
+    overflow: 'hidden',
+    backgroundColor: colors.border,
+  },
+  lessonProgressFill: {
+    height: '100%',
+    borderRadius: 7,
+  },
+  lessonXpPill: {
+    minWidth: 52,
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderRadius: 8,
+    backgroundColor: colors.accent + '30',
+  },
+  lessonXpText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#7A4C00',
+  },
+  coachRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+  },
+  coachBubble: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+    borderWidth: 2,
+    borderColor: colors.border,
+  },
+  coachTextWrap: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    padding: 12,
+  },
+  coachKicker: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.secondary,
+    marginBottom: 2,
+  },
+  coachText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  lessonContent: {
+    padding: 18,
+    paddingBottom: 28,
+  },
+  studyCard: {
+    borderWidth: 2,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+    padding: 18,
+  },
+  studyEyebrow: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: colors.secondary,
+    marginBottom: 8,
+  },
+  studyTitle: {
+    fontSize: 20,
+    lineHeight: 27,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  lessonProductsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 18,
+  },
+  lessonProductMini: {
+    width: 72,
+    alignItems: 'center',
+    gap: 6,
+  },
+  lessonProductImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+  },
+  lessonProductFallback: {
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.secondary + '14',
+  },
+  lessonProductCode: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  quizBlock: {
+    gap: 14,
+  },
+  quizPrompt: {
+    fontSize: 22,
+    lineHeight: 29,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  choiceList: {
+    gap: 10,
+  },
+  choiceButton: {
+    minHeight: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 2,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  choiceButtonCorrect: {
+    backgroundColor: '#58CC02',
+    borderColor: '#58CC02',
+  },
+  choiceButtonWrong: {
+    backgroundColor: '#FF4B4B',
+    borderColor: '#FF4B4B',
+  },
+  choiceCode: {
+    width: 72,
+    fontSize: 13,
+    fontWeight: '900',
+    color: colors.secondary,
+  },
+  choiceLabel: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  choiceTextOn: {
+    color: '#FFFFFF',
+  },
+  feedbackBox: {
+    borderRadius: 8,
+    padding: 14,
+  },
+  feedbackCorrect: {
+    backgroundColor: '#58CC0220',
+    borderWidth: 1,
+    borderColor: '#58CC02',
+  },
+  feedbackWrong: {
+    backgroundColor: '#FF4B4B18',
+    borderWidth: 1,
+    borderColor: '#FF4B4B',
+  },
+  feedbackTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  feedbackText: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.textSecondary,
+  },
+  lessonFooter: {
+    padding: 16,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  lessonPrimaryButton: {
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+  },
+  lessonButtonDisabled: {
+    opacity: 0.48,
+  },
+  lessonPrimaryButtonText: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  completeWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    gap: 14,
+  },
+  completeBadge: {
+    width: 116,
+    height: 116,
+    borderRadius: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 6,
+    borderColor: colors.accent,
+  },
+  completeTitle: {
+    fontSize: 25,
+    fontWeight: '900',
+    color: colors.text,
+    textAlign: 'center',
+  },
+  completeText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 8,
   },
   headerBand: {
     backgroundColor: colors.primary,
