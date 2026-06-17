@@ -249,18 +249,47 @@ export default function ProdutosGlobalnavyScreen() {
   const getLessonSteps = (lesson) => {
     if (!lesson) return [];
 
-    const cards = (lesson.cards ?? []).map((content, index) => ({
-      id: `${lesson.id}-card-${index}`,
-      type: 'card',
-      content,
+    const sections = (lesson.sections ?? []).map((section, index) => ({
+      ...section,
+      id: section.id ?? `${lesson.id}-section-${index}`,
+      type: section.type ?? 'article',
     }));
 
-    const questions = (lesson.questions ?? []).map((question) => ({
-      ...question,
-      type: 'question',
-    }));
+    const tests = (lesson.tests ?? []).flatMap((test, testIndex) => [
+      {
+        id: `${test.id}-intro`,
+        type: 'testIntro',
+        title: test.title,
+        objective: test.objective,
+        count: test.questions?.length ?? 0,
+        testIndex: testIndex + 1,
+      },
+      ...(test.questions ?? []).map((question, questionIndex) => ({
+        ...question,
+        id: `${test.id}-q-${questionIndex}`,
+        type: 'question',
+        testTitle: test.title,
+      })),
+    ]);
 
-    return [...cards, ...questions];
+    const finalExam = [
+      {
+        id: `${lesson.id}-final-intro`,
+        type: 'finalIntro',
+        title: 'Prova final do módulo',
+        objective: 'Resolver casos mais integrados para provar domínio técnico antes de desbloquear o próximo módulo.',
+        count: lesson.finalExam?.length ?? 0,
+      },
+      ...(lesson.finalExam ?? []).map((question, questionIndex) => ({
+        ...question,
+        id: `${lesson.id}-final-q-${questionIndex}`,
+        type: 'question',
+        testTitle: 'Prova final',
+        finalExam: true,
+      })),
+    ];
+
+    return [...sections, ...tests, ...finalExam];
   };
 
   const finishLesson = async () => {
@@ -355,11 +384,206 @@ export default function ProdutosGlobalnavyScreen() {
     );
   };
 
+  const renderIllustration = (kind, lessonColor) => {
+    const icons = {
+      layers: ['cube-outline', 'construct-outline', 'layers-outline'],
+      risk: ['flask-outline', 'hammer-outline', 'warning-outline'],
+      mining: ['hammer-outline', 'git-branch-outline', 'shield-outline'],
+      floor: ['grid-outline', 'resize-outline', 'checkmark-done-outline'],
+      waterproof: ['water-outline', 'rainy-outline', 'shield-checkmark-outline'],
+      temperature: ['thermometer-outline', 'flame-outline', 'pulse-outline'],
+      checklist: ['clipboard-outline', 'search-outline', 'document-text-outline'],
+    };
+    const selectedIcons = icons[kind] ?? icons.checklist;
+
+    return (
+      <View style={styles.illustrationWrap}>
+        {selectedIcons.map((icon, index) => (
+          <View key={`${icon}-${index}`} style={[styles.illustrationNode, { borderColor: lessonColor + '55' }]}>
+            <Ionicons name={icon} size={24} color={lessonColor} />
+          </View>
+        ))}
+      </View>
+    );
+  };
+
+  const renderStudyStep = (step, lesson) => {
+    if (!step) return null;
+
+    if (step.type === 'matrix') {
+      return (
+        <View style={styles.studyCard}>
+          <Text style={styles.studyEyebrow}>{step.eyebrow}</Text>
+          <Text style={styles.studyTitle}>{step.title}</Text>
+          <Text style={styles.studyBody}>{step.body}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.matrixScroller}>
+            <View style={styles.matrixTable}>
+              <View style={[styles.matrixRow, styles.matrixHeader]}>
+                <Text style={[styles.matrixCell, styles.matrixCodeCell, styles.matrixHeaderText]}>Código</Text>
+                <Text style={[styles.matrixCell, styles.matrixNameCell, styles.matrixHeaderText]}>Função / evidência</Text>
+                <Text style={[styles.matrixCell, styles.matrixSmallCell, styles.matrixHeaderText]}>Sólidos</Text>
+                <Text style={[styles.matrixCell, styles.matrixSmallCell, styles.matrixHeaderText]}>Un.</Text>
+                <Text style={[styles.matrixCell, styles.matrixSmallCell, styles.matrixHeaderText]}>PVP</Text>
+                <Text style={[styles.matrixCell, styles.matrixSmallCell, styles.matrixHeaderText]}>Fonte</Text>
+              </View>
+              {(step.products ?? []).map((product) => (
+                <View key={product.code} style={styles.matrixRow}>
+                  <Text style={[styles.matrixCell, styles.matrixCodeCell, styles.matrixCodeText]}>{product.code}</Text>
+                  <View style={[styles.matrixCell, styles.matrixNameCell]}>
+                    <Text style={styles.matrixNameText}>{product.name}</Text>
+                    <Text style={styles.matrixEvidenceText} numberOfLines={3}>{product.evidence}</Text>
+                  </View>
+                  <Text style={[styles.matrixCell, styles.matrixSmallCell]}>{product.solids}</Text>
+                  <Text style={[styles.matrixCell, styles.matrixSmallCell]}>{product.unit}</Text>
+                  <Text style={[styles.matrixCell, styles.matrixSmallCell]}>{product.pvp}</Text>
+                  <Text style={[styles.matrixCell, styles.matrixSmallCell]}>{product.page ? `p.${product.page}` : 'cat.'}</Text>
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+        </View>
+      );
+    }
+
+    if (step.type === 'protocol') {
+      return (
+        <View style={styles.studyCard}>
+          <Text style={styles.studyEyebrow}>{step.eyebrow}</Text>
+          <Text style={styles.studyTitle}>{step.title}</Text>
+          <Text style={styles.studyBody}>{step.body}</Text>
+          <View style={styles.protocolList}>
+            {(step.bullets ?? []).map((bullet, index) => (
+              <View key={`${bullet}-${index}`} style={styles.protocolItem}>
+                <View style={[styles.protocolNumber, { backgroundColor: lesson.color }]}>
+                  <Text style={styles.protocolNumberText}>{index + 1}</Text>
+                </View>
+                <Text style={styles.protocolText}>{bullet}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      );
+    }
+
+    if (step.type === 'diagram') {
+      return (
+        <View style={styles.studyCard}>
+          <Text style={styles.studyEyebrow}>{step.eyebrow}</Text>
+          <Text style={styles.studyTitle}>{step.title}</Text>
+          <Text style={styles.studyBody}>{step.body}</Text>
+          <View style={styles.diagramFlow}>
+            {(step.nodes ?? []).map((node, index) => (
+              <View key={`${node}-${index}`} style={styles.diagramItem}>
+                <View style={[styles.diagramCircle, { backgroundColor: lesson.color }]}>
+                  <Text style={styles.diagramNumber}>{index + 1}</Text>
+                </View>
+                <Text style={styles.diagramLabel}>{node}</Text>
+                {index < (step.nodes ?? []).length - 1 ? <View style={styles.diagramLine} /> : null}
+              </View>
+            ))}
+          </View>
+        </View>
+      );
+    }
+
+    if (step.type === 'products') {
+      return (
+        <View style={styles.studyCard}>
+          <Text style={styles.studyEyebrow}>{step.eyebrow}</Text>
+          <Text style={styles.studyTitle}>{step.title}</Text>
+          <Text style={styles.studyBody}>{step.body}</Text>
+          <View style={styles.productStudyList}>
+            {(step.products ?? []).map((product) => (
+              <View key={product.code} style={styles.productStudyCard}>
+                {product.image ? (
+                  <Image source={{ uri: product.image }} style={styles.productStudyImage} resizeMode="cover" />
+                ) : (
+                  <View style={styles.productStudyFallback}>
+                    <Ionicons name="cube-outline" size={22} color={colors.secondary} />
+                  </View>
+                )}
+                <View style={styles.productStudyInfo}>
+                  <Text style={styles.productStudyCode}>{product.code}</Text>
+                  <Text style={styles.productStudyName}>{product.name}</Text>
+                  <Text style={styles.productStudyNote}>{product.studyNote || product.description || 'Estude este produto pela ficha técnica e pela função no sistema.'}</Text>
+                  <View style={styles.productStudyMeta}>
+                    <Text style={styles.productStudyMetaText}>{product.family}</Text>
+                    {product.solidContent ? <Text style={styles.productStudyMetaText}>{product.solidContent}</Text> : null}
+                    {product.hasPrice ? <Text style={styles.productStudyMetaText}>PVP</Text> : null}
+                    {product.hasTechnicalSheet ? <Text style={styles.productStudyMetaText}>Ficha</Text> : null}
+                    {product.pricePage ? <Text style={styles.productStudyMetaText}>{`p.${product.pricePage}`}</Text> : null}
+                    {product.mining ? <Text style={styles.productStudyMetaText}>Mineração</Text> : null}
+                  </View>
+                  {product.priceRows?.length ? (
+                    <View style={styles.productStudyPrices}>
+                      {product.priceRows.slice(0, 3).map((row, index) => (
+                        <Text key={`${product.code}-${row.package}-${index}`} style={styles.productStudyPriceText}>
+                          {`${row.package} ${product.unit || ''}: ${row.unitPrice || '-'} (${row.totalPrice || '-'})`}
+                        </Text>
+                      ))}
+                    </View>
+                  ) : null}
+                  {product.miningReferences?.length ? (
+                    <Text style={styles.productStudyReference}>
+                      {`PDF mineração: ${product.miningReferences.slice(0, 2).map((reference) => `p.${reference.page} ${reference.application}`).join(' | ')}`}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      );
+    }
+
+    if (step.type === 'testIntro' || step.type === 'finalIntro') {
+      const final = step.type === 'finalIntro';
+      return (
+        <View style={[styles.studyCard, final && styles.finalIntroCard]}>
+          <View style={[styles.testBadge, { backgroundColor: final ? colors.accent : lesson.color }]}>
+            <Ionicons name={final ? 'trophy-outline' : 'fitness-outline'} size={28} color="#FFFFFF" />
+          </View>
+          <Text style={styles.studyEyebrow}>{final ? 'Avaliação robusta' : `Teste ${step.testIndex}`}</Text>
+          <Text style={styles.studyTitle}>{step.title}</Text>
+          <Text style={styles.studyBody}>{step.objective}</Text>
+          <View style={styles.testStatsRow}>
+            <View style={styles.testStatBox}>
+              <Text style={styles.testStatValue}>{step.count}</Text>
+              <Text style={styles.testStatLabel}>questões</Text>
+            </View>
+            <View style={styles.testStatBox}>
+              <Text style={styles.testStatValue}>{final ? '80%' : 'treino'}</Text>
+              <Text style={styles.testStatLabel}>{final ? 'meta' : 'modo'}</Text>
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.studyCard}>
+        <Text style={styles.studyEyebrow}>{step.eyebrow}</Text>
+        <Text style={styles.studyTitle}>{step.title}</Text>
+        {renderIllustration(step.illustration, lesson.color)}
+        <Text style={styles.studyBody}>{step.body}</Text>
+        <View style={styles.studyBulletList}>
+          {(step.bullets ?? []).map((bullet, index) => (
+            <View key={`${bullet}-${index}`} style={styles.studyBulletRow}>
+              <View style={[styles.studyBulletDot, { backgroundColor: lesson.color }]} />
+              <Text style={styles.studyBulletText}>{bullet}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  };
+
   const renderLessonModal = () => {
     const steps = getLessonSteps(selectedLesson);
     const currentStep = steps[activeStep];
     const complete = selectedLesson && activeStep >= steps.length;
-    const questionTotal = selectedLesson?.questions?.length ?? 0;
+    const questionTotal = steps.filter((step) => step.type === 'question').length;
+    const scorePercent = questionTotal > 0 ? Math.round((lessonScore / questionTotal) * 100) : 0;
     const progress = selectedLesson ? Math.min(100, Math.round((activeStep / Math.max(steps.length, 1)) * 100)) : 0;
 
     return (
@@ -394,7 +618,10 @@ export default function ProdutosGlobalnavyScreen() {
                   </Animated.View>
                   <Text style={styles.completeTitle}>Lição concluída</Text>
                   <Text style={styles.completeText}>
-                    {`Você acertou ${lessonScore} de ${questionTotal} perguntas e ganhou ${selectedLesson.completed ? 8 : selectedLesson.xp} XP.`}
+                    {`Você acertou ${lessonScore} de ${questionTotal} perguntas (${scorePercent}%) e ganhou ${selectedLesson.completed ? 8 : selectedLesson.xp} XP.`}
+                  </Text>
+                  <Text style={[styles.completeResult, scorePercent >= 80 ? styles.completeResultStrong : styles.completeResultReview]}>
+                    {scorePercent >= 80 ? 'Domínio de especialista neste módulo' : 'Boa revisão. Refaça para chegar a 80%+'}
                   </Text>
                   <TouchableOpacity
                     style={[styles.lessonPrimaryButton, { backgroundColor: selectedLesson.color }]}
@@ -416,28 +643,15 @@ export default function ProdutosGlobalnavyScreen() {
                   </View>
 
                   <ScrollView contentContainerStyle={styles.lessonContent} showsVerticalScrollIndicator={false}>
-                    {currentStep?.type === 'card' ? (
-                      <View style={styles.studyCard}>
-                        <Text style={styles.studyEyebrow}>Estudo rápido</Text>
-                        <Text style={styles.studyTitle}>{currentStep.content}</Text>
-                        <View style={styles.lessonProductsRow}>
-                          {(selectedLesson.products ?? []).slice(0, 4).map((product) => (
-                            <View key={product.code} style={styles.lessonProductMini}>
-                              {product.image ? (
-                                <Image source={{ uri: product.image }} style={styles.lessonProductImage} resizeMode="cover" />
-                              ) : (
-                                <View style={styles.lessonProductFallback}>
-                                  <Ionicons name="cube-outline" size={16} color={colors.secondary} />
-                                </View>
-                              )}
-                              <Text style={styles.lessonProductCode}>{product.code}</Text>
-                            </View>
-                          ))}
-                        </View>
-                      </View>
-                    ) : (
+                    {currentStep?.type === 'question' ? (
                       <View style={styles.quizBlock}>
                         <Text style={styles.quizPrompt}>{currentStep?.prompt}</Text>
+                        {currentStep?.testTitle ? (
+                          <View style={[styles.quizSourcePill, currentStep.finalExam && styles.quizSourcePillFinal]}>
+                            <Ionicons name={currentStep.finalExam ? 'trophy-outline' : 'fitness-outline'} size={13} color={currentStep.finalExam ? '#7A4C00' : colors.secondary} />
+                            <Text style={[styles.quizSourceText, currentStep.finalExam && styles.quizSourceTextFinal]}>{currentStep.testTitle}</Text>
+                          </View>
+                        ) : null}
                         <View style={styles.choiceList}>
                           {(currentStep?.choices ?? []).map((choice) => {
                             const chosen = selectedAnswer === choice.code;
@@ -488,6 +702,8 @@ export default function ProdutosGlobalnavyScreen() {
                           </Animated.View>
                         ) : null}
                       </View>
+                    ) : (
+                      renderStudyStep(currentStep, selectedLesson)
                     )}
                   </ScrollView>
 
@@ -591,7 +807,8 @@ export default function ProdutosGlobalnavyScreen() {
                     <Text style={styles.lessonSummarySubtitle}>{lesson.subtitle}</Text>
                     <View style={styles.lessonSummaryMeta}>
                       <Text style={styles.lessonSummaryMetaText}>{`${lesson.products.length} produtos`}</Text>
-                      <Text style={styles.lessonSummaryMetaText}>{`${lesson.questions.length} desafios`}</Text>
+                      <Text style={styles.lessonSummaryMetaText}>{`${(lesson.tests ?? []).length} testes`}</Text>
+                      <Text style={styles.lessonSummaryMetaText}>{`${lesson.finalExam?.length ?? 0} questões finais`}</Text>
                     </View>
                   </TouchableOpacity>
                 </View>
@@ -1230,6 +1447,294 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.text,
   },
+  studyBody: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: colors.textSecondary,
+    marginTop: 12,
+  },
+  illustrationWrap: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 16,
+  },
+  illustrationNode: {
+    flex: 1,
+    minHeight: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+  },
+  studyBulletList: {
+    gap: 10,
+    marginTop: 16,
+  },
+  studyBulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+  },
+  studyBulletDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    marginTop: 6,
+  },
+  studyBulletText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.text,
+    fontWeight: '700',
+  },
+  matrixScroller: {
+    marginTop: 16,
+  },
+  matrixTable: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    overflow: 'hidden',
+    minWidth: 760,
+  },
+  matrixRow: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  matrixHeader: {
+    borderTopWidth: 0,
+    backgroundColor: colors.primary,
+  },
+  matrixCell: {
+    paddingHorizontal: 9,
+    paddingVertical: 10,
+    fontSize: 12,
+    color: colors.text,
+    borderRightWidth: 1,
+    borderRightColor: colors.border,
+  },
+  matrixHeaderText: {
+    color: '#FFFFFF',
+    fontWeight: '900',
+  },
+  matrixCodeCell: {
+    width: 92,
+  },
+  matrixNameCell: {
+    width: 340,
+  },
+  matrixSmallCell: {
+    width: 82,
+    textAlign: 'center',
+    fontWeight: '800',
+  },
+  matrixCodeText: {
+    color: colors.secondary,
+    fontWeight: '900',
+  },
+  matrixNameText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  matrixEvidenceText: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: colors.textSecondary,
+    marginTop: 4,
+  },
+  protocolList: {
+    marginTop: 16,
+    gap: 10,
+  },
+  protocolItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    padding: 10,
+  },
+  protocolNumber: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  protocolNumberText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  protocolText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.text,
+    fontWeight: '700',
+  },
+  diagramFlow: {
+    marginTop: 18,
+    gap: 8,
+  },
+  diagramItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 42,
+    position: 'relative',
+  },
+  diagramCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  diagramNumber: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  diagramLabel: {
+    flex: 1,
+    fontSize: 14,
+    color: colors.text,
+    fontWeight: '800',
+  },
+  diagramLine: {
+    position: 'absolute',
+    left: 16,
+    top: 34,
+    bottom: -12,
+    width: 2,
+    backgroundColor: colors.border,
+  },
+  productStudyList: {
+    marginTop: 16,
+    gap: 12,
+  },
+  productStudyCard: {
+    flexDirection: 'row',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    padding: 10,
+  },
+  productStudyImage: {
+    width: 58,
+    height: 58,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+  },
+  productStudyFallback: {
+    width: 58,
+    height: 58,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.secondary + '14',
+  },
+  productStudyInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  productStudyCode: {
+    fontSize: 12,
+    color: colors.secondary,
+    fontWeight: '900',
+  },
+  productStudyName: {
+    fontSize: 14,
+    color: colors.text,
+    fontWeight: '900',
+    marginTop: 2,
+  },
+  productStudyNote: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.textSecondary,
+    marginTop: 5,
+  },
+  productStudyMeta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  productStudyMetaText: {
+    fontSize: 10,
+    color: colors.secondary,
+    fontWeight: '900',
+    backgroundColor: colors.surface,
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+  productStudyPrices: {
+    marginTop: 8,
+    gap: 3,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 7,
+  },
+  productStudyPriceText: {
+    fontSize: 11,
+    color: colors.text,
+    fontWeight: '700',
+  },
+  productStudyReference: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.secondary,
+    fontWeight: '800',
+    marginTop: 7,
+  },
+  finalIntroCard: {
+    borderColor: colors.accent,
+  },
+  testBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  testStatsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 18,
+  },
+  testStatBox: {
+    flex: 1,
+    minHeight: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    backgroundColor: colors.background,
+  },
+  testStatValue: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  testStatLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
   lessonProductsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1269,6 +1774,27 @@ const styles = StyleSheet.create({
     lineHeight: 29,
     fontWeight: '900',
     color: colors.text,
+  },
+  quizSourcePill: {
+    alignSelf: 'flex-start',
+    minHeight: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 8,
+    backgroundColor: colors.secondary + '18',
+    paddingHorizontal: 10,
+  },
+  quizSourcePillFinal: {
+    backgroundColor: colors.accent + '30',
+  },
+  quizSourceText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.secondary,
+  },
+  quizSourceTextFinal: {
+    color: '#7A4C00',
   },
   choiceList: {
     gap: 10,
@@ -1383,6 +1909,24 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: 8,
+  },
+  completeResult: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '900',
+    textAlign: 'center',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  completeResultStrong: {
+    color: colors.success,
+    backgroundColor: colors.success + '18',
+  },
+  completeResultReview: {
+    color: colors.warning,
+    backgroundColor: colors.warning + '18',
   },
   headerBand: {
     backgroundColor: colors.primary,
