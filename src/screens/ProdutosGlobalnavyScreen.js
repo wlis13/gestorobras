@@ -90,7 +90,22 @@ const createInitialAcademyProgress = () => ({
   xp: 0,
   streak: 0,
   lastStudyDate: null,
+  currentLessonId: null,
+  lastActivityAt: null,
+  lessonDrafts: {},
 });
+
+const normalizeAcademyProgressState = (value) => ({
+  ...createInitialAcademyProgress(),
+  ...(value ?? {}),
+  completedLessons: Array.isArray(value?.completedLessons) ? value.completedLessons : [],
+  lessonDrafts: value?.lessonDrafts && typeof value.lessonDrafts === 'object' ? value.lessonDrafts : {},
+});
+
+const clampStepIndex = (value, stepsLength) => {
+  const numeric = Number.isFinite(value) ? value : 0;
+  return Math.max(0, Math.min(numeric, Math.max(stepsLength, 0)));
+};
 
 export default function ProdutosGlobalnavyScreen() {
   const { user } = useAuth();
@@ -110,6 +125,10 @@ export default function ProdutosGlobalnavyScreen() {
 
   const products = useMemo(() => getGlobalnavyProducts(), []);
   const academyLessons = useMemo(() => buildGlobalnavyAcademy(products), [products]);
+  const academyProgressStorageKey = useMemo(
+    () => `${ACADEMY_PROGRESS_KEY}:${user?.id ?? 'anonymous'}`,
+    [user?.id]
+  );
   const coachScale = useRef(new Animated.Value(1)).current;
   const feedbackScale = useRef(new Animated.Value(0)).current;
   const completionScale = useRef(new Animated.Value(0)).current;
@@ -117,15 +136,24 @@ export default function ProdutosGlobalnavyScreen() {
   useEffect(() => {
     let mounted = true;
 
-    AsyncStorage.getItem(ACADEMY_PROGRESS_KEY)
-      .then((stored) => {
-        if (!mounted || !stored) return;
-        const parsed = JSON.parse(stored);
-        setAcademyProgress({
-          ...createInitialAcademyProgress(),
-          ...parsed,
-          completedLessons: Array.isArray(parsed?.completedLessons) ? parsed.completedLessons : [],
-        });
+    AsyncStorage.getItem(academyProgressStorageKey)
+      .then(async (stored) => {
+        const legacyStored = !stored && user?.id
+          ? await AsyncStorage.getItem(ACADEMY_PROGRESS_KEY)
+          : null;
+        const progressValue = stored ?? legacyStored;
+
+        if (!mounted) return;
+        if (!progressValue) {
+          setAcademyProgress(createInitialAcademyProgress());
+          return;
+        }
+
+        const parsed = JSON.parse(progressValue);
+        setAcademyProgress(normalizeAcademyProgressState(parsed));
+        if (!stored && legacyStored && user?.id) {
+          await AsyncStorage.setItem(academyProgressStorageKey, legacyStored);
+        }
       })
       .catch(() => {});
 
@@ -139,12 +167,13 @@ export default function ProdutosGlobalnavyScreen() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [academyProgressStorageKey, user?.id]);
 
   const persistAcademyProgress = async (nextProgress) => {
-    setAcademyProgress(nextProgress);
+    const normalizedProgress = normalizeAcademyProgressState(nextProgress);
+    setAcademyProgress(normalizedProgress);
     try {
-      await AsyncStorage.setItem(ACADEMY_PROGRESS_KEY, JSON.stringify(nextProgress));
+      await AsyncStorage.setItem(academyProgressStorageKey, JSON.stringify(normalizedProgress));
     } catch {}
   };
 
@@ -191,10 +220,11 @@ export default function ProdutosGlobalnavyScreen() {
       return {
         ...lesson,
         completed: completed.has(lesson.id),
+        inProgress: Boolean(academyProgress.lessonDrafts?.[lesson.id]) && !completed.has(lesson.id),
         unlocked,
       };
     });
-  }, [academyLessons, academyProgress.completedLessons]);
+  }, [academyLessons, academyProgress.completedLessons, academyProgress.lessonDrafts]);
 
   const academyCompletion = useMemo(() => {
     if (academyLessons.length === 0) return 0;
@@ -210,6 +240,22 @@ export default function ProdutosGlobalnavyScreen() {
     });
     return codes.size;
   }, [academyLessons]);
+
+  const academyResume = useMemo(() => {
+    const completed = new Set(academyProgress.completedLessons);
+    const drafts = Object.values(academyProgress.lessonDrafts ?? {})
+      .filter((draft) => draft?.lessonId && !completed.has(draft.lessonId))
+      .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
+    const preferredDraft = drafts.find((draft) => draft.lessonId === academyProgress.currentLessonId) ?? drafts[0];
+    const lesson = academyPath.find((item) => item.id === preferredDraft?.lessonId);
+
+    if (!lesson || !preferredDraft) return null;
+
+    return {
+      lesson,
+      draft: preferredDraft,
+    };
+  }, [academyPath, academyProgress.completedLessons, academyProgress.currentLessonId, academyProgress.lessonDrafts]);
 
   const playSound = (type = 'tap') => {
     if (academySoundEnabled) {
@@ -272,14 +318,34 @@ export default function ProdutosGlobalnavyScreen() {
       return;
     }
 
+    const steps = getLessonSteps(lesson);
+    const completed = academyProgress.completedLessons.includes(lesson.id);
+    const savedDraft = !completed ? academyProgress.lessonDrafts?.[lesson.id] : null;
+    const restoredStep = savedDraft ? clampStepIndex(savedDraft.activeStep, steps.length) : 0;
+    const restoredStepId = steps[restoredStep]?.id;
+    const restoredAnswer = restoredStepId ? savedDraft?.answers?.[restoredStepId] : null;
+    const nextSelectedAnswer = restoredAnswer?.selectedAnswer ?? savedDraft?.selectedAnswer ?? null;
+    const nextAnswerState = restoredAnswer?.answerState ?? savedDraft?.answerState ?? null;
+    const nextLessonScore = savedDraft?.lessonScore ?? 0;
+
     playSound('open');
     setSelectedLesson(lesson);
-    setActiveStep(0);
-    setSelectedAnswer(null);
-    setAnswerState(null);
-    setLessonScore(0);
+    setActiveStep(restoredStep);
+    setSelectedAnswer(nextSelectedAnswer);
+    setAnswerState(nextAnswerState);
+    setLessonScore(nextLessonScore);
     feedbackScale.setValue(0);
     completionScale.setValue(0);
+
+    persistLessonDraft(lesson, {
+      activeStep: restoredStep,
+      stepId: restoredStepId ?? null,
+      selectedAnswer: nextSelectedAnswer,
+      answerState: nextAnswerState,
+      lessonScore: nextLessonScore,
+      answers: savedDraft?.answers ?? {},
+      startedAt: savedDraft?.startedAt ?? new Date().toISOString(),
+    });
   };
 
   const getLessonSteps = (lesson) => {
@@ -328,10 +394,36 @@ export default function ProdutosGlobalnavyScreen() {
     return [...sections, ...tests, ...finalExam];
   };
 
+  const persistLessonDraft = async (lesson, draftUpdate, progressUpdate = {}) => {
+    if (!lesson) return;
+
+    const now = new Date().toISOString();
+    const previousDraft = academyProgress.lessonDrafts?.[lesson.id] ?? {};
+    const nextProgress = {
+      ...academyProgress,
+      ...progressUpdate,
+      currentLessonId: progressUpdate.currentLessonId === undefined ? lesson.id : progressUpdate.currentLessonId,
+      lastActivityAt: now,
+      lessonDrafts: {
+        ...(academyProgress.lessonDrafts ?? {}),
+        [lesson.id]: {
+          ...previousDraft,
+          lessonId: lesson.id,
+          updatedAt: now,
+          ...draftUpdate,
+        },
+      },
+    };
+
+    await persistAcademyProgress(nextProgress);
+  };
+
   const finishLesson = async () => {
     if (!selectedLesson) return;
 
     const today = getTodayKey();
+    const steps = getLessonSteps(selectedLesson);
+    const completedAt = new Date().toISOString();
     const alreadyCompleted = academyProgress.completedLessons.includes(selectedLesson.id);
     const completedLessons = alreadyCompleted
       ? academyProgress.completedLessons
@@ -342,16 +434,33 @@ export default function ProdutosGlobalnavyScreen() {
         ? academyProgress.streak + 1
         : 1;
     const nextProgress = {
+      ...academyProgress,
       completedLessons,
       xp: academyProgress.xp + (alreadyCompleted ? 8 : selectedLesson.xp),
       streak,
       lastStudyDate: today,
+      currentLessonId: null,
+      lastActivityAt: completedAt,
+      lessonDrafts: {
+        ...(academyProgress.lessonDrafts ?? {}),
+        [selectedLesson.id]: {
+          ...(academyProgress.lessonDrafts?.[selectedLesson.id] ?? {}),
+          lessonId: selectedLesson.id,
+          activeStep: steps.length,
+          stepId: null,
+          selectedAnswer: null,
+          answerState: null,
+          lessonScore,
+          completedAt,
+          updatedAt: completedAt,
+        },
+      },
     };
 
     await persistAcademyProgress(nextProgress);
     playFeedback('complete');
     animateCompletion();
-    setActiveStep(getLessonSteps(selectedLesson).length);
+    setActiveStep(steps.length);
   };
 
   const handleContinueLesson = () => {
@@ -364,10 +473,34 @@ export default function ProdutosGlobalnavyScreen() {
     }
 
     playSound('tap');
-    setActiveStep((value) => value + 1);
+    const currentStep = steps[activeStep];
+    const previousAnswers = academyProgress.lessonDrafts?.[selectedLesson.id]?.answers ?? {};
+    const carriedAnswers = currentStep?.type === 'question' && selectedAnswer && answerState
+      ? {
+          ...previousAnswers,
+          [currentStep.id]: {
+            ...(previousAnswers[currentStep.id] ?? {}),
+            selectedAnswer,
+            answerState,
+            correct: answerState === 'correct',
+            answeredAt: previousAnswers[currentStep.id]?.answeredAt ?? new Date().toISOString(),
+          },
+        }
+      : previousAnswers;
+    const nextStep = activeStep + 1;
+    const nextStepId = steps[nextStep]?.id ?? null;
+    setActiveStep(nextStep);
     setSelectedAnswer(null);
     setAnswerState(null);
     feedbackScale.setValue(0);
+    persistLessonDraft(selectedLesson, {
+      activeStep: nextStep,
+      stepId: nextStepId,
+      selectedAnswer: null,
+      answerState: null,
+      lessonScore,
+      answers: carriedAnswers,
+    });
   };
 
   const handleAnswer = (choice) => {
@@ -375,12 +508,33 @@ export default function ProdutosGlobalnavyScreen() {
 
     const step = getLessonSteps(selectedLesson)[activeStep];
     const correct = choice.code === step.answer;
+    const nextAnswerState = correct ? 'correct' : 'wrong';
+    const nextLessonScore = correct ? lessonScore + 1 : lessonScore;
+    const previousAnswers = academyProgress.lessonDrafts?.[selectedLesson.id]?.answers ?? {};
+    const nextAnswers = {
+      ...previousAnswers,
+      [step.id]: {
+        selectedAnswer: choice.code,
+        answerState: nextAnswerState,
+        correct,
+        answeredAt: new Date().toISOString(),
+      },
+    };
+
     setSelectedAnswer(choice.code);
-    setAnswerState(correct ? 'correct' : 'wrong');
-    if (correct) setLessonScore((value) => value + 1);
+    setAnswerState(nextAnswerState);
+    setLessonScore(nextLessonScore);
     playFeedback(correct ? 'correct' : 'wrong');
     animateCoach(correct ? 'correct' : 'wrong');
     animateFeedback();
+    persistLessonDraft(selectedLesson, {
+      activeStep,
+      stepId: step.id,
+      selectedAnswer: choice.code,
+      answerState: nextAnswerState,
+      lessonScore: nextLessonScore,
+      answers: nextAnswers,
+    });
   };
 
   const handleOpenTechnicalSheet = async (url) => {
@@ -824,6 +978,24 @@ export default function ProdutosGlobalnavyScreen() {
               <Text style={styles.academyStatLabel}>produtos</Text>
             </View>
           </View>
+
+          {academyResume ? (
+            <TouchableOpacity
+              style={styles.resumeCard}
+              activeOpacity={0.86}
+              onPress={() => startLesson(academyResume.lesson)}
+            >
+              <View style={styles.resumeIcon}>
+                <Ionicons name="play" size={18} color="#FFFFFF" />
+              </View>
+              <View style={styles.resumeTextWrap}>
+                <Text style={styles.resumeKicker}>Continuar de onde parou</Text>
+                <Text style={styles.resumeTitle}>{academyResume.lesson.title}</Text>
+                <Text style={styles.resumeMeta}>{`Etapa ${Number(academyResume.draft.activeStep ?? 0) + 1} salva automaticamente`}</Text>
+              </View>
+              <Ionicons name="chevron-forward-outline" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <View style={styles.pathHeader}>
@@ -871,7 +1043,7 @@ export default function ProdutosGlobalnavyScreen() {
                       <Text style={styles.lessonSummaryTitle}>{lesson.title}</Text>
                       <View style={styles.lessonSummaryXp}>
                         <Ionicons name="flash" size={12} color="#7A4C00" />
-                        <Text style={styles.lessonSummaryXpText}>{lesson.completed ? 'rev.' : `${lesson.xp} XP`}</Text>
+                        <Text style={styles.lessonSummaryXpText}>{lesson.completed ? 'rev.' : lesson.inProgress ? 'cont.' : `${lesson.xp} XP`}</Text>
                       </View>
                     </View>
                     <Text style={styles.lessonSummarySubtitle}>{lesson.subtitle}</Text>
@@ -879,6 +1051,7 @@ export default function ProdutosGlobalnavyScreen() {
                       <Text style={styles.lessonSummaryMetaText}>{`${lesson.products.length} produtos`}</Text>
                       <Text style={styles.lessonSummaryMetaText}>{`${(lesson.tests ?? []).length} testes`}</Text>
                       <Text style={styles.lessonSummaryMetaText}>{`${lesson.finalExam?.length ?? 0} questões finais`}</Text>
+                      {lesson.inProgress ? <Text style={styles.lessonSummaryMetaText}>em andamento</Text> : null}
                     </View>
                   </TouchableOpacity>
                 </View>
@@ -1304,6 +1477,47 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: 'rgba(255,255,255,0.72)',
+    marginTop: 2,
+  },
+  resumeCard: {
+    minHeight: 74,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 12,
+  },
+  resumeIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accent,
+  },
+  resumeTextWrap: {
+    flex: 1,
+  },
+  resumeKicker: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: 'rgba(255,255,255,0.72)',
+    marginBottom: 2,
+  },
+  resumeTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  resumeMeta: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.76)',
     marginTop: 2,
   },
   pathHeader: {
