@@ -134,11 +134,6 @@ function AppStack({ onLogout }) {
   };
 
   const handleMenuItemPress = (screen) => {
-    // Remove overlays from the tree immediately so the destination screen
-    // is never blocked by them, regardless of platform pointer-event behaviour.
-    setMenuMounted(false);
-    setMenuVisible(false);
-    resetAnimValues();
     const navigableScreens = ['MaterialsList', 'ProdutosGlobalnavy', 'CriarOrcamento', 'ChatQuestion'];
     if (navigableScreens.includes(screen) && navRef.current) {
       navRef.current.push(screen);
@@ -171,9 +166,24 @@ function AppStack({ onLogout }) {
     </Animated.View>
   );
 
+  const renderHeaderMenuButton = (nav) => (
+    <TouchableOpacity
+      onPress={() => menuVisible ? closeMenu() : openMenu(nav)}
+      style={{ marginRight: 4 }}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+    >
+      {renderMenuIcon()}
+    </TouchableOpacity>
+  );
+
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Navigator screenOptions={defaultScreenOptions}>
+      <Stack.Navigator
+        screenOptions={({ navigation: nav }) => ({
+          ...defaultScreenOptions,
+          headerRight: () => renderHeaderMenuButton(nav),
+        })}
+      >
         <Stack.Screen
           name="Home"
           component={HomeScreen}
@@ -195,15 +205,7 @@ function AppStack({ onLogout }) {
                 <Ionicons name="log-out-outline" size={24} color="#FFFFFF" />
               </TouchableOpacity>
             ),
-            headerRight: () => (
-              <TouchableOpacity
-                onPress={() => menuVisible ? closeMenu() : openMenu(nav)}
-                style={{ marginRight: 4 }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                {renderMenuIcon()}
-              </TouchableOpacity>
-            ),
+            headerRight: () => renderHeaderMenuButton(nav),
           })}
         />
 
@@ -307,15 +309,13 @@ function AppStack({ onLogout }) {
       {menuMounted && (
         <>
           {/* Dark backdrop */}
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={closeMenu}
+          <View
             style={[menuStyles.backdrop, { top: OVERLAY_TOP }]}
           >
             <Animated.View
               style={[StyleSheet.absoluteFill, { opacity: overlayOpacity, backgroundColor: 'rgba(0,0,0,0.55)' }]}
             />
-          </TouchableOpacity>
+          </View>
 
           {/* Sliding panel */}
           <Animated.View
