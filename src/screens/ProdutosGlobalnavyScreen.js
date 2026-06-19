@@ -26,9 +26,11 @@ import {
   GLOBALNAVY_DATA_META,
   normalizeGlobalnavySearchText,
 } from '../data/globalnavyProducts';
+import { playAcademySound } from '../utils/academySounds';
 import { openPdfExternally } from '../utils/openPdfExternally';
 
 const ACADEMY_PROGRESS_KEY = '@gestorobras/globalnavy-academy-progress';
+const ACADEMY_SOUND_KEY = '@gestorobras/globalnavy-academy-sound';
 
 const QUICK_FILTERS = [
   { id: 'all', label: 'Todos', icon: 'apps-outline' },
@@ -104,6 +106,7 @@ export default function ProdutosGlobalnavyScreen() {
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [answerState, setAnswerState] = useState(null);
   const [lessonScore, setLessonScore] = useState(0);
+  const [academySoundEnabled, setAcademySoundEnabled] = useState(true);
 
   const products = useMemo(() => getGlobalnavyProducts(), []);
   const academyLessons = useMemo(() => buildGlobalnavyAcademy(products), [products]);
@@ -126,6 +129,13 @@ export default function ProdutosGlobalnavyScreen() {
       })
       .catch(() => {});
 
+    AsyncStorage.getItem(ACADEMY_SOUND_KEY)
+      .then((stored) => {
+        if (!mounted || stored === null) return;
+        setAcademySoundEnabled(stored !== 'false');
+      })
+      .catch(() => {});
+
     return () => {
       mounted = false;
     };
@@ -135,6 +145,13 @@ export default function ProdutosGlobalnavyScreen() {
     setAcademyProgress(nextProgress);
     try {
       await AsyncStorage.setItem(ACADEMY_PROGRESS_KEY, JSON.stringify(nextProgress));
+    } catch {}
+  };
+
+  const persistAcademySound = async (enabled) => {
+    setAcademySoundEnabled(enabled);
+    try {
+      await AsyncStorage.setItem(ACADEMY_SOUND_KEY, String(enabled));
     } catch {}
   };
 
@@ -184,7 +201,24 @@ export default function ProdutosGlobalnavyScreen() {
     return Math.round((academyProgress.completedLessons.length / academyLessons.length) * 100);
   }, [academyLessons.length, academyProgress.completedLessons.length]);
 
+  const academyProductCoverage = useMemo(() => {
+    const codes = new Set();
+    academyLessons.forEach((lesson) => {
+      (lesson.products ?? []).forEach((product) => {
+        if (product?.code) codes.add(product.code);
+      });
+    });
+    return codes.size;
+  }, [academyLessons]);
+
+  const playSound = (type = 'tap') => {
+    if (academySoundEnabled) {
+      playAcademySound(type);
+    }
+  };
+
   const playFeedback = (type) => {
+    playSound(type === 'complete' ? 'complete' : type === 'wrong' ? 'wrong' : 'correct');
     if (type === 'wrong') {
       Vibration.vibrate([0, 80, 45, 80]);
     } else if (type === 'complete') {
@@ -233,10 +267,12 @@ export default function ProdutosGlobalnavyScreen() {
 
   const startLesson = (lesson) => {
     if (!lesson.unlocked) {
+      playSound('wrong');
       Alert.alert('Lição bloqueada', 'Complete a lição anterior para desbloquear esta etapa.');
       return;
     }
 
+    playSound('open');
     setSelectedLesson(lesson);
     setActiveStep(0);
     setSelectedAnswer(null);
@@ -327,6 +363,7 @@ export default function ProdutosGlobalnavyScreen() {
       return;
     }
 
+    playSound('tap');
     setActiveStep((value) => value + 1);
     setSelectedAnswer(null);
     setAnswerState(null);
@@ -368,14 +405,20 @@ export default function ProdutosGlobalnavyScreen() {
       <View style={[styles.modeSwitch, dark && styles.modeSwitchDark]}>
         <TouchableOpacity
           style={[styles.modeButton, academyActive && styles.modeButtonActive]}
-          onPress={() => setMode('academy')}
+          onPress={() => {
+            playSound('tap');
+            setMode('academy');
+          }}
         >
           <Ionicons name="school-outline" size={16} color={academyActive ? '#FFFFFF' : colors.secondary} />
           <Text style={[styles.modeButtonText, academyActive && styles.modeButtonTextActive]}>Academy</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.modeButton, exploreActive && styles.modeButtonActive]}
-          onPress={() => setMode('explore')}
+          onPress={() => {
+            playSound('tap');
+            setMode('explore');
+          }}
         >
           <Ionicons name="search-outline" size={16} color={exploreActive ? '#FFFFFF' : colors.secondary} />
           <Text style={[styles.modeButtonText, exploreActive && styles.modeButtonTextActive]}>Explorar</Text>
@@ -739,12 +782,29 @@ export default function ProdutosGlobalnavyScreen() {
           <View style={styles.academyHeroBody}>
             <View>
               <Text style={styles.academyTitle}>Globalnavy Academy</Text>
-              <Text style={styles.academySubtitle}>Lições rápidas para dominar produtos, aplicações e fichas técnicas.</Text>
+              <Text style={styles.academySubtitle}>Curso guiado pelos produtos Globalnavy, PDFs, PVP 2026 e fichas técnicas.</Text>
             </View>
             <Animated.View style={[styles.heroCoach, { transform: [{ scale: coachScale }] }]}>
               <Ionicons name="school-outline" size={34} color="#FFFFFF" />
             </Animated.View>
           </View>
+
+          <TouchableOpacity
+            style={styles.soundToggle}
+            activeOpacity={0.84}
+            onPress={() => {
+              const enabled = !academySoundEnabled;
+              persistAcademySound(enabled);
+              if (enabled) playAcademySound('open');
+            }}
+          >
+            <Ionicons
+              name={academySoundEnabled ? 'volume-high-outline' : 'volume-mute-outline'}
+              size={15}
+              color="#FFFFFF"
+            />
+            <Text style={styles.soundToggleText}>{academySoundEnabled ? 'Som ativo' : 'Som off'}</Text>
+          </TouchableOpacity>
 
           <View style={styles.academyStatsRow}>
             <View style={styles.academyStat}>
@@ -759,12 +819,22 @@ export default function ProdutosGlobalnavyScreen() {
               <Text style={styles.academyStatValue}>{academyCompletion}%</Text>
               <Text style={styles.academyStatLabel}>curso</Text>
             </View>
+            <View style={styles.academyStat}>
+              <Text style={styles.academyStatValue}>{academyProductCoverage}</Text>
+              <Text style={styles.academyStatLabel}>produtos</Text>
+            </View>
           </View>
         </View>
 
         <View style={styles.pathHeader}>
           <Text style={styles.pathTitle}>Trilha de estudo</Text>
-          <TouchableOpacity style={styles.pathExploreButton} onPress={() => setMode('explore')}>
+          <TouchableOpacity
+            style={styles.pathExploreButton}
+            onPress={() => {
+              playSound('tap');
+              setMode('explore');
+            }}
+          >
             <Ionicons name="search-outline" size={15} color={colors.secondary} />
             <Text style={styles.pathExploreText}>Consultar produtos</Text>
           </TouchableOpacity>
@@ -851,7 +921,10 @@ export default function ProdutosGlobalnavyScreen() {
       <TouchableOpacity
         style={styles.productCard}
         activeOpacity={0.82}
-        onPress={() => setSelectedProduct(item)}
+        onPress={() => {
+          playSound('open');
+          setSelectedProduct(item);
+        }}
       >
         {item.image ? (
           <Image source={{ uri: item.image }} style={styles.productImage} resizeMode="cover" />
@@ -951,7 +1024,10 @@ export default function ProdutosGlobalnavyScreen() {
               <TouchableOpacity
                 key={filter.id}
                 style={[styles.quickFilter, active && styles.quickFilterActive]}
-                onPress={() => setQuickFilter(filter.id)}
+                onPress={() => {
+                  playSound('tap');
+                  setQuickFilter(filter.id);
+                }}
               >
                 <Ionicons name={filter.icon} size={15} color={active ? '#FFFFFF' : colors.secondary} />
                 <Text style={[styles.quickFilterText, active && styles.quickFilterTextActive]}>
@@ -969,7 +1045,10 @@ export default function ProdutosGlobalnavyScreen() {
               <TouchableOpacity
                 key={item}
                 style={[styles.categoryChip, active && styles.categoryChipActive]}
-                onPress={() => setCategory(item)}
+                onPress={() => {
+                  playSound('tap');
+                  setCategory(item);
+                }}
               >
                 <Text style={[styles.categoryText, active && styles.categoryTextActive]} numberOfLines={1}>
                   {item}
@@ -1176,6 +1255,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: 'rgba(255,255,255,0.78)',
+  },
+  soundToggle: {
+    alignSelf: 'flex-start',
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    paddingHorizontal: 10,
+    marginTop: 12,
+  },
+  soundToggleText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#FFFFFF',
   },
   heroCoach: {
     width: 64,

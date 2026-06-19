@@ -163,7 +163,6 @@ const summarizeProduct = (product) => ({
 const buildProductSpotlights = (items) =>
   items
     .filter(Boolean)
-    .slice(0, 6)
     .map((product) => ({
       ...summarizeProduct(product),
       studyNote: [
@@ -226,6 +225,26 @@ const buildProtocolBullets = (moduleId) => {
       'Diferenciar temperatura contínua, pico térmico e ciclo de aquecimento/arrefecimento.',
       'Confirmar se a aplicação ocorre com equipamento frio, quente ou em operação.',
     ],
+    'aco-protective': [
+      'Classificar o ambiente corrosivo, exposição atmosférica/imersa e preparação do aço.',
+      'Separar primário, barreira/intermédio e acabamento antes de comparar PVP.',
+    ],
+    subaquaticos: [
+      'Distinguir aplicação subaquática, anti-incrustante, imersão e reparação localizada.',
+      'Confirmar aderência, limpeza possível e tempo de serviço antes de escolher o sistema.',
+    ],
+    'colas-selantes': [
+      'Identificar movimento da junta, substrato, exposição química/UV e necessidade de pintura.',
+      'Validar compatibilidade com materiais adjacentes e tempo de cura antes da entrega.',
+    ],
+    'diluentes-aditivos': [
+      'Associar cada diluente ou aditivo ao sistema correto; não tratar complementares como universais.',
+      'Controlar dosagem, viscosidade, limpeza, mistura e impacto no desempenho final.',
+    ],
+    'catalogo-completo': [
+      'Localizar produtos que aparecem no catálogo oficial mesmo quando não há PVP/ficha detalhada extraída.',
+      'Registrar lacunas documentais e consultar a Globalnavy antes de transformar o item em especificação fechada.',
+    ],
   };
 
   return [...(specialized[moduleId] ?? []), ...common];
@@ -286,7 +305,7 @@ export const buildGlobalnavyAcademy = (products = []) => {
       color: '#1CB0F6',
       icon: 'hammer-outline',
       xp: 140,
-      products: products.filter((product) => product.isMiningRecommended).slice(0, 10),
+      products: products.filter((product) => product.isMiningRecommended),
       sections: [
         {
           type: 'article',
@@ -328,7 +347,7 @@ export const buildGlobalnavyAcademy = (products = []) => {
       color: '#CE82FF',
       icon: 'grid-outline',
       xp: 130,
-      products: products.filter((product) => product.category === 'Pavimentos').slice(0, 10),
+      products: products.filter((product) => product.category === 'Pavimentos'),
       sections: [
         {
           type: 'article',
@@ -370,7 +389,7 @@ export const buildGlobalnavyAcademy = (products = []) => {
       color: '#FF9600',
       icon: 'water-outline',
       xp: 130,
-      products: products.filter((product) => product.category === 'Impermeabilizantes').slice(0, 10),
+      products: products.filter((product) => product.category === 'Impermeabilizantes'),
       sections: [
         {
           type: 'article',
@@ -412,7 +431,11 @@ export const buildGlobalnavyAcademy = (products = []) => {
       color: '#FF4B4B',
       icon: 'thermometer-outline',
       xp: 140,
-      products: byCode(['GN002HT', 'GN005HT', 'GN010HT', 'GN012HT', 'GN101HT']),
+      products: products.filter((product) =>
+        product.category?.includes('Alta temperatura')
+        || product.family === 'GlobalTemp'
+        || product.code.endsWith('HT')
+      ),
       sections: [
         {
           type: 'article',
@@ -444,6 +467,226 @@ export const buildGlobalnavyAcademy = (products = []) => {
             'Alta temperatura pode exigir sistema completo e não apenas acabamento.',
           ],
           illustration: 'temperature',
+        },
+      ],
+    },
+    {
+      id: 'aco-protective',
+      title: 'Aço e protective',
+      subtitle: 'Primários, barreiras e acabamentos anticorrosivos',
+      color: '#00A6A6',
+      icon: 'construct-outline',
+      xp: 150,
+      products: products.filter((product) =>
+        product.category === 'Maritima & Protective - Aco'
+        || product.category === 'Maritima & Protective - Galvanizados, ligas e fibra de vidro'
+      ),
+      sections: [
+        {
+          type: 'article',
+          eyebrow: 'Proteção de aço',
+          title: 'Como ler produtos marítimos e protective',
+          body: 'A família marítima/protective deve ser estudada como sistema anticorrosivo: preparação do aço, primário, barreira, acabamento, espessura, ambiente e manutenção. O aluno precisa reconhecer se o produto foi pensado para aderência, proteção por barreira, resistência química, acabamento ou compatibilidade com galvanizados e ligas.',
+          bullets: [
+            'Separe aço carbono, galvanizados, ligas e fibra de vidro antes de especificar.',
+            'Produtos ricos em zinco, epóxis e acabamentos não substituem uns aos outros sem validação.',
+            'A decisão técnica deve considerar exposição atmosférica, imersão, salinidade e agressividade.',
+          ],
+          illustration: 'layers',
+        },
+        {
+          type: 'diagram',
+          eyebrow: 'Sistema anticorrosivo',
+          title: 'Do aço limpo ao acabamento',
+          body: 'Cada camada precisa de uma função clara e compatibilidade com a anterior.',
+          nodes: ['Aço', 'Perfil', 'Primário', 'Barreira', 'Acabamento', 'Inspeção'],
+        },
+        {
+          type: 'article',
+          eyebrow: 'Risco de erro',
+          title: 'Por que comparar só pelo preço é perigoso',
+          body: 'Na proteção de aço, pequenas diferenças de tecnologia, sólidos, cura e aderência podem alterar o sistema inteiro. O PVP ajuda a orçamentar depois que a camada e o ambiente já foram tecnicamente aprovados.',
+          bullets: [
+            'Confirme se o produto é adequado para nova pintura, manutenção ou reparação.',
+            'Valide compatibilidade com esquemas existentes antes de recomendar repintura.',
+            'Use a ficha para confirmar preparação mínima, intervalo entre demãos e cura.',
+          ],
+          illustration: 'checklist',
+        },
+      ],
+    },
+    {
+      id: 'subaquaticos',
+      title: 'Subaquáticos e anti-incrustantes',
+      subtitle: 'Imersão, reparação e proteção em serviço',
+      color: '#0077B6',
+      icon: 'boat-outline',
+      xp: 145,
+      products: products.filter((product) =>
+        product.category === 'Tintas sub-aquaticas'
+        || product.category === 'Maritima & Protective - Anti-incrustantes e Sub-aquaticos'
+      ),
+      sections: [
+        {
+          type: 'article',
+          eyebrow: 'Serviço em água',
+          title: 'Subaquático não é apenas tinta resistente à água',
+          body: 'Produtos para imersão, aplicação subaquática ou proteção anti-incrustante exigem leitura muito objetiva da ficha: condição do substrato, limpeza possível, aderência, tempo de exposição, biologia marinha, compatibilidade com sistemas existentes e janela de manutenção.',
+          bullets: [
+            'Diferencie produto aplicado debaixo de água, produto para imersão e anti-incrustante.',
+            'A preparação real disponível em obra pode limitar a solução tecnicamente correta.',
+            'Em embarcações e estruturas imersas, manutenção e compatibilidade são parte do sistema.',
+          ],
+          illustration: 'waterproof',
+        },
+        {
+          type: 'diagram',
+          eyebrow: 'Diagnóstico',
+          title: 'Sequência de decisão em imersão',
+          body: 'A decisão começa pelo estado real da superfície e pelo tipo de exposição à água.',
+          nodes: ['Imersão', 'Limpeza', 'Aderência', 'Compatibilidade', 'Serviço', 'Manutenção'],
+        },
+        {
+          type: 'article',
+          eyebrow: 'Aplicação crítica',
+          title: 'Como evitar uma recomendação fraca',
+          body: 'Sempre registre se a área está submersa, úmida, em maré, em água doce/salgada ou apenas sujeita a salpicos. A resposta muda tecnologia, preparação e risco de falha.',
+          bullets: [
+            'Não trate anti-incrustante como acabamento genérico.',
+            'Confirme se a aplicação exige equipamento, mergulhador ou paragem técnica.',
+            'Consulte limitações de cura e entrada em serviço antes de prometer prazo.',
+          ],
+          illustration: 'risk',
+        },
+      ],
+    },
+    {
+      id: 'colas-selantes',
+      title: 'Colas e selantes',
+      subtitle: 'Juntas, aderência, elasticidade e cura',
+      color: '#845EC2',
+      icon: 'git-branch-outline',
+      xp: 125,
+      products: products.filter((product) => product.category === 'Colas e selantes'),
+      sections: [
+        {
+          type: 'article',
+          eyebrow: 'União e selagem',
+          title: 'Selar é controlar movimento, aderência e exposição',
+          body: 'Colas e selantes devem ser estudados por tipo de junta, movimento esperado, substratos, exposição UV/química, pintura posterior, tempo de cura e elasticidade. Um selante excelente no produto errado pode falhar se a junta foi mal dimensionada.',
+          bullets: [
+            'Identifique se o objetivo é colar, vedar, preencher ou absorver movimento.',
+            'Substratos porosos, metálicos e revestidos podem exigir preparação diferente.',
+            'Cura, aderência e compatibilidade com pintura precisam estar na decisão.',
+          ],
+          illustration: 'checklist',
+        },
+        {
+          type: 'diagram',
+          eyebrow: 'Junta técnica',
+          title: 'Anatomia da decisão',
+          body: 'O produto certo depende da geometria e do comportamento da junta.',
+          nodes: ['Substrato', 'Movimento', 'Primário', 'Selante', 'Cura', 'Inspeção'],
+        },
+        {
+          type: 'article',
+          eyebrow: 'Obra',
+          title: 'Perguntas que o aluno deve fazer',
+          body: 'Antes de recomendar, pergunte onde está a junta, que materiais encosta, se há água, sol, produtos químicos, tráfego, vibração ou pintura futura. Isso transforma uma venda de tubo em especificação técnica.',
+          bullets: [
+            'Verifique largura/profundidade e necessidade de cordão de fundo.',
+            'Confirme se há primário recomendado para o substrato.',
+            'Não acelere entrega sem respeitar pele, cura e condições ambientais.',
+          ],
+          illustration: 'floor',
+        },
+      ],
+    },
+    {
+      id: 'diluentes-aditivos',
+      title: 'Diluentes, aditivos e cargas',
+      subtitle: 'Complementares que protegem o desempenho do sistema',
+      color: '#2F80ED',
+      icon: 'flask-outline',
+      xp: 120,
+      products: products.filter((product) => product.category?.startsWith('Diversos -')),
+      sections: [
+        {
+          type: 'article',
+          eyebrow: 'Complementares',
+          title: 'Diluente errado pode estragar produto certo',
+          body: 'Diluentes, aditivos e cargas não são acessórios genéricos. Eles alteram viscosidade, aplicação, limpeza, textura, mistura e acabamento. O aluno deve associar cada complementar ao sistema correto e entender quando ele é permitido pela ficha.',
+          bullets: [
+            'Associe diluente à tecnologia: epóxi, sintético, poliuretano ou outro sistema.',
+            'Aditivos e cargas mudam textura, consumo, trabalhabilidade e desempenho.',
+            'Dosagem fora da ficha pode comprometer cura, resistência e garantia.',
+          ],
+          illustration: 'risk',
+        },
+        {
+          type: 'diagram',
+          eyebrow: 'Controle de aplicação',
+          title: 'Do produto principal ao ajuste correto',
+          body: 'Complementares devem apoiar o sistema, nunca corrigir especificação mal escolhida.',
+          nodes: ['Sistema', 'Ficha', 'Dosagem', 'Mistura', 'Aplicação', 'Resultado'],
+        },
+        {
+          type: 'article',
+          eyebrow: 'Treino prático',
+          title: 'Como estudar os complementares',
+          body: 'Leia estes produtos junto dos materiais principais. O objetivo não é decorar nomes, mas saber qual complementar combina com qual sistema, em que etapa entra e que risco evita.',
+          bullets: [
+            'Use a tabela PVP para reconhecer embalagens e unidade de compra.',
+            'Antes de substituir um diluente, confirme compatibilidade documental.',
+            'Registre quando a carga/aditivo afeta antiderrapância, espessura ou acabamento.',
+          ],
+          illustration: 'checklist',
+        },
+      ],
+    },
+    {
+      id: 'catalogo-completo',
+      title: 'Revisão do catálogo completo',
+      subtitle: 'Produtos sem PVP detalhado, famílias especiais e lacunas documentais',
+      color: '#34495E',
+      icon: 'library-outline',
+      xp: 160,
+      products: products.filter((product) =>
+        product.category === product.family
+        || product.category === 'Globalnavy'
+        || ['GlobalThane', 'GlobalCryl', 'GlobalTix', 'GlobalSyl'].includes(product.family)
+      ),
+      sections: [
+        {
+          type: 'article',
+          eyebrow: 'Cobertura total',
+          title: 'Como estudar produtos fora das categorias principais',
+          body: 'Alguns produtos aparecem no catálogo oficial, mas não têm a mesma profundidade de dados extraídos da tabela PVP ou das referências de aplicação. Esses itens continuam importantes no curso: o aluno precisa reconhecê-los, entender a família, identificar lacunas e saber quando consultar documentação adicional ou o suporte técnico Globalnavy.',
+          bullets: [
+            'Produto sem PVP extraído não deve ser ignorado; deve ser marcado para validação.',
+            'Famílias como GlobalThane, GlobalCryl, GlobalTix e GlobalSyl podem exigir contexto específico de aplicação.',
+            'Quando a ficha ou preço não estiverem claros, a decisão correta é documentar a dúvida antes de orçamentar.',
+          ],
+          illustration: 'checklist',
+        },
+        {
+          type: 'diagram',
+          eyebrow: 'Auditoria técnica',
+          title: 'Ciclo de revisão do catálogo',
+          body: 'A última etapa transforma a lista de produtos em processo de estudo contínuo.',
+          nodes: ['Código', 'Família', 'Descrição', 'Ficha', 'PVP', 'Validação'],
+        },
+        {
+          type: 'article',
+          eyebrow: 'Formação do aluno',
+          title: 'O que o aluno deve saber ao terminar',
+          body: 'Ao concluir a Academy, o aluno deve conseguir navegar pelo catálogo Globalnavy, diferenciar famílias, reconhecer produtos com dados fortes, localizar lacunas e explicar por que uma especificação precisa de ficha, sistema e contexto de obra.',
+          bullets: [
+            'Saber procurar por código, família, categoria e aplicação.',
+            'Entender quando um produto está pronto para orçamento e quando precisa de confirmação.',
+            'Cruzar catálogo oficial, PVP 2026, ficha técnica e referências de aplicação.',
+          ],
+          illustration: 'layers',
         },
       ],
     },

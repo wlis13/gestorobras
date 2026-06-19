@@ -45,7 +45,8 @@
       "./plugins/withMultipleImageShare",
       "@react-native-community/datetimepicker",
       "expo-web-browser",
-      "expo-asset"
+      "expo-asset",
+      "expo-audio"
     ],
     "extra": {
       "eas": {
