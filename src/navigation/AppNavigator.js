@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, ActivityIndicator, Linking,
-  Animated, StyleSheet, Platform, StatusBar as RNStatusBar,
+  Animated, StyleSheet, Platform, StatusBar as RNStatusBar, BackHandler,
 } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -81,6 +81,7 @@ function AppStack({ onLogout }) {
   const [menuMounted,  setMenuMounted]  = useState(false);
   const [menuVisible,  setMenuVisible]  = useState(false);
   const navRef = useRef(null);
+  const menuTransitionRef = useRef(0);
 
   const slideAnim      = useRef(new Animated.Value(-MENU_WIDTH)).current;
   const overlayOpacity = useRef(new Animated.Value(0)).current;
@@ -99,6 +100,11 @@ function AppStack({ onLogout }) {
 
   const openMenu = (nav) => {
     if (nav) navRef.current = nav;
+    const transitionId = menuTransitionRef.current + 1;
+    menuTransitionRef.current = transitionId;
+    slideAnim.stopAnimation();
+    overlayOpacity.stopAnimation();
+    iconRotation.stopAnimation();
     setMenuMounted(true);
     setMenuVisible(true);
     Animated.parallel([
@@ -118,16 +124,25 @@ function AppStack({ onLogout }) {
         duration: 420,
         useNativeDriver: true,
       }),
-    ]).start();
+    ]).start(({ finished }) => {
+      if (!finished || menuTransitionRef.current !== transitionId) return;
+    });
   };
 
   const closeMenu = () => {
+    if (!menuMounted && !menuVisible) return;
+    const transitionId = menuTransitionRef.current + 1;
+    menuTransitionRef.current = transitionId;
+    slideAnim.stopAnimation();
+    overlayOpacity.stopAnimation();
+    iconRotation.stopAnimation();
     setMenuVisible(false);
     Animated.parallel([
       Animated.timing(slideAnim,      { toValue: -MENU_WIDTH, duration: 300, useNativeDriver: true }),
       Animated.timing(overlayOpacity, { toValue: 0,           duration: 250, useNativeDriver: true }),
       Animated.timing(iconRotation,   { toValue: 0,           duration: 420, useNativeDriver: true }),
-    ]).start(() => {
+    ]).start(({ finished }) => {
+      if (!finished || menuTransitionRef.current !== transitionId) return;
       setMenuMounted(false);
       resetAnimValues();
     });
@@ -138,8 +153,20 @@ function AppStack({ onLogout }) {
     if (navigableScreens.includes(screen) && navRef.current) {
       navRef.current.push(screen);
     }
+    closeMenu();
     // Linguagem and Configuracoes will be added later
   };
+
+  useEffect(() => {
+    if (!menuVisible) return undefined;
+
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeMenu();
+      return true;
+    });
+
+    return () => subscription.remove();
+  }, [menuVisible]);
 
   // Full 360° spin on open, reverse on close — icon swaps at the 180° midpoint
   const spin = iconRotation.interpolate({
@@ -309,18 +336,31 @@ function AppStack({ onLogout }) {
       {menuMounted && (
         <>
           {/* Dark backdrop */}
-          <View
+          <TouchableOpacity
             style={[menuStyles.backdrop, { top: OVERLAY_TOP }]}
+            activeOpacity={1}
+            onPress={closeMenu}
           >
             <Animated.View
               style={[StyleSheet.absoluteFill, { opacity: overlayOpacity, backgroundColor: 'rgba(0,0,0,0.55)' }]}
             />
-          </View>
+          </TouchableOpacity>
 
           {/* Sliding panel */}
           <Animated.View
             style={[menuStyles.panel, { top: OVERLAY_TOP, transform: [{ translateX: slideAnim }] }]}
           >
+            <View style={menuStyles.panelHeader}>
+              <Text style={menuStyles.panelTitle}>Menu</Text>
+              <TouchableOpacity
+                style={menuStyles.closeButton}
+                onPress={closeMenu}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close-outline" size={24} color={colors.text ?? '#111111'} />
+              </TouchableOpacity>
+            </View>
+
             {MENU_ITEMS.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
               <TouchableOpacity
                 key={item.id}
@@ -360,6 +400,28 @@ const menuStyles = StyleSheet.create({
     shadowOffset: { width: -3, height: 0 },
     shadowOpacity: 0.25,
     shadowRadius: 10,
+  },
+  panelHeader: {
+    minHeight: 58,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E8E8E8',
+  },
+  panelTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text ?? '#111111',
+  },
+  closeButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    backgroundColor: '#F2F4F7',
   },
   item: {
     flexDirection: 'row',

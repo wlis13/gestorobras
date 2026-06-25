@@ -23,6 +23,13 @@ const todayPT = () => {
 
 const currentYear = () => String(new Date().getFullYear());
 const newItem = (id) => ({ id, descricao: '' });
+const newSquareMeterValue = (id, areaM2 = '') => ({
+  id,
+  descricao: '',
+  areaMode: 'defined',
+  areaM2: areaM2 ? String(areaM2).replace('.', ',') : '',
+  precoM2: '',
+});
 
 const NOTAS_MAX = 300;
 const PAGAMENTO_MAX = 120;
@@ -123,6 +130,22 @@ const moneyInputToCents = (value) => {
 
 const formatMoneyCents = (cents) => formatMoneyValue((Number(cents) || 0) / 100);
 
+const sanitizeDecimalInput = (value) => {
+  const normalized = String(value ?? '').replace(/[^\d,.]/g, '').replace(/\./g, ',');
+  const [integerPart = '', ...decimalParts] = normalized.split(',');
+  const decimalPart = decimalParts.join('').slice(0, 2);
+  const integer = integerPart.replace(/\D/g, '').slice(0, 6);
+  return decimalParts.length ? `${integer},${decimalPart}` : integer;
+};
+
+const formatAreaValue = (value) => {
+  const number = parseMoneyValue(value);
+  if (!number) return '0';
+  return Number.isInteger(number)
+    ? String(number)
+    : number.toFixed(2).replace(/0+$/, '').replace('.', ',').replace(/,$/, '');
+};
+
 const sanitizeIvaRateInput = (value) => {
   const normalized = String(value ?? '').replace(/[^\d,.]/g, '').replace(',', '.');
   const [integerPart = '', decimalPart] = normalized.split('.');
@@ -169,6 +192,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const [ferramentas, setFerramentas] = useState([newItem('1')]);
   const [selectedObraId, setSelectedObraId] = useState(null);
   const [maoDeObra, setMaoDeObra] = useState('');
+  const [squareMeterValues, setSquareMeterValues] = useState([]);
   const [ivaRate, setIvaRate] = useState(DEFAULT_IVA_RATE);
   const [totalValueMode, setTotalValueMode] = useState('without_iva');
   const [prazoNum, setPrazoNum] = useState('7');
@@ -191,6 +215,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         id: obra.id,
         name: clean(obra.name),
         client: clean(obra.client),
+        totalAreaM2: obra.totalAreaM2 ?? '',
         materialsTotalCents: (obra.materials ?? []).reduce(
           (sum, material) => sum + moneyValueToCents(material?.totalCost),
           0
@@ -207,15 +232,58 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
   const materialsTotalCents = selectedObra?.materialsTotalCents ?? 0;
   const laborTotalCents = moneyInputToCents(maoDeObra);
-  const subtotalWithoutIvaCents = materialsTotalCents + laborTotalCents;
+  const calculatedSquareMeterValues = squareMeterValues.map((item) => {
+    const areaNotDemarcated = item.areaMode === 'undemarcated';
+    const area = parseMoneyValue(item.areaM2);
+    const priceCents = moneyInputToCents(item.precoM2);
+    return {
+      ...item,
+      areaNotDemarcated,
+      area,
+      priceCents,
+      totalCents: areaNotDemarcated ? 0 : Math.round(area * priceCents),
+      rateCents: areaNotDemarcated ? priceCents : 0,
+    };
+  });
+  const validSquareMeterValues = calculatedSquareMeterValues.filter(
+    (item) => item.priceCents > 0 && (item.areaNotDemarcated || item.area > 0)
+  );
+  const squareMeterValuesTotalCents = validSquareMeterValues.reduce(
+    (sum, item) => sum + item.totalCents,
+    0
+  );
+  const squareMeterRateTotalCents = validSquareMeterValues.reduce(
+    (sum, item) => sum + item.rateCents,
+    0
+  );
+  const subtotalWithoutIvaCents = materialsTotalCents + laborTotalCents + squareMeterValuesTotalCents;
   const totalWithIvaCents = Math.round(subtotalWithoutIvaCents * (1 + parseIvaRate(ivaRate) / 100));
+  const squareMeterRateTotalWithIvaCents = Math.round(
+    squareMeterRateTotalCents * (1 + parseIvaRate(ivaRate) / 100)
+  );
+  const totalIsSquareMeterRate = subtotalWithoutIvaCents === 0 && squareMeterRateTotalCents > 0;
+  const squareMeterRateDisplayLines = validSquareMeterValues
+    .filter((item) => item.areaNotDemarcated)
+    .map((item) => {
+      const valueCents = totalValueMode === 'with_iva'
+        ? Math.round(item.rateCents * (1 + parseIvaRate(ivaRate) / 100))
+        : item.rateCents;
+      return `${formatMoneyCents(valueCents)} €/m²`;
+    });
   const selectedTotalCents = totalValueMode === 'with_iva'
-    ? totalWithIvaCents
-    : subtotalWithoutIvaCents;
-  const valorTotal = formatMoneyCents(selectedTotalCents);
-  const totalLabel = totalValueMode === 'with_iva'
-    ? `Valor (com IVA ${formatIvaRateLabel(ivaRate)}%)`
-    : 'Valor (sem IVA)';
+    ? (totalIsSquareMeterRate ? squareMeterRateTotalWithIvaCents : totalWithIvaCents)
+    : (totalIsSquareMeterRate ? squareMeterRateTotalCents : subtotalWithoutIvaCents);
+  const valorTotal = totalIsSquareMeterRate
+    ? squareMeterRateDisplayLines.join('\n')
+    : formatMoneyCents(selectedTotalCents);
+  const totalLabel = totalIsSquareMeterRate
+    ? (totalValueMode === 'with_iva'
+      ? `Valor por m² (com IVA ${formatIvaRateLabel(ivaRate)}%)`
+      : 'Valor por m² (sem IVA)')
+    : (totalValueMode === 'with_iva'
+      ? `Valor (com IVA ${formatIvaRateLabel(ivaRate)}%)`
+      : 'Valor (sem IVA)');
+  const totalCurrencyLabel = totalIsSquareMeterRate ? '' : 'EUR';
 
   const filteredObraOptions = useMemo(() => {
     const query = clean(clienteNome).toLowerCase();
@@ -314,14 +382,74 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
   const updateMaoDeObra = (value) => setMaoDeObra(formatMoneyInput(value));
 
+  const addSquareMeterValue = () => {
+    if (squareMeterValues.length >= 12) return;
+    const defaultArea = selectedObra?.totalAreaM2 ? formatAreaValue(selectedObra.totalAreaM2) : '';
+    setSquareMeterValues((prev) => [...prev, newSquareMeterValue(Date.now().toString(), defaultArea)]);
+  };
+
+  const removeSquareMeterValue = (id) => {
+    setSquareMeterValues((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const updateSquareMeterValue = (id, field, value) => {
+    setSquareMeterValues((prev) => prev.map((item) => (
+      item.id === id ? { ...item, [field]: value } : item
+    )));
+  };
+
   const gerarPDF = async () => {
     if (!clienteNome.trim()) {
       Alert.alert('Campo obrigatório', 'Por favor preencha o nome do cliente.');
       return;
     }
 
+    const incompleteSquareMeterValue = calculatedSquareMeterValues.find((item) => (
+      clean(item.descricao) || clean(item.areaM2) || clean(item.precoM2)
+    ) && (item.priceCents <= 0 || (!item.areaNotDemarcated && item.area <= 0)));
+
+    if (incompleteSquareMeterValue) {
+      Alert.alert(
+        'Valor por m² incompleto',
+        'Preencha o preço por m² e, quando a área estiver definida, informe também a metragem.'
+      );
+      return;
+    }
+
     setGenerating(true);
     try {
+      const valueBreakdownLines = [
+        materialsTotalCents > 0 && {
+          label: 'Materiais',
+          detail: selectedObra ? selectedObra.name : '',
+          total: formatMoneyCents(materialsTotalCents),
+        },
+        laborTotalCents > 0 && {
+          label: 'Mão de obra',
+          detail: '',
+          total: formatMoneyCents(laborTotalCents),
+        },
+        ...validSquareMeterValues.map((item, index) => ({
+          label: clean(item.descricao) || `Serviço por m² ${index + 1}`,
+          detail: item.areaNotDemarcated
+            ? 'Área não demarcada'
+            : `${formatAreaValue(item.areaM2)} m² × ${formatMoneyCents(item.priceCents)} €/m²`,
+          total: formatMoneyCents(item.areaNotDemarcated ? item.rateCents : item.totalCents),
+          unit: item.areaNotDemarcated ? 'm²' : null,
+        })),
+        totalValueMode === 'with_iva' && subtotalWithoutIvaCents > 0 && {
+          label: `IVA ${formatIvaRateLabel(ivaRate)}%`,
+          detail: 'Aplicado ao subtotal',
+          total: formatMoneyCents(totalWithIvaCents - subtotalWithoutIvaCents),
+        },
+        totalValueMode === 'with_iva' && totalIsSquareMeterRate && {
+          label: `IVA ${formatIvaRateLabel(ivaRate)}%`,
+          detail: 'Aplicado ao valor por m²',
+          total: formatMoneyCents(squareMeterRateTotalWithIvaCents - squareMeterRateTotalCents),
+          unit: 'm²',
+        },
+      ].filter(Boolean);
+
       const form = {
         numero,
         ano,
@@ -331,8 +459,10 @@ export default function CriarOrcamentoScreen({ navigation }) {
         clientePostal,
         trabalhos,
         ferramentas,
+        valueBreakdownLines,
         valorTotal,
         totalLabel,
+        totalUnit: null,
         prazo: `${prazoNum || '0'} ${prazoUnit}`,
         garantia: `${garantiaNum || '0'} ${garantiaUnit}`,
         pagamento,
@@ -662,6 +792,127 @@ export default function CriarOrcamentoScreen({ navigation }) {
             </View>
           </View>
 
+          <View style={s.squareMeterBlock}>
+            <View style={s.sectionHeader}>
+              <Text style={s.sectionTitle}>Serviços por m²</Text>
+              <Text style={s.sectionCount}>{squareMeterValues.length}/12</Text>
+            </View>
+
+            {squareMeterValues.map((item, index) => {
+              const calculated = calculatedSquareMeterValues.find((value) => value.id === item.id);
+              const areaNotDemarcated = calculated?.areaNotDemarcated || item.areaMode === 'undemarcated';
+              return (
+                <View key={item.id} style={s.squareMeterCard}>
+                  <View style={s.squareMeterHeader}>
+                    <Text style={s.squareMeterTitle}>Valor por m² {index + 1}</Text>
+                    <TouchableOpacity
+                      onPress={() => removeSquareMeterValue(item.id)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="close-circle-outline" size={20} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <TextInput
+                    style={[s.input, s.squareMeterDescription]}
+                    value={item.descricao}
+                    onChangeText={(value) => updateSquareMeterValue(item.id, 'descricao', value)}
+                    placeholder="Ex.: Aplicação de microcimento"
+                    placeholderTextColor={PLACEHOLDER_COLOR}
+                    maxLength={60}
+                  />
+
+                  <View style={s.areaModeRow}>
+                    <TouchableOpacity
+                      style={[s.areaModeBtn, !areaNotDemarcated && s.areaModeBtnActive]}
+                      onPress={() => updateSquareMeterValue(item.id, 'areaMode', 'defined')}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={[s.areaModeText, !areaNotDemarcated && s.areaModeTextActive]}>
+                        Área definida
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[s.areaModeBtn, areaNotDemarcated && s.areaModeBtnActive]}
+                      onPress={() => updateSquareMeterValue(item.id, 'areaMode', 'undemarcated')}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={[s.areaModeText, areaNotDemarcated && s.areaModeTextActive]}>
+                        Área não demarcada
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={s.squareMeterInputsRow}>
+                    {!areaNotDemarcated ? (
+                      <View style={s.squareMeterInputGroup}>
+                        <Text style={s.label}>Área</Text>
+                        <View style={s.currencyRow}>
+                          <TextInput
+                            style={[s.input, s.squareMeterNumberInput]}
+                            value={item.areaM2}
+                            onChangeText={(value) => updateSquareMeterValue(item.id, 'areaM2', sanitizeDecimalInput(value))}
+                            placeholder="100"
+                            placeholderTextColor={PLACEHOLDER_COLOR}
+                            keyboardType="numeric"
+                            maxLength={9}
+                          />
+                          <Text style={s.currency}>m²</Text>
+                        </View>
+                      </View>
+                    ) : null}
+
+                    <View style={s.squareMeterInputGroup}>
+                      <Text style={s.label}>Preço/m²</Text>
+                      <View style={s.currencyRow}>
+                        <TextInput
+                          style={[s.input, s.squareMeterNumberInput]}
+                          value={item.precoM2}
+                          onChangeText={(value) => updateSquareMeterValue(item.id, 'precoM2', formatMoneyInput(value))}
+                          placeholder="30,00"
+                          placeholderTextColor={PLACEHOLDER_COLOR}
+                          keyboardType="numeric"
+                          maxLength={12}
+                        />
+                        <Text style={s.currency}>EUR</Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  <Text style={s.squareMeterSubtotal}>
+                    {areaNotDemarcated
+                      ? `Valor: ${formatMoneyCents(calculated?.rateCents ?? 0)} EUR/m²`
+                      : `Subtotal: ${formatMoneyCents(calculated?.totalCents ?? 0)} EUR`}
+                  </Text>
+                </View>
+              );
+            })}
+
+            {squareMeterValues.length < 12 && (
+              <TouchableOpacity style={s.addBtn} onPress={addSquareMeterValue} activeOpacity={0.7}>
+                <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+                <Text style={s.addBtnText}>Adicionar valor por m²</Text>
+              </TouchableOpacity>
+            )}
+
+            {squareMeterValuesTotalCents > 0 ? (
+              <View style={s.currencyRow}>
+                <View style={[s.input, s.readOnlyMoneyInput]}>
+                  <Text style={s.readOnlyMoneyText}>{formatMoneyCents(squareMeterValuesTotalCents)}</Text>
+                </View>
+                <Text style={s.currency}>EUR</Text>
+              </View>
+            ) : null}
+
+            {squareMeterRateTotalCents > 0 ? (
+              <View style={[s.currencyRow, s.squareMeterRateSummary]}>
+                <View style={[s.input, s.readOnlyMoneyInput]}>
+                  <Text style={s.readOnlyMoneyText}>{squareMeterRateDisplayLines.join('\n')}</Text>
+                </View>
+              </View>
+            ) : null}
+          </View>
+
           <View style={s.field}>
             <Text style={s.label}>Valor a utilizar no orçamento</Text>
             <View style={s.totalModeRow}>
@@ -702,7 +953,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               <View style={[s.input, s.readOnlyMoneyInput, s.totalMoneyInput]}>
                 <Text style={s.totalMoneyText}>{valorTotal}</Text>
               </View>
-              <Text style={s.currency}>EUR</Text>
+              {totalCurrencyLabel ? <Text style={s.currency}>{totalCurrencyLabel}</Text> : null}
             </View>
           </View>
         </View>
@@ -1155,6 +1406,64 @@ const s = StyleSheet.create({
     textAlign: 'center',
   },
   totalModeTextActive: { color: '#fff' },
+  squareMeterBlock: {
+    marginBottom: 12,
+    paddingTop: 2,
+  },
+  squareMeterCard: {
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 10,
+    backgroundColor: '#FAFBFC',
+  },
+  squareMeterHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  squareMeterTitle: { fontSize: 12, fontWeight: '800', color: colors.text ?? '#111' },
+  squareMeterDescription: { marginBottom: 8, backgroundColor: '#fff' },
+  areaModeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  areaModeBtn: {
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    backgroundColor: '#fff',
+  },
+  areaModeBtnActive: {
+    backgroundColor: PRIMARY,
+    borderColor: PRIMARY,
+  },
+  areaModeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.textSecondary ?? '#667085',
+    textAlign: 'center',
+  },
+  areaModeTextActive: { color: '#fff' },
+  squareMeterInputsRow: { flexDirection: 'row', gap: 10 },
+  squareMeterInputGroup: { flex: 1, minWidth: 0 },
+  squareMeterNumberInput: { flex: 1, backgroundColor: '#fff' },
+  squareMeterSubtotal: {
+    marginTop: 8,
+    fontSize: 12,
+    fontWeight: '800',
+    color: PRIMARY,
+    textAlign: 'right',
+  },
+  squareMeterRateSummary: { marginTop: 8 },
 
   // Number + unit selector (Prazo / Garantia)
   numUnitRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

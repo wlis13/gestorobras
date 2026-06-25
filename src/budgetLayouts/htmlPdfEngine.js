@@ -103,6 +103,40 @@ const renderText = (value) => {
   return `<div>${nl2br(text)}</div>`;
 };
 
+const renderValueBreakdown = (lines) => {
+  const values = Array.isArray(lines)
+    ? lines.filter((line) => clean(line?.label) && clean(line?.total))
+    : [];
+
+  if (!values.length) return '';
+
+  return `
+    <div class="value-breakdown">
+      <div class="value-breakdown-title">Discriminação de valores</div>
+      <table>
+        <tbody>
+          ${values.map((line) => {
+            const unit = clean(line.unit);
+            const totalText = unit
+              ? `${formatCurrency(line.total)}/${unit}`
+              : formatCurrency(line.total);
+
+            return `
+              <tr>
+                <td>
+                  <strong>${escapeHtml(line.label)}</strong>
+                  ${clean(line.detail) ? `<span>${escapeHtml(line.detail)}</span>` : ''}
+                </td>
+                <td>${escapeHtml(totalText)}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+};
+
 const replacePlaceholders = (template, values) =>
   Object.entries(values).reduce(
     (html, [key, value]) => html.replace(new RegExp(`{{${key}}}`, 'g'), () => value),
@@ -176,10 +210,70 @@ const PDF_LAYOUT_CSS = `
     .condition-item,
     .total-band,
     .total-highlight,
+    .value-breakdown,
     article,
     tr {
       break-inside: avoid;
       page-break-inside: avoid;
+    }
+
+    .value-breakdown {
+      width: 100%;
+      margin: 14px 0 18px;
+      border: 1px solid #DDE1E7;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #FFFFFF;
+      color: #111827;
+    }
+
+    .value-breakdown-title {
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0;
+      text-transform: uppercase;
+      color: #475467;
+      background: #F8FAFC;
+      border-bottom: 1px solid #DDE1E7;
+    }
+
+    .value-breakdown table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .value-breakdown td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #EAECF0;
+      vertical-align: top;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .value-breakdown tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .value-breakdown td:first-child {
+      width: 70%;
+    }
+
+    .value-breakdown td:last-child {
+      text-align: right;
+      white-space: nowrap;
+      font-weight: 800;
+    }
+
+    .value-breakdown strong,
+    .value-breakdown span {
+      display: block;
+    }
+
+    .value-breakdown span {
+      margin-top: 2px;
+      color: #667085;
+      font-size: 11px;
     }
 
     .image-section,
@@ -251,7 +345,12 @@ export async function generateHtmlPdfFromLayout(form, layout) {
     CLIENT_ADDRESS: escapeHtml(form.clienteEndereco),
     CLIENT_POSTAL: escapeHtml(form.clientePostal),
     TOTAL_LABEL: escapeHtml(clean(form.totalLabel) || 'Valor (sem IVA)'),
-    TOTAL: escapeHtml(formatCurrency(form.valorTotal)),
+    TOTAL: nl2br(
+      clean(form.totalUnit)
+        ? `${formatCurrency(form.valorTotal)}/${clean(form.totalUnit)}`
+        : formatCurrency(form.valorTotal)
+    ),
+    VALUE_BREAKDOWN: renderValueBreakdown(form.valueBreakdownLines),
     WORK_ITEMS: renderList(form.trabalhos),
     TOOLS: renderList(form.ferramentas),
     DEADLINE: escapeHtml(form.prazo),
