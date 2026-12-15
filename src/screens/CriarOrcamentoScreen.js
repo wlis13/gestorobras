@@ -23,6 +23,13 @@ const todayPT = () => {
 
 const currentYear = () => String(new Date().getFullYear());
 const newItem = (id) => ({ id, descricao: '' });
+const newManualMaterial = (id) => ({
+  id,
+  descricao: '',
+  quantidade: '1',
+  unidade: 'un',
+  valorUnitario: '',
+});
 const newSquareMeterValue = (id, areaM2 = '') => ({
   id,
   descricao: '',
@@ -192,6 +199,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const [ferramentas, setFerramentas] = useState([newItem('1')]);
   const [selectedObraId, setSelectedObraId] = useState(null);
   const [maoDeObra, setMaoDeObra] = useState('');
+  const [manualMaterials, setManualMaterials] = useState([]);
   const [squareMeterValues, setSquareMeterValues] = useState([]);
   const [ivaRate, setIvaRate] = useState(DEFAULT_IVA_RATE);
   const [totalValueMode, setTotalValueMode] = useState('without_iva');
@@ -230,7 +238,25 @@ export default function CriarOrcamentoScreen({ navigation }) {
     [obraOptions, selectedObraId]
   );
 
-  const materialsTotalCents = selectedObra?.materialsTotalCents ?? 0;
+  const obraMaterialsTotalCents = selectedObra?.materialsTotalCents ?? 0;
+  const calculatedManualMaterials = manualMaterials.map((item) => {
+    const quantidade = parseMoneyValue(item.quantidade);
+    const valorUnitarioCents = moneyInputToCents(item.valorUnitario);
+    return {
+      ...item,
+      quantidadeNumero: quantidade,
+      valorUnitarioCents,
+      totalCents: Math.round(quantidade * valorUnitarioCents),
+    };
+  });
+  const validManualMaterials = calculatedManualMaterials.filter(
+    (item) => clean(item.descricao) && item.quantidadeNumero > 0 && item.valorUnitarioCents > 0
+  );
+  const manualMaterialsTotalCents = validManualMaterials.reduce(
+    (sum, item) => sum + item.totalCents,
+    0
+  );
+  const materialsTotalCents = obraMaterialsTotalCents + manualMaterialsTotalCents;
   const laborTotalCents = moneyInputToCents(maoDeObra);
   const calculatedSquareMeterValues = squareMeterValues.map((item) => {
     const areaNotDemarcated = item.areaMode === 'undemarcated';
@@ -382,6 +408,21 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
   const updateMaoDeObra = (value) => setMaoDeObra(formatMoneyInput(value));
 
+  const addManualMaterial = () => {
+    if (manualMaterials.length >= 12) return;
+    setManualMaterials((prev) => [...prev, newManualMaterial(Date.now().toString())]);
+  };
+
+  const removeManualMaterial = (id) => {
+    setManualMaterials((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const updateManualMaterial = (id, field, value) => {
+    setManualMaterials((prev) => prev.map((item) => (
+      item.id === id ? { ...item, [field]: value } : item
+    )));
+  };
+
   const addSquareMeterValue = () => {
     if (squareMeterValues.length >= 12) return;
     const defaultArea = selectedObra?.totalAreaM2 ? formatAreaValue(selectedObra.totalAreaM2) : '';
@@ -404,6 +445,20 @@ export default function CriarOrcamentoScreen({ navigation }) {
       return;
     }
 
+    const incompleteManualMaterial = calculatedManualMaterials.find((item) => (
+      clean(item.descricao) || clean(item.valorUnitario)
+        || (clean(item.quantidade) && clean(item.quantidade) !== '1')
+        || (clean(item.unidade) && clean(item.unidade) !== 'un')
+    ) && (!clean(item.descricao) || item.quantidadeNumero <= 0 || item.valorUnitarioCents <= 0));
+
+    if (incompleteManualMaterial) {
+      Alert.alert(
+        'Material incompleto',
+        'Preencha a descrição, a quantidade e o valor unitário de cada material adicionado.'
+      );
+      return;
+    }
+
     const incompleteSquareMeterValue = calculatedSquareMeterValues.find((item) => (
       clean(item.descricao) || clean(item.areaM2) || clean(item.precoM2)
     ) && (item.priceCents <= 0 || (!item.areaNotDemarcated && item.area <= 0)));
@@ -419,11 +474,16 @@ export default function CriarOrcamentoScreen({ navigation }) {
     setGenerating(true);
     try {
       const valueBreakdownLines = [
-        materialsTotalCents > 0 && {
+        obraMaterialsTotalCents > 0 && {
           label: 'Materiais',
           detail: selectedObra ? selectedObra.name : '',
-          total: formatMoneyCents(materialsTotalCents),
+          total: formatMoneyCents(obraMaterialsTotalCents),
         },
+        ...validManualMaterials.map((item) => ({
+          label: clean(item.descricao),
+          detail: `${formatAreaValue(item.quantidade)} ${clean(item.unidade) || 'un'} × ${formatMoneyCents(item.valorUnitarioCents)} €`,
+          total: formatMoneyCents(item.totalCents),
+        })),
         laborTotalCents > 0 && {
           label: 'Mão de obra',
           detail: '',
@@ -766,13 +826,112 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>Valores</Text>
-          <View style={s.field}>
-            <Text style={s.label}>Total de materiais</Text>
-            <View style={s.currencyRow}>
-              <View style={[s.input, s.readOnlyMoneyInput]}>
-                <Text style={s.readOnlyMoneyText}>{formatMoneyCents(materialsTotalCents)}</Text>
+          <View style={s.squareMeterBlock}>
+            <View style={s.sectionHeader}>
+              <Text style={s.sectionTitle}>Materiais</Text>
+              <Text style={s.sectionCount}>{manualMaterials.length}/12</Text>
+            </View>
+
+            {selectedObra ? (
+              <View style={s.field}>
+                <Text style={s.label}>Materiais da obra {selectedObra.name}</Text>
+                <View style={s.currencyRow}>
+                  <View style={[s.input, s.readOnlyMoneyInput]}>
+                    <Text style={s.readOnlyMoneyText}>{formatMoneyCents(obraMaterialsTotalCents)}</Text>
+                  </View>
+                  <Text style={s.currency}>EUR</Text>
+                </View>
               </View>
-              <Text style={s.currency}>EUR</Text>
+            ) : null}
+
+            {manualMaterials.map((item, index) => {
+              const calculated = calculatedManualMaterials.find((value) => value.id === item.id);
+              return (
+                <View key={item.id} style={s.squareMeterCard}>
+                  <View style={s.squareMeterHeader}>
+                    <Text style={s.squareMeterTitle}>Material {index + 1}</Text>
+                    <TouchableOpacity
+                      onPress={() => removeManualMaterial(item.id)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="close-circle-outline" size={20} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <TextInput
+                    style={[s.input, s.squareMeterDescription]}
+                    value={item.descricao}
+                    onChangeText={(value) => updateManualMaterial(item.id, 'descricao', value)}
+                    placeholder="Ex.: Resina epóxi 20 kg"
+                    placeholderTextColor={PLACEHOLDER_COLOR}
+                    maxLength={60}
+                  />
+
+                  <View style={s.squareMeterInputsRow}>
+                    <View style={s.squareMeterInputGroup}>
+                      <Text style={s.label}>Quantidade</Text>
+                      <TextInput
+                        style={[s.input, s.squareMeterNumberInput]}
+                        value={item.quantidade}
+                        onChangeText={(value) => updateManualMaterial(item.id, 'quantidade', sanitizeDecimalInput(value))}
+                        placeholder="1"
+                        placeholderTextColor={PLACEHOLDER_COLOR}
+                        keyboardType="numeric"
+                        maxLength={9}
+                      />
+                    </View>
+
+                    <View style={s.squareMeterInputGroup}>
+                      <Text style={s.label}>Unidade</Text>
+                      <TextInput
+                        style={[s.input, s.squareMeterNumberInput]}
+                        value={item.unidade}
+                        onChangeText={(value) => updateManualMaterial(item.id, 'unidade', value)}
+                        placeholder="un"
+                        placeholderTextColor={PLACEHOLDER_COLOR}
+                        maxLength={12}
+                      />
+                    </View>
+
+                    <View style={s.squareMeterInputGroup}>
+                      <Text style={s.label}>Valor unitário</Text>
+                      <View style={s.currencyRow}>
+                        <TextInput
+                          style={[s.input, s.squareMeterNumberInput]}
+                          value={item.valorUnitario}
+                          onChangeText={(value) => updateManualMaterial(item.id, 'valorUnitario', formatMoneyInput(value))}
+                          placeholder="0,00"
+                          placeholderTextColor={PLACEHOLDER_COLOR}
+                          keyboardType="numeric"
+                          maxLength={12}
+                        />
+                        <Text style={s.currency}>EUR</Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  <Text style={s.squareMeterSubtotal}>
+                    Subtotal: {formatMoneyCents(calculated?.totalCents ?? 0)} EUR
+                  </Text>
+                </View>
+              );
+            })}
+
+            {manualMaterials.length < 12 && (
+              <TouchableOpacity style={s.addBtn} onPress={addManualMaterial} activeOpacity={0.7}>
+                <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+                <Text style={s.addBtnText}>Adicionar material</Text>
+              </TouchableOpacity>
+            )}
+
+            <View style={s.field}>
+              <Text style={s.label}>Total de materiais</Text>
+              <View style={s.currencyRow}>
+                <View style={[s.input, s.readOnlyMoneyInput]}>
+                  <Text style={s.readOnlyMoneyText}>{formatMoneyCents(materialsTotalCents)}</Text>
+                </View>
+                <Text style={s.currency}>EUR</Text>
+              </View>
             </View>
           </View>
 
