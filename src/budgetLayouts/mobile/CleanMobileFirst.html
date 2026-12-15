@@ -490,7 +490,7 @@
   <main class="document">
     <header>
       <div class="logo-container">
-        <img src="../image/logo-BSS.png" alt="Grupo BSS">
+        <img src="{{COMPANY_LOGO}}" alt="{{COMPANY_DISPLAY_NAME}}">
         <div class="company-info">
           <strong>{{COMPANY_NAME}}</strong>
           <span>
@@ -506,7 +506,7 @@
     </header>
 
     <section class="title">
-      <h1>Orçamento Grupo BSS</h1>
+      <h1>{{DOCUMENT_TITLE}}</h1>
       <p>
         <i data-lucide="layout" style="width: 18px; height: 18px;"></i>
         Ao seu lado em cada etapa.
@@ -599,11 +599,11 @@
     <footer>
       <span>
         <i data-lucide="globe" style="width: 16px; height: 16px;"></i>
-        www.grupobss.pt
+        {{COMPANY_WEBSITE}}
       </span>
       <span>
         <i data-lucide="phone" style="width: 16px; height: 16px;"></i>
-        +351 934 654 132
+        {{COMPANY_PHONE_DISPLAY}}
       </span>
     </footer>
   </main>

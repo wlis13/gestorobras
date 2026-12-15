@@ -36,6 +36,7 @@ const normalizeStoredMaterial = (material) => {
 
   return {
     id: material?.id || generateId(),
+    companyId: material?.companyId || null,
     source: material?.source || null,
     sourceName: material?.sourceName || null,
     externalId: material?.externalId ?? null,

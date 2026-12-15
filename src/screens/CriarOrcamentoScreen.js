@@ -10,6 +10,8 @@ import * as Sharing from 'expo-sharing';
 import { colors } from '../styles/globalStyles';
 import { BUDGET_LAYOUTS, generateBudgetPdfForLayout } from '../budgetLayouts';
 import { useObras } from '../context/ObraContext';
+import { useAuth } from '../context/AuthContext';
+import { getMyCompany, DEFAULT_BUDGET_MODULES } from '../services/companyService';
 
 const MONTHS_PT = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -44,6 +46,98 @@ const UNITS = ['Dias', 'Semanas', 'Meses'];
 const WARRANTY_UNITS = ['Anos'];
 const BUDGET_OPTIONS = Array.from({ length: 999 }, (_, i) => String(i + 1).padStart(3, '0'));
 const BUDGET_SEQUENCE_KEY = '@gestor_obras:budget_sequence_by_year';
+const BUDGET_HISTORY_KEY = '@gestor_obras:budget_history_v1';
+const BUDGET_HISTORY_LIMIT = 50;
+
+// Módulos padrão (comportamento atual/BSS): tudo o que a tela já mostra
+// continua aparecendo. etapas/veiculo/deslocamento/produtos não tinham
+// seção própria, por isso começam desligados.
+const DEFAULT_BUDGET_MODULES_FALLBACK = {
+  area_m2: true,
+  materiais: true,
+  etapas: false,
+  mao_de_obra: true,
+  produtos: false,
+  garantia: true,
+  veiculo: false,
+  deslocamento: false,
+};
+
+const onlyBooleanEntries = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.keys(value).reduce((acc, key) => {
+    if (typeof value[key] === 'boolean') acc[key] = value[key];
+    return acc;
+  }, {});
+};
+
+const parseBudgetModules = (value) => {
+  if (!value) return {};
+  if (typeof value === 'string') {
+    try {
+      return onlyBooleanEntries(JSON.parse(value));
+    } catch {
+      return {};
+    }
+  }
+  return onlyBooleanEntries(value);
+};
+
+// Resolução dos módulos: padrão BSS <- padrão do ramo da empresa
+// (DEFAULT_BUDGET_MODULES[branch]) <- budget_modules da empresa.
+// Objetos parciais não escondem seções por omissão; só booleanos explícitos
+// ligam/desligam. Sem empresa, o resultado é o comportamento atual.
+const resolveBudgetModules = (company) => {
+  if (!company) return { ...DEFAULT_BUDGET_MODULES_FALLBACK };
+  const branch = clean(company.branch);
+  const branchDefaults = branch
+    ? onlyBooleanEntries(DEFAULT_BUDGET_MODULES?.[branch])
+    : {};
+  return {
+    ...DEFAULT_BUDGET_MODULES_FALLBACK,
+    ...branchDefaults,
+    ...parseBudgetModules(company.budget_modules ?? company.budgetModules),
+  };
+};
+
+// getMyCompany(userId) -> { data, error } (companyService). Tolerante a
+// erro/ausência: qualquer falha devolve null e a tela/PDF usam o fallback.
+const fetchCompanyForUser = async (userId) => {
+  if (!userId || typeof getMyCompany !== 'function') return null;
+  try {
+    const result = await getMyCompany(userId);
+    if (!result || result.error) return null;
+    const data = result.data ?? result;
+    if (!data || typeof data !== 'object') return null;
+    return data.company && typeof data.company === 'object' ? data.company : data;
+  } catch {
+    return null;
+  }
+};
+
+const readBudgetHistory = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(BUDGET_HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item === 'object') : [];
+  } catch {
+    return [];
+  }
+};
+
+// Salva no histórico local (mais recentes primeiro, limite de 50).
+// Nunca lança: falha de histórico não pode quebrar a geração do PDF.
+const saveBudgetHistoryEntry = async (entry) => {
+  try {
+    const current = await readBudgetHistory();
+    const next = [entry, ...current.filter((item) => item.id !== entry.id)]
+      .slice(0, BUDGET_HISTORY_LIMIT);
+    await AsyncStorage.setItem(BUDGET_HISTORY_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return null;
+  }
+};
 const DEFAULT_NEXT_BUDGET_NUMBER = 5;
 const DEFAULT_IVA_RATE = '23';
 const TOTAL_VALUE_MODES = [
@@ -179,6 +273,10 @@ const buildAddress = ({ rua, numero, localidade }) =>
 
 export default function CriarOrcamentoScreen({ navigation }) {
   const { obras } = useObras();
+  const { user } = useAuth();
+  const [company, setCompany] = useState(null);
+  const [budgetHistory, setBudgetHistory] = useState([]);
+  const [historyModalVisible, setHistoryModalVisible] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [selectedLayout, setSelectedLayout] = useState(null);
   const [budgetModalVisible, setBudgetModalVisible] = useState(false);
@@ -201,6 +299,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const [maoDeObra, setMaoDeObra] = useState('');
   const [manualMaterials, setManualMaterials] = useState([]);
   const [squareMeterValues, setSquareMeterValues] = useState([]);
+  const [deslocamento, setDeslocamento] = useState('');
   const [ivaRate, setIvaRate] = useState(DEFAULT_IVA_RATE);
   const [totalValueMode, setTotalValueMode] = useState('without_iva');
   const [prazoNum, setPrazoNum] = useState('7');
@@ -215,6 +314,14 @@ export default function CriarOrcamentoScreen({ navigation }) {
     'Qualquer trabalho adicional será previamente orçamentado e aprovado pelo cliente.\n' +
     'Este orçamento é válido por 30 dias.'
   );
+
+  const budgetModules = useMemo(() => resolveBudgetModules(company), [company]);
+  const showAreaM2 = budgetModules.area_m2 !== false;
+  const showMaterials = budgetModules.materiais !== false || budgetModules.produtos === true;
+  const showLabor = budgetModules.mao_de_obra !== false;
+  const showWarranty = budgetModules.garantia !== false;
+  const showDisplacement = budgetModules.deslocamento === true;
+  const showStages = budgetModules.etapas === true;
 
   const obraOptions = useMemo(
     () => (obras ?? [])
@@ -249,15 +356,20 @@ export default function CriarOrcamentoScreen({ navigation }) {
       totalCents: Math.round(quantidade * valorUnitarioCents),
     };
   });
-  const validManualMaterials = calculatedManualMaterials.filter(
-    (item) => clean(item.descricao) && item.quantidadeNumero > 0 && item.valorUnitarioCents > 0
-  );
+  // Seções ocultas por módulo mantêm os valores digitados no estado, mas
+  // não entram no cálculo nem no PDF enquanto estiverem ocultas.
+  const validManualMaterials = showMaterials
+    ? calculatedManualMaterials.filter(
+      (item) => clean(item.descricao) && item.quantidadeNumero > 0 && item.valorUnitarioCents > 0
+    )
+    : [];
   const manualMaterialsTotalCents = validManualMaterials.reduce(
     (sum, item) => sum + item.totalCents,
     0
   );
-  const materialsTotalCents = obraMaterialsTotalCents + manualMaterialsTotalCents;
-  const laborTotalCents = moneyInputToCents(maoDeObra);
+  const materialsTotalCents = showMaterials ? obraMaterialsTotalCents + manualMaterialsTotalCents : 0;
+  const laborTotalCents = showLabor ? moneyInputToCents(maoDeObra) : 0;
+  const displacementTotalCents = showDisplacement ? moneyInputToCents(deslocamento) : 0;
   const calculatedSquareMeterValues = squareMeterValues.map((item) => {
     const areaNotDemarcated = item.areaMode === 'undemarcated';
     const area = parseMoneyValue(item.areaM2);
@@ -271,9 +383,11 @@ export default function CriarOrcamentoScreen({ navigation }) {
       rateCents: areaNotDemarcated ? priceCents : 0,
     };
   });
-  const validSquareMeterValues = calculatedSquareMeterValues.filter(
-    (item) => item.priceCents > 0 && (item.areaNotDemarcated || item.area > 0)
-  );
+  const validSquareMeterValues = showAreaM2
+    ? calculatedSquareMeterValues.filter(
+      (item) => item.priceCents > 0 && (item.areaNotDemarcated || item.area > 0)
+    )
+    : [];
   const squareMeterValuesTotalCents = validSquareMeterValues.reduce(
     (sum, item) => sum + item.totalCents,
     0
@@ -282,7 +396,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
     (sum, item) => sum + item.rateCents,
     0
   );
-  const subtotalWithoutIvaCents = materialsTotalCents + laborTotalCents + squareMeterValuesTotalCents;
+  const subtotalWithoutIvaCents = materialsTotalCents + laborTotalCents + displacementTotalCents + squareMeterValuesTotalCents;
   const totalWithIvaCents = Math.round(subtotalWithoutIvaCents * (1 + parseIvaRate(ivaRate) / 100));
   const squareMeterRateTotalWithIvaCents = Math.round(
     squareMeterRateTotalCents * (1 + parseIvaRate(ivaRate) / 100)
@@ -335,12 +449,41 @@ export default function CriarOrcamentoScreen({ navigation }) {
   }, [ano]);
 
   useEffect(() => {
+    let mounted = true;
+
+    async function loadCompany() {
+      const loadedCompany = await fetchCompanyForUser(user?.id);
+      if (mounted) setCompany(loadedCompany);
+    }
+
+    loadCompany();
+    return () => {
+      mounted = false;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadHistory() {
+      const history = await readBudgetHistory();
+      if (mounted) setBudgetHistory(history);
+    }
+
+    loadHistory();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove', (event) => {
-      if (budgetModalVisible || addressModalVisible || notesModalVisible) {
+      if (budgetModalVisible || addressModalVisible || notesModalVisible || historyModalVisible) {
         event.preventDefault();
         setBudgetModalVisible(false);
         setAddressModalVisible(false);
         setNotesModalVisible(false);
+        setHistoryModalVisible(false);
         return;
       }
 
@@ -351,7 +494,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
     });
 
     return unsubscribe;
-  }, [addressModalVisible, budgetModalVisible, navigation, notesModalVisible, selectedLayout]);
+  }, [addressModalVisible, budgetModalVisible, historyModalVisible, navigation, notesModalVisible, selectedLayout]);
 
   const addItem = () => {
     if (trabalhos.length >= 12) return;
@@ -439,13 +582,92 @@ export default function CriarOrcamentoScreen({ navigation }) {
     )));
   };
 
+  const openBudgetHistory = async () => {
+    setBudgetHistory(await readBudgetHistory());
+    setHistoryModalVisible(true);
+  };
+
+  const removeBudgetHistoryEntry = async (entryId) => {
+    const next = budgetHistory.filter((item) => item.id !== entryId);
+    setBudgetHistory(next);
+    try {
+      await AsyncStorage.setItem(BUDGET_HISTORY_KEY, JSON.stringify(next));
+    } catch {
+      // Histórico é apenas local/conveniência; ignorar falha de escrita.
+    }
+  };
+
+  // Reabre um orçamento do histórico preenchendo os campos principais.
+  // Número e data salvos são mantidos para o usuário revisar/ajustar.
+  const applyBudgetHistoryEntry = (entry) => {
+    if (!entry) return;
+    const stamp = Date.now().toString();
+    const toItems = (values) => {
+      const items = (Array.isArray(values) ? values : [])
+        .map((value) => clean(typeof value === 'string' ? value : value?.descricao))
+        .slice(0, 12)
+        .map((descricao, index) => ({ id: `history-${stamp}-${index}`, descricao }));
+      return items.length ? items : [newItem('1')];
+    };
+
+    setNumero(clean(entry.numero) || numero);
+    setAno(clean(entry.ano) || ano);
+    setData(clean(entry.data) || data);
+    setClienteNome(clean(entry.clienteNome ?? entry.cliente));
+    setRua(clean(entry.rua));
+    setNumeroPorta(clean(entry.numeroPorta));
+    setLocalidade(clean(entry.localidade));
+    setClienteEndereco(clean(entry.clienteEndereco));
+    setClientePostal(clean(entry.clientePostal));
+    setTrabalhos(toItems(entry.trabalhos ?? entry.itens));
+    setFerramentas(toItems(entry.ferramentas));
+    setSelectedObraId(entry.selectedObraId ?? null);
+    setMaoDeObra(clean(entry.maoDeObra));
+    setDeslocamento(clean(entry.deslocamento));
+    setManualMaterials(
+      (Array.isArray(entry.manualMaterials) ? entry.manualMaterials : [])
+        .slice(0, 12)
+        .map((item, index) => ({
+          id: `history-material-${stamp}-${index}`,
+          descricao: clean(item?.descricao),
+          quantidade: clean(item?.quantidade) || '1',
+          unidade: clean(item?.unidade) || 'un',
+          valorUnitario: clean(item?.valorUnitario),
+        }))
+    );
+    setSquareMeterValues(
+      (Array.isArray(entry.squareMeterValues) ? entry.squareMeterValues : [])
+        .slice(0, 12)
+        .map((item, index) => ({
+          id: `history-m2-${stamp}-${index}`,
+          descricao: clean(item?.descricao),
+          areaMode: item?.areaMode === 'undemarcated' ? 'undemarcated' : 'defined',
+          areaM2: clean(item?.areaM2),
+          precoM2: clean(item?.precoM2),
+        }))
+    );
+    setIvaRate(clean(entry.ivaRate) || DEFAULT_IVA_RATE);
+    setTotalValueMode(entry.totalValueMode === 'with_iva' ? 'with_iva' : 'without_iva');
+    setPrazoNum(clean(entry.prazoNum) || '7');
+    setPrazoUnit(UNITS.includes(entry.prazoUnit) ? entry.prazoUnit : 'Dias');
+    setGarantiaNum(clean(entry.garantiaNum) || '2');
+    setGarantiaUnit(WARRANTY_UNITS.includes(entry.garantiaUnit) ? entry.garantiaUnit : 'Anos');
+    if (clean(entry.pagamento)) setPagamento(clean(entry.pagamento).slice(0, PAGAMENTO_MAX));
+    if (clean(entry.notas)) setNotas(clean(entry.notas).slice(0, NOTAS_MAX));
+    setObraSuggestionsVisible(false);
+    setHistoryModalVisible(false);
+    setSelectedLayout(
+      BUDGET_LAYOUTS.some((layout) => layout.id === entry.layout) ? entry.layout : 'modern'
+    );
+  };
+
   const gerarPDF = async () => {
     if (!clienteNome.trim()) {
       Alert.alert('Campo obrigatório', 'Por favor preencha o nome do cliente.');
       return;
     }
 
-    const incompleteManualMaterial = calculatedManualMaterials.find((item) => (
+    const incompleteManualMaterial = showMaterials && calculatedManualMaterials.find((item) => (
       clean(item.descricao) || clean(item.valorUnitario)
         || (clean(item.quantidade) && clean(item.quantidade) !== '1')
         || (clean(item.unidade) && clean(item.unidade) !== 'un')
@@ -459,7 +681,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
       return;
     }
 
-    const incompleteSquareMeterValue = calculatedSquareMeterValues.find((item) => (
+    const incompleteSquareMeterValue = showAreaM2 && calculatedSquareMeterValues.find((item) => (
       clean(item.descricao) || clean(item.areaM2) || clean(item.precoM2)
     ) && (item.priceCents <= 0 || (!item.areaNotDemarcated && item.area <= 0)));
 
@@ -489,6 +711,11 @@ export default function CriarOrcamentoScreen({ navigation }) {
           detail: '',
           total: formatMoneyCents(laborTotalCents),
         },
+        displacementTotalCents > 0 && {
+          label: 'Deslocamento',
+          detail: '',
+          total: formatMoneyCents(displacementTotalCents),
+        },
         ...validSquareMeterValues.map((item, index) => ({
           label: clean(item.descricao) || `Serviço por m² ${index + 1}`,
           detail: item.areaNotDemarcated
@@ -510,7 +737,11 @@ export default function CriarOrcamentoScreen({ navigation }) {
         },
       ].filter(Boolean);
 
+      const companyForPdf = company || await fetchCompanyForUser(user?.id);
+      if (companyForPdf && !company) setCompany(companyForPdf);
+
       const form = {
+        company: companyForPdf || undefined,
         numero,
         ano,
         data,
@@ -524,11 +755,61 @@ export default function CriarOrcamentoScreen({ navigation }) {
         totalLabel,
         totalUnit: null,
         prazo: `${prazoNum || '0'} ${prazoUnit}`,
-        garantia: `${garantiaNum || '0'} ${garantiaUnit}`,
+        garantia: showWarranty ? `${garantiaNum || '0'} ${garantiaUnit}` : '',
         pagamento,
         notas,
       };
       const uri = await generateBudgetPdfForLayout(selectedLayout, form);
+
+      const historyEntry = {
+        id: `${Date.now()}`,
+        createdAt: new Date().toISOString(),
+        numero,
+        ano,
+        data,
+        cliente: clienteNome,
+        clienteNome,
+        clienteEndereco,
+        clientePostal,
+        rua,
+        numeroPorta,
+        localidade,
+        obraNome: selectedObra?.name || '',
+        selectedObraId,
+        layout: selectedLayout,
+        total: valorTotal,
+        totalLabel,
+        itens: trabalhos.map((item) => clean(item.descricao)).filter(Boolean),
+        trabalhos: trabalhos.map((item) => clean(item.descricao)),
+        ferramentas: ferramentas.map((item) => clean(item.descricao)),
+        materiaisManuais: validManualMaterials.map((item) => ({
+          descricao: clean(item.descricao),
+          quantidade: clean(item.quantidade),
+          unidade: clean(item.unidade),
+          valorUnitario: clean(item.valorUnitario),
+          total: formatMoneyCents(item.totalCents),
+        })),
+        manualMaterials,
+        maoDeObra,
+        deslocamento,
+        servicosM2: validSquareMeterValues.map((item) => ({
+          descricao: clean(item.descricao),
+          areaM2: clean(item.areaM2),
+          precoM2: clean(item.precoM2),
+          areaMode: item.areaMode,
+        })),
+        squareMeterValues,
+        ivaRate,
+        totalValueMode,
+        prazoNum,
+        prazoUnit,
+        garantiaNum,
+        garantiaUnit,
+        pagamento,
+        notas,
+      };
+      const updatedHistory = await saveBudgetHistoryEntry(historyEntry);
+      if (updatedHistory) setBudgetHistory(updatedHistory);
 
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
@@ -556,6 +837,89 @@ export default function CriarOrcamentoScreen({ navigation }) {
       setGenerating(false);
     }
   };
+
+  const historyButton = (
+    <TouchableOpacity
+      style={s.historyBtn}
+      onPress={openBudgetHistory}
+      activeOpacity={0.75}
+    >
+      <Ionicons name="time-outline" size={18} color={PRIMARY} />
+      <Text style={s.historyBtnText}>
+        Orçamentos recentes (neste aparelho){budgetHistory.length ? ` · ${budgetHistory.length}` : ''}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const historyModal = (
+    <Modal
+      visible={historyModalVisible}
+      transparent
+      animationType="slide"
+      onRequestClose={() => setHistoryModalVisible(false)}
+    >
+      <View style={s.modalBackdrop}>
+        <View style={[s.modalCard, s.historyModalCard]}>
+          <View style={s.modalHeader}>
+            <Text style={s.modalTitle}>Orçamentos recentes</Text>
+            <TouchableOpacity
+              onPress={() => setHistoryModalVisible(false)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="close-outline" size={24} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          <Text style={s.historyHint}>
+            Guardados apenas neste aparelho. Toque num orçamento para preencher os campos novamente.
+          </Text>
+          {budgetHistory.length ? (
+            <FlatList
+              data={budgetHistory}
+              keyExtractor={(item) => String(item.id)}
+              style={s.historyList}
+              renderItem={({ item }) => (
+                <View style={s.historyItem}>
+                  <TouchableOpacity
+                    style={s.historyItemMain}
+                    onPress={() => applyBudgetHistoryEntry(item)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={s.historyItemTitle} numberOfLines={1}>
+                      {clean(item.clienteNome ?? item.cliente) || 'Cliente sem nome'}
+                    </Text>
+                    <Text style={s.historyItemSubtitle} numberOfLines={2}>
+                      {[
+                        item.numero ? `Nº ${item.numero}/${item.ano || ''}` : '',
+                        clean(item.data),
+                        clean(item.obraNome),
+                      ].filter(Boolean).join(' · ')}
+                    </Text>
+                    {clean(item.total) ? (
+                      <Text style={s.historyItemTotal}>
+                        {clean(item.totalLabel) ? `${clean(item.totalLabel)}: ` : ''}
+                        {clean(item.total)} EUR
+                      </Text>
+                    ) : null}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => removeBudgetHistoryEntry(item.id)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={s.historyRemoveBtn}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                  </TouchableOpacity>
+                </View>
+              )}
+            />
+          ) : (
+            <Text style={s.historyEmpty}>
+              Ainda não há orçamentos guardados neste aparelho. Gere um PDF e ele aparece aqui.
+            </Text>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
 
   if (!selectedLayout) {
     return (
@@ -595,7 +959,9 @@ export default function CriarOrcamentoScreen({ navigation }) {
               </TouchableOpacity>
             ))}
           </View>
+          {historyButton}
         </ScrollView>
+        {historyModal}
       </SafeAreaView>
     );
   }
@@ -746,7 +1112,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
         <View style={s.section}>
           <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>Descrição dos Trabalhos</Text>
+            <Text style={s.sectionTitle}>{showStages ? 'Etapas / Descrição dos Trabalhos' : 'Descrição dos Trabalhos'}</Text>
             <Text style={s.sectionCount}>{trabalhos.length}/12</Text>
           </View>
 
@@ -826,9 +1192,10 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
         <View style={s.section}>
           <Text style={s.sectionTitle}>Valores</Text>
+          {showMaterials ? (
           <View style={s.squareMeterBlock}>
             <View style={s.sectionHeader}>
-              <Text style={s.sectionTitle}>Materiais</Text>
+              <Text style={s.sectionTitle}>{budgetModules.produtos === true && budgetModules.materiais === false ? 'Produtos' : 'Materiais'}</Text>
               <Text style={s.sectionCount}>{manualMaterials.length}/12</Text>
             </View>
 
@@ -934,7 +1301,9 @@ export default function CriarOrcamentoScreen({ navigation }) {
               </View>
             </View>
           </View>
+          ) : null}
 
+          {showLabor ? (
           <View style={s.field}>
             <Text style={s.label}>Mão de obra</Text>
             <View style={s.currencyRow}>
@@ -950,7 +1319,27 @@ export default function CriarOrcamentoScreen({ navigation }) {
               <Text style={s.currency}>EUR</Text>
             </View>
           </View>
+          ) : null}
 
+          {showDisplacement ? (
+            <View style={s.field}>
+              <Text style={s.label}>Deslocamento</Text>
+              <View style={s.currencyRow}>
+                <TextInput
+                  style={[s.input, { flex: 1 }]}
+                  value={deslocamento}
+                  onChangeText={(value) => setDeslocamento(formatMoneyInput(value))}
+                  placeholder="0,00"
+                  placeholderTextColor={PLACEHOLDER_COLOR}
+                  keyboardType="numeric"
+                  maxLength={15}
+                />
+                <Text style={s.currency}>EUR</Text>
+              </View>
+            </View>
+          ) : null}
+
+          {showAreaM2 ? (
           <View style={s.squareMeterBlock}>
             <View style={s.sectionHeader}>
               <Text style={s.sectionTitle}>Serviços por m²</Text>
@@ -1071,6 +1460,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               </View>
             ) : null}
           </View>
+          ) : null}
 
           <View style={s.field}>
             <Text style={s.label}>Valor a utilizar no orçamento</Text>
@@ -1145,6 +1535,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
             </View>
           </View>
 
+          {showWarranty ? (
           <View style={s.field}>
             <Text style={s.label}>Garantia</Text>
             <View style={s.numUnitRow}>
@@ -1169,6 +1560,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               ))}
             </View>
           </View>
+          ) : null}
 
           <View style={s.field}>
             <View style={s.labelRow}>
@@ -1211,6 +1603,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
           )}
         </View>
 
+        {historyButton}
+
         <TouchableOpacity
           style={[s.pdfBtn, generating && s.pdfBtnDisabled]}
           onPress={gerarPDF}
@@ -1229,6 +1623,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
         <View style={{ height: 24 }} />
       </ScrollView>
+
+      {historyModal}
 
       <Modal
         visible={budgetModalVisible}
@@ -1761,4 +2157,37 @@ const s = StyleSheet.create({
   },
   pdfBtnDisabled: { opacity: 0.6 },
   pdfBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+
+  historyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    paddingVertical: 14,
+    marginTop: 12,
+  },
+  historyBtnText: { fontSize: 14, fontWeight: '700', color: PRIMARY },
+  historyModalCard: { maxHeight: '85%' },
+  historyHint: { fontSize: 12, lineHeight: 17, color: colors.textSecondary, marginBottom: 12 },
+  historyList: { flexGrow: 0, maxHeight: 420 },
+  historyItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border ?? '#DDE1E7',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 8,
+    backgroundColor: '#FAFBFC',
+  },
+  historyItemMain: { flex: 1 },
+  historyItemTitle: { fontSize: 14, fontWeight: '800', color: colors.text ?? '#111' },
+  historyItemSubtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  historyItemTotal: { fontSize: 12, fontWeight: '700', color: PRIMARY, marginTop: 4 },
+  historyRemoveBtn: { padding: 6 },
+  historyEmpty: { fontSize: 13, lineHeight: 19, color: colors.textSecondary, paddingVertical: 12 },
 });

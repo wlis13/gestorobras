@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import { colors } from '../../styles/globalStyles';
 import { formatDate } from '../../utils/helpers';
 import { openPdfExternally } from '../../utils/openPdfExternally';
 import { formatNumber, getUnitShortLabel, parseNumericInput } from '../../utils/materials';
+import { getMyCompany } from '../../services/companyService';
 
 const normalizeLinkUrl = (value) => {
   const trimmed = (value ?? '').trim();
@@ -46,7 +47,23 @@ const compareMaterialNames = (a, b) =>
 export default function MaterialsListScreen({ navigation }) {
   const { materials, deleteMaterial } = useMaterials();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  // Admin global (legado) ou owner/admin da propria empresa podem gerenciar
+  // o catalogo de materiais da empresa.
+  const [isCompanyManager, setIsCompanyManager] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    if (user?.id) {
+      getMyCompany(user.id).then(({ data }) => {
+        if (!cancelled) {
+          setIsCompanyManager(
+            data?.company_role === 'owner' || data?.company_role === 'admin'
+          );
+        }
+      });
+    }
+    return () => { cancelled = true; };
+  }, [user?.id]);
+  const isAdmin = user?.role === 'admin' || isCompanyManager;
   const [search, setSearch] = useState('');
 
   const visibleMaterials = useMemo(() => {

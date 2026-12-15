@@ -26,6 +26,7 @@ import CriarOrcamentoScreen from '../screens/CriarOrcamentoScreen';
 import ChatQuestionScreen from '../screens/ChatQuestionScreen';
 import ObraMateriaisScreen from '../screens/ObraMateriaisScreen';
 import ProdutosGlobalnavyScreen from '../screens/ProdutosGlobalnavyScreen';
+import MinhaEmpresaScreen from '../screens/MinhaEmpresaScreen';
 import LoginScreen from '../screens/Auth/LoginScreen';
 import RegisterScreen from '../screens/Auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/Auth/ForgotPasswordScreen';
@@ -41,11 +42,11 @@ const MENU_WIDTH = 280;
 
 const MENU_ITEMS = [
   { id: 'materials', label: 'Catálogo de Materiais', icon: 'cube-outline',               screen: 'MaterialsList' },
+  { id: 'cursos',    label: 'Cursos',                  icon: 'school-outline',             screen: 'Cursos' },
   { id: 'globalnavy-products', label: 'Produtos Globalnavy', icon: 'boat-outline',        screen: 'ProdutosGlobalnavy', adminOnly: true },
   { id: 'budget',    label: 'Criar Orçamento',        icon: 'receipt-outline',            screen: 'CriarOrcamento' },
   { id: 'chat',      label: 'ChatQuestion',            icon: 'help-circle-outline',         screen: 'ChatQuestion' },
-  { id: 'language',  label: 'Linguagem',               icon: 'language-outline',            screen: 'Linguagem' },
-  { id: 'settings',  label: 'Configurações',           icon: 'settings-outline',            screen: 'Configuracoes' },
+  { id: 'minha-empresa', label: 'Minha Empresa',       icon: 'business-outline',           screen: 'MinhaEmpresa' },
 ];
 
 const defaultScreenOptions = {
@@ -149,12 +150,11 @@ function AppStack({ onLogout }) {
   };
 
   const handleMenuItemPress = (screen) => {
-    const navigableScreens = ['MaterialsList', 'ProdutosGlobalnavy', 'CriarOrcamento', 'ChatQuestion'];
+    const navigableScreens = ['MaterialsList', 'Cursos', 'ProdutosGlobalnavy', 'CriarOrcamento', 'ChatQuestion', 'MinhaEmpresa'];
     if (navigableScreens.includes(screen) && navRef.current) {
       navRef.current.push(screen);
     }
     closeMenu();
-    // Linguagem and Configuracoes will be added later
   };
 
   useEffect(() => {
@@ -309,9 +309,21 @@ function AppStack({ onLogout }) {
           options={{ title: 'Catálogo de Materiais' }}
         />
         <Stack.Screen
+          name="Cursos"
+          component={ProdutosGlobalnavyScreen}
+          options={{ title: 'Cursos' }}
+          initialParams={{ access: 'cursos', initialMode: 'academy' }}
+        />
+        <Stack.Screen
           name="ProdutosGlobalnavy"
           component={ProdutosGlobalnavyScreen}
           options={{ title: 'Produtos Globalnavy' }}
+          initialParams={{ access: 'catalogo', initialMode: 'explore' }}
+        />
+        <Stack.Screen
+          name="MinhaEmpresa"
+          component={MinhaEmpresaScreen}
+          options={{ title: 'Minha Empresa' }}
         />
         <Stack.Screen
           name="CreateMaterial"

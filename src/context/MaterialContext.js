@@ -8,6 +8,7 @@ import { useAuth } from './AuthContext';
 
 import { supabase } from '../services/supabase';
 import { CONSUMPTION_UNITS, DIRECT_PURCHASE_TYPE } from '../utils/materials';
+import { getMyCompany } from '../services/companyService';
 
 const MATERIALS_KEY = '@gestor_obras:materials';
 
@@ -120,10 +121,27 @@ async function resolveTechnicalSheetUrlForSave(nextFile, previousFile = null) {
   return uploadMaterialPdfToStorage(nextUri);
 }
 
+function isMissingColumnError(error, column) {
+  const message = `${error?.message ?? ''} ${error?.details ?? ''}`;
+  return message.includes(column) && (
+    message.includes('column') ||
+    message.includes('schema cache') ||
+    message.includes('Could not find') ||
+    error?.code === '42703'
+  );
+}
+
+function withoutColumns(row, columns) {
+  const nextRow = { ...row };
+  columns.forEach((column) => delete nextRow[column]);
+  return nextRow;
+}
+
 function mapSupabaseRow(row) {
   const unit = row.unit || DEFAULT_UNIT;
   return {
     id: row.id,
+    companyId: row.company_id || null,
     source: null,
     name: row.name || '',
     densityKgPerLiter: row.density_kg_per_liter ?? 1,
@@ -152,13 +170,41 @@ export function MaterialProvider({ children }) {
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Empresa do usuario (null = sem empresa/estrutura nao ativada: legado).
+  const resolveCompany = useCallback(async () => {
+    if (!user?.id) return null;
+    const { data } = await getMyCompany(user.id);
+    return data || null;
+  }, [user]);
+
+  // Quem pode escrever no catalogo: admin global (legado) ou owner/admin
+  // da propria empresa (multi-empresa).
+  const canManageMaterials = useCallback(async () => {
+    if (user?.role === 'admin') return true;
+    const company = await resolveCompany();
+    return company?.company_role === 'owner' || company?.company_role === 'admin';
+  }, [user, resolveCompany]);
+
   const loadMaterials = useCallback(async () => {
     setLoading(true);
     try {
+      const company = await resolveCompany();
+
       if (user?.id) {
-        const { data, error } = await supabase
-          .from('materials')
-          .select('*');
+        const fetchMaterials = (filterByCompany) => {
+          let query = supabase.from('materials').select('*');
+          if (filterByCompany && company?.id) {
+            query = query.eq('company_id', company.id);
+          }
+          return query;
+        };
+
+        let { data, error } = await fetchMaterials(true);
+
+        // Coluna company_id ainda nao existe: busca no formato legado.
+        if (error && isMissingColumnError(error, 'company_id')) {
+          ({ data, error } = await fetchMaterials(false));
+        }
 
         if (!error) {
           // Supabase respondeu sem erro — usar seus dados (mesmo que vazio)
@@ -172,26 +218,33 @@ export function MaterialProvider({ children }) {
         console.warn('[MaterialContext] Supabase indisponível, usando AsyncStorage:', error.message);
       }
 
-      // Fallback: sem user.id ou erro de rede
+      // Fallback: sem user.id ou erro de rede. Com empresa conhecida, nao
+      // mostra material carimbado de outra empresa (cache de outra conta);
+      // material sem carimbo (legado/Globalnavy) continua visivel.
       const local = await materialService.getMaterials();
-      setMaterials(local);
+      setMaterials(
+        company?.id
+          ? local.filter((material) => !material.companyId || material.companyId === company.id)
+          : local
+      );
     } catch (err) {
       console.error('[MaterialContext] Erro ao carregar materiais:', err);
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, resolveCompany]);
 
   useEffect(() => {
     loadMaterials();
   }, [loadMaterials]);
 
   const addMaterial = async (materialData) => {
-    if (user?.role !== 'admin') {
+    if (!(await canManageMaterials())) {
       throw new Error('Acesso restrito');
     }
 
     if (user?.id) {
+      const company = await resolveCompany();
       const imageUrl = await resolveImageUrlForSave(materialData.image || null);
       const pdfUrl = await resolveTechnicalSheetUrlForSave(materialData.technicalSheetFile || null);
 
@@ -210,15 +263,24 @@ export function MaterialProvider({ children }) {
         technical_sheet: materialData.technicalSheetLink || null,
       };
 
+      if (company?.id) {
+        baseRow.company_id = company.id;
+      }
+
       let { data, error } = await supabase.from('materials')
         .insert([{ ...baseRow, technical_sheet_file: pdfUrl }]).select();
 
       if (error) {
-        const isColumnMissing = error.message?.includes('technical_sheet_file') ||
-          error.code === '42703';
-        if (isColumnMissing) {
-          console.warn('[MaterialContext] Coluna technical_sheet_file não existe ainda. Execute: ALTER TABLE materials ADD COLUMN technical_sheet_file text;');
-          ({ data, error } = await supabase.from('materials').insert([baseRow]).select());
+        // Colunas de migracoes ainda nao aplicadas: repete sem elas.
+        const missingColumns = ['technical_sheet_file', 'company_id']
+          .filter((column) => isMissingColumnError(error, column));
+        if (missingColumns.length > 0) {
+          console.warn('[MaterialContext] Colunas ausentes no Supabase:', missingColumns.join(', '), '- aplique as migracoes em supabase/.');
+          const fallbackRow = withoutColumns(
+            { ...baseRow, technical_sheet_file: pdfUrl },
+            missingColumns
+          );
+          ({ data, error } = await supabase.from('materials').insert([fallbackRow]).select());
         }
         if (error) {
           console.error('[MaterialContext] Erro ao salvar no Supabase:', error.message, error);
@@ -258,6 +320,7 @@ export function MaterialProvider({ children }) {
         currentMaterial?.technicalSheetFile || null
       );
 
+      const company = await resolveCompany();
       const baseFields = {
         name: updates.name,
         unit: updates.consumptionUnit,
@@ -271,20 +334,32 @@ export function MaterialProvider({ children }) {
         technical_sheet: updates.technicalSheetLink || null,
       };
 
-      // Tenta incluir technical_sheet_file; se a coluna não existir ainda, faz update sem ela
+      // Preenche a empresa se o material ainda estiver sem carimbo (o
+      // trigger do banco impede trocar a empresa de registro existente).
+      const effectiveCompanyId = currentMaterial?.companyId || company?.id;
+      if (effectiveCompanyId) {
+        baseFields.company_id = effectiveCompanyId;
+      }
+
+      // Tenta incluir technical_sheet_file; se alguma coluna de migracao
+      // nao existir ainda, repete o update sem ela.
       let { error } = await supabase
         .from('materials')
         .update({ ...baseFields, technical_sheet_file: pdfUrl })
         .eq('id', id);
 
       if (error) {
-        const isColumnMissing = error.message?.includes('technical_sheet_file') ||
-          error.code === '42703';
-        if (isColumnMissing) {
-          console.warn('[MaterialContext] Coluna technical_sheet_file não existe ainda. Execute: ALTER TABLE materials ADD COLUMN technical_sheet_file text;');
+        const missingColumns = ['technical_sheet_file', 'company_id']
+          .filter((column) => isMissingColumnError(error, column));
+        if (missingColumns.length > 0) {
+          console.warn('[MaterialContext] Colunas ausentes no Supabase:', missingColumns.join(', '), '- aplique as migracoes em supabase/.');
+          const fallbackFields = withoutColumns(
+            { ...baseFields, technical_sheet_file: pdfUrl },
+            missingColumns
+          );
           ({ error } = await supabase
             .from('materials')
-            .update(baseFields)
+            .update(fallbackFields)
             .eq('id', id));
         }
         if (error) {

@@ -348,6 +348,9 @@ export const obraService = {
     const services = normalizeServiceItems(obraData.services, obraData.description);
     const newObra = {
       id: generateId(),
+      // Empresa dona da obra (multi-empresa); null = comportamento legado.
+      // normalizeObra usa spread, entao o campo e preservado nas leituras.
+      companyId: obraData.companyId || null,
       name: obraData.name?.trim() || '',
       client: obraData.client?.trim() || '',
       description: servicesToDescription(services),

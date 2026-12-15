@@ -6,6 +6,7 @@ import { storageService } from '../services/storage';
 import { useAuth } from './AuthContext';
 import { supabase } from '../services/supabase';
 import { preparePhotoForSave } from '../utils/photoProcessing';
+import { getMyCompany } from '../services/companyService';
 
 const getStoragePublicUrl = (bucket, path) => {
   const result = supabase.storage.from(bucket).getPublicUrl(path);
@@ -88,7 +89,7 @@ const ObraContext = createContext(null);
 
 // ─── Conversores entre formato do app (camelCase) e Supabase (snake_case) ────
 
-function toSupabaseRow(obra, userId) {
+function toSupabaseRow(obra, userId, companyId = null) {
   const row = {
     id: obra.id,
     name: obra.name,
@@ -113,11 +114,19 @@ function toSupabaseRow(obra, userId) {
     row.user_id = userId;
   }
 
+  // Multi-empresa: grava a empresa dona quando conhecida (da obra ou do
+  // usuario atual). Sem empresa, a linha vai como antes (legado) e o
+  // trigger do banco preenche company_id se o profile tiver empresa.
+  const effectiveCompanyId = obra.companyId || companyId;
+  if (effectiveCompanyId) {
+    row.company_id = effectiveCompanyId;
+  }
+
   return row;
 }
 
-function toSupabaseUpdateRow(obra) {
-  const { id, user_id: _userId, created_at: _createdAt, ...row } = toSupabaseRow(obra);
+function toSupabaseUpdateRow(obra, companyId = null) {
+  const { id, user_id: _userId, created_at: _createdAt, ...row } = toSupabaseRow(obra, null, companyId);
   return row;
 }
 
@@ -135,9 +144,33 @@ function isMissingServicesColumnError(error) {
   );
 }
 
+function withoutCompanyColumn(row) {
+  const { company_id: _companyId, ...rest } = row;
+  return rest;
+}
+
+function isMissingCompanyColumnError(error) {
+  const message = `${error?.message ?? ''} ${error?.details ?? ''}`;
+  return message.includes('company_id') && (
+    message.includes('column') ||
+    message.includes('schema cache') ||
+    message.includes('Could not find')
+  );
+}
+
+// Remove do payload as colunas que o banco ainda nao tem (migracao nao
+// aplicada) para repetir a operacao no formato legado, sem quebrar o sync.
+function stripMissingColumns(row, error) {
+  let nextRow = row;
+  if (isMissingServicesColumnError(error)) nextRow = withoutServicesColumn(nextRow);
+  if (isMissingCompanyColumnError(error)) nextRow = withoutCompanyColumn(nextRow);
+  return nextRow;
+}
+
 function fromSupabaseRow(row) {
   return {
     id: row.id,
+    companyId: row.company_id || null,
     name: row.name || '',
     client: row.client || '',
     description: row.description || '',
@@ -175,7 +208,12 @@ function mergeRemoteWithNewerLocal(remoteObras, localObras) {
     const localObra = localById.get(remoteObra.id);
 
     if (localObra && isNewerThan(localObra.updatedAt, remoteObra.updatedAt)) {
-      return localObra;
+      // Carimba a empresa vinda do servidor no cache local (migracao do
+      // cache antigo sem companyId), para o filtro por empresa funcionar
+      // ao trocar de conta no mesmo aparelho.
+      return localObra.companyId
+        ? localObra
+        : { ...localObra, companyId: remoteObra.companyId || null };
     }
 
     return remoteObra;
@@ -197,16 +235,25 @@ export function ObraProvider({ children }) {
   const [obras, setObras] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Empresa do usuario (null = sem empresa ou estrutura ainda nao ativada:
+  // comportamento identico ao legado). companyService tem cache curto.
+  const resolveCompanyId = useCallback(async () => {
+    if (!user?.id) return null;
+    const { data } = await getMyCompany(user.id);
+    return data?.id || null;
+  }, [user]);
+
   // Envia uma obra normalizada ao Supabase (upsert)
   const syncNewObraToSupabase = useCallback(async (obra) => {
     if (!user?.id) return;
-    const row = toSupabaseRow(obra, user.id);
+    const companyId = await resolveCompanyId();
+    const row = toSupabaseRow(obra, user.id, companyId);
     const { error } = await supabase
       .from('obras')
       .upsert(row);
-    if (error && isMissingServicesColumnError(error)) {
-      console.warn('[ObraContext] Coluna services ausente no Supabase. Aplique a migracao supabase/obras_services_migration.sql para sincronizar a lista estruturada.');
-      const { error: fallbackError } = await supabase.from('obras').upsert(withoutServicesColumn(row));
+    if (error && (isMissingServicesColumnError(error) || isMissingCompanyColumnError(error))) {
+      console.warn('[ObraContext] Coluna ausente no Supabase (services/company_id). Aplique as migracoes em supabase/ para sincronizar todos os campos.');
+      const { error: fallbackError } = await supabase.from('obras').upsert(stripMissingColumns(row, error));
       if (fallbackError) {
         console.error('[ObraContext] Erro ao sincronizar com Supabase:', fallbackError.message, fallbackError);
       }
@@ -215,22 +262,23 @@ export function ObraProvider({ children }) {
     if (error) {
       console.error('[ObraContext] Erro ao sincronizar com Supabase:', error.message, error);
     }
-  }, [user]);
+  }, [user, resolveCompanyId]);
 
   const syncExistingObraToSupabase = useCallback(async (obra) => {
     if (!user?.id || !obra?.id) return;
 
-    const row = toSupabaseUpdateRow(obra);
+    const companyId = await resolveCompanyId();
+    const row = toSupabaseUpdateRow(obra, companyId);
     let { data, error } = await supabase
       .from('obras')
       .update(row, { returning: 'representation' })
       .eq('id', obra.id);
 
-    if (error && isMissingServicesColumnError(error)) {
-      console.warn('[ObraContext] Coluna services ausente no Supabase. Aplique a migracao supabase/obras_services_migration.sql para sincronizar a lista estruturada.');
+    if (error && (isMissingServicesColumnError(error) || isMissingCompanyColumnError(error))) {
+      console.warn('[ObraContext] Coluna ausente no Supabase (services/company_id). Aplique as migracoes em supabase/ para sincronizar todos os campos.');
       ({ data, error } = await supabase
         .from('obras')
-        .update(withoutServicesColumn(row), { returning: 'representation' })
+        .update(stripMissingColumns(row, error), { returning: 'representation' })
         .eq('id', obra.id));
     }
 
@@ -241,11 +289,11 @@ export function ObraProvider({ children }) {
 
     if (Array.isArray(data) && data.length === 0) {
       console.warn(
-        '[ObraContext] Supabase nao atualizou a obra. Verifique se o usuario tem role admin em profiles e se as policies RLS de update foram aplicadas.',
+        '[ObraContext] Supabase nao atualizou a obra. Verifique se o usuario pertence a empresa dona da obra e se as policies RLS foram aplicadas.',
         { obraId: obra.id, userId: user.id, userRole: user.role }
       );
     }
-  }, [user]);
+  }, [user, resolveCompanyId]);
 
   // Remove uma obra do Supabase
   const syncDeleteToSupabase = useCallback(async (obraId) => {
@@ -273,14 +321,28 @@ export function ObraProvider({ children }) {
   const loadObras = useCallback(async () => {
     setLoading(true);
     try {
+      const companyId = await resolveCompanyId();
+
       if (user?.id) {
-        const { data, error } = await supabase
-          .from('obras')
-          .select('*')
-          .order('created_at', { ascending: false });
+        const fetchObras = (filterByCompany) => {
+          let query = supabase.from('obras').select('*');
+          if (filterByCompany && companyId) {
+            query = query.eq('company_id', companyId);
+          }
+          return query.order('created_at', { ascending: false });
+        };
+
+        let { data, error } = await fetchObras(true);
+
+        // Coluna company_id ainda nao existe: busca no formato legado.
+        if (error && isMissingCompanyColumnError(error)) {
+          ({ data, error } = await fetchObras(false));
+        }
 
         if (!error && data) {
-          // Salva no AsyncStorage para que a normalização do obraService funcione
+          // Salva no AsyncStorage para que a normalização do obraService funcione.
+          // O merge preserva no aparelho obras locais de outra empresa
+          // (troca de conta); o filtro por empresa e aplicado no estado.
           const remoteObras = data.map(fromSupabaseRow);
           const localObras = await storageService.getObras();
           await storageService.saveObras(mergeRemoteWithNewerLocal(remoteObras, localObras));
@@ -291,13 +353,20 @@ export function ObraProvider({ children }) {
 
       // Sempre normaliza via obraService (sincroniza materiais com catálogo, resolve status etc.)
       const normalized = await obraService.getObras();
-      setObras(normalized);
+      // Com empresa conhecida, nao mostra obra carimbada de outra empresa
+      // (cache de outra conta no mesmo aparelho). Obra local sem carimbo
+      // (legado/offline) continua visivel, como antes.
+      setObras(
+        companyId
+          ? normalized.filter((obra) => !obra.companyId || obra.companyId === companyId)
+          : normalized
+      );
     } catch (error) {
       console.error('[ObraContext] Erro ao carregar obras:', error);
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, resolveCompanyId]);
 
   useEffect(() => {
     loadObras();
@@ -315,7 +384,11 @@ export function ObraProvider({ children }) {
   // ─── Obras ────────────────────────────────────────────────────────────────
 
   const addObra = async (obraData) => {
-    const newObra = await obraService.createObra(obraData);
+    const companyId = await resolveCompanyId();
+    const newObra = await obraService.createObra({
+      ...obraData,
+      companyId: obraData.companyId || companyId,
+    });
     await syncNewObraToSupabase(newObra);
     await loadObras();
     return newObra;

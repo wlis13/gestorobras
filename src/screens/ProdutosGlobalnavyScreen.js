@@ -107,10 +107,13 @@ const clampStepIndex = (value, stepsLength) => {
   return Math.max(0, Math.min(numeric, Math.max(stepsLength, 0)));
 };
 
-export default function ProdutosGlobalnavyScreen() {
+export default function ProdutosGlobalnavyScreen({ route }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
-  const [mode, setMode] = useState('academy');
+  // 'Cursos' (todas as empresas/usuários logados) abre só a trilha do curso;
+  // o catálogo Globalnavy (modo 'explore') continua restrito a admin.
+  const isCursosEntry = route?.params?.access === 'cursos';
+  const [mode, setMode] = useState(route?.params?.initialMode === 'explore' ? 'explore' : 'academy');
   const [search, setSearch] = useState('');
   const [quickFilter, setQuickFilter] = useState('all');
   const [category, setCategory] = useState('Todas');
@@ -551,6 +554,8 @@ export default function ProdutosGlobalnavyScreen() {
   };
 
   const renderModeSwitch = (variant = 'light') => {
+    // Sem o alternador, usuário não-admin em Cursos não chega ao catálogo.
+    if (!isAdmin) return null;
     const academyActive = mode === 'academy';
     const exploreActive = mode === 'explore';
     const dark = variant === 'dark';
@@ -565,7 +570,7 @@ export default function ProdutosGlobalnavyScreen() {
           }}
         >
           <Ionicons name="school-outline" size={16} color={academyActive ? '#FFFFFF' : colors.secondary} />
-          <Text style={[styles.modeButtonText, academyActive && styles.modeButtonTextActive]}>Academy</Text>
+          <Text style={[styles.modeButtonText, academyActive && styles.modeButtonTextActive]}>Cursos</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.modeButton, exploreActive && styles.modeButtonActive]}
@@ -935,8 +940,8 @@ export default function ProdutosGlobalnavyScreen() {
           {renderModeSwitch('dark')}
           <View style={styles.academyHeroBody}>
             <View>
-              <Text style={styles.academyTitle}>Globalnavy Academy</Text>
-              <Text style={styles.academySubtitle}>Curso guiado pelos produtos Globalnavy, PDFs, PVP 2026 e fichas técnicas.</Text>
+              <Text style={styles.academyTitle}>Curso de Revestimento Epóxi</Text>
+              <Text style={styles.academySubtitle}>Curso guiado com materiais, PDFs e fichas técnicas.</Text>
             </View>
             <Animated.View style={[styles.heroCoach, { transform: [{ scale: coachScale }] }]}>
               <Ionicons name="school-outline" size={34} color="#FFFFFF" />
@@ -1000,16 +1005,18 @@ export default function ProdutosGlobalnavyScreen() {
 
         <View style={styles.pathHeader}>
           <Text style={styles.pathTitle}>Trilha de estudo</Text>
-          <TouchableOpacity
-            style={styles.pathExploreButton}
-            onPress={() => {
-              playSound('tap');
-              setMode('explore');
-            }}
-          >
-            <Ionicons name="search-outline" size={15} color={colors.secondary} />
-            <Text style={styles.pathExploreText}>Consultar produtos</Text>
-          </TouchableOpacity>
+          {isAdmin ? (
+            <TouchableOpacity
+              style={styles.pathExploreButton}
+              onPress={() => {
+                playSound('tap');
+                setMode('explore');
+              }}
+            >
+              <Ionicons name="search-outline" size={15} color={colors.secondary} />
+              <Text style={styles.pathExploreText}>Consultar produtos</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <View style={styles.pathWrap}>
@@ -1064,7 +1071,7 @@ export default function ProdutosGlobalnavyScreen() {
     </>
   );
 
-  if (!isAdmin) {
+  if (!isAdmin && !isCursosEntry) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         <View style={styles.denied}>
@@ -1078,7 +1085,7 @@ export default function ProdutosGlobalnavyScreen() {
     );
   }
 
-  if (mode === 'academy') {
+  if (mode === 'academy' || !isAdmin) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         {renderAcademy()}

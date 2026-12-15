@@ -10,17 +10,168 @@ import {
   todayPT,
 } from './utils';
 
+// Empresa padrão (fallback). Quando form.company é informado, cada campo
+// presente substitui o correspondente abaixo; campos ausentes/vazios usam
+// este fallback. Sem form.company, a saída é idêntica à anterior.
 const COMPANY = {
   name: 'GRUPO BSS',
+  displayName: 'Grupo BSS',
   legalName: 'Genuíno Chão Lda',
   address: 'Rua Costa Azul, Casal Henrique nº1',
   postal: '2970-643 Sesimbra',
+  fullAddress: 'Avenida Costa Azul, Casal Henrique, nº 1, 2970-643 Sesimbra',
   site: 'www.grupobss.pt',
   email: 'geral@grupobss.pt',
   phone: '934654132',
+  phoneDisplay: '+351 934 654 132',
+  tagline: 'Revestimentos e Decorações',
 };
 
 const DEFAULT_DOCUMENT_TITLE = 'Orçamento Grupo BSS';
+
+// Logos locais que os templates usavam fixos. Servem de fallback do
+// placeholder {{COMPANY_LOGO}} por template (cada layout tinha um logo
+// próprio) e são convertidos para data URI por inlineLocalImages.
+const DEFAULT_LOGO_PATHS = [
+  '../image/logo-BSS.png',
+  '../image/Bss-logo-retangular.png',
+  '../image/Loco-retangular.png',
+];
+
+// Logo local que cada layout usava antes do placeholder {{COMPANY_LOGO}}.
+// O layout industrial não tinha logo: sem logo da empresa, continua sem.
+const DEFAULT_LOGO_BY_LAYOUT = {
+  modern: '../image/Loco-retangular.png',
+  premium: '../image/logo-BSS.png',
+  industrial: '',
+  commercial: '../image/Bss-logo-retangular.png',
+  mobile: '../image/logo-BSS.png',
+};
+
+const firstClean = (...values) => {
+  for (const value of values) {
+    const text = clean(value);
+    if (text) return text;
+  }
+  return '';
+};
+
+// Aceita form.company nos formatos camelCase e snake_case (ex.: linha do
+// Supabase): { name, legalName/legal_name, address, postalCode/postal_code,
+// city, phone, email, website/site, logoDataUri, logoUrl/logo_url,
+// tagline/slogan, documentTitle }.
+const resolveCompany = (form) => {
+  const company =
+    form?.company && typeof form.company === 'object' ? form.company : null;
+
+  if (!company) {
+    return {
+      name: COMPANY.name,
+      displayName: COMPANY.displayName,
+      legalName: COMPANY.legalName,
+      address: COMPANY.address,
+      postal: COMPANY.postal,
+      fullAddress: COMPANY.fullAddress,
+      site: COMPANY.site,
+      email: COMPANY.email,
+      phone: COMPANY.phone,
+      phoneDisplay: COMPANY.phoneDisplay,
+      tagline: COMPANY.tagline,
+      documentTitle: DEFAULT_DOCUMENT_TITLE,
+      logoDataUri: '',
+      logoUrl: '',
+    };
+  }
+
+  const name = firstClean(company.name, company.nome);
+  const address = firstClean(company.address, company.endereco);
+  const postalCode = firstClean(company.postalCode, company.postal_code);
+  const city = firstClean(company.city, company.cidade);
+  const postal = [postalCode, city].filter(Boolean).join(' ');
+  const phone = firstClean(company.phone, company.telefone);
+
+  return {
+    name: name || COMPANY.name,
+    displayName: name || COMPANY.displayName,
+    legalName:
+      firstClean(company.legalName, company.legal_name, company.razaoSocial) ||
+      COMPANY.legalName,
+    address: address || COMPANY.address,
+    postal: postal || COMPANY.postal,
+    fullAddress:
+      [address, postal].filter(Boolean).join(', ') || COMPANY.fullAddress,
+    site:
+      firstClean(company.website, company.site, company.url) || COMPANY.site,
+    email: firstClean(company.email) || COMPANY.email,
+    phone: phone || COMPANY.phone,
+    phoneDisplay: phone || COMPANY.phoneDisplay,
+    tagline:
+      firstClean(company.tagline, company.slogan, company.subtitle) ||
+      COMPANY.tagline,
+    documentTitle:
+      firstClean(company.documentTitle, company.document_title) ||
+      (name ? `Orçamento ${name}` : DEFAULT_DOCUMENT_TITLE),
+    logoDataUri: firstClean(company.logoDataUri, company.logo_data_uri),
+    logoUrl: firstClean(company.logoUrl, company.logo_url, company.logo),
+  };
+};
+
+const isValidLogoDataUri = (value) =>
+  /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+$/i.test(clean(value));
+
+const isHttpUrl = (value) => /^https?:\/\//i.test(clean(value));
+
+const LOGO_FETCH_TIMEOUT_MS = 8000;
+const LOGO_MAX_BYTES = 3 * 1024 * 1024;
+
+// Baixa o logo remoto e converte para data URI (fetch + FileReader, ambos
+// disponíveis no React Native). Em qualquer falha devolve a URL original,
+// que o WebView do PDF tenta carregar direto.
+const fetchLogoAsDataUri = async (logoUrl) => {
+  if (!isHttpUrl(logoUrl) || typeof fetch !== 'function') return logoUrl;
+
+  try {
+    const response = await Promise.race([
+      fetch(logoUrl),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('logo timeout')), LOGO_FETCH_TIMEOUT_MS)
+      ),
+    ]);
+    if (!response?.ok) return logoUrl;
+
+    const blob = await response.blob();
+    if (!blob || (blob.type && !blob.type.startsWith('image/'))) return logoUrl;
+    if (blob.size && blob.size > LOGO_MAX_BYTES) return logoUrl;
+    if (typeof FileReader !== 'function') return logoUrl;
+
+    const dataUri = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('logo read'));
+      reader.readAsDataURL(blob);
+    });
+
+    return isValidLogoDataUri(dataUri) ? clean(dataUri) : logoUrl;
+  } catch {
+    return logoUrl;
+  }
+};
+
+// Valor final de {{COMPANY_LOGO}}: data URI da empresa, URL da empresa
+// (convertida quando possível) ou o logo local que o template já usava.
+const resolveCompanyLogo = async (company, layout, template) => {
+  if (isValidLogoDataUri(company.logoDataUri)) return clean(company.logoDataUri);
+  if (company.logoUrl) return fetchLogoAsDataUri(company.logoUrl);
+  if (layout?.id && layout.id in DEFAULT_LOGO_BY_LAYOUT) {
+    return DEFAULT_LOGO_BY_LAYOUT[layout.id];
+  }
+  return DEFAULT_LOGO_PATHS.find((path) => template.includes(path)) || '';
+};
+
+// Remove <img> cujo src ficou vazio (ex.: layout industrial sem logo da
+// empresa), para não aparecer ícone de imagem quebrada no PDF.
+const removeEmptyLogoImages = (html) =>
+  html.replace(/<img\b[^>]*\bsrc=["']\s*["'][^>]*>/gi, '');
 
 const IMAGE_ASSETS = {
   '../image/Bss-logo-retangular.png': {
@@ -329,18 +480,26 @@ export async function generateHtmlPdfFromLayout(form, layout) {
   assertTextAssetLoaded(template, layout.templateFileName || 'template.html');
 
   const budgetNumber = formatBudgetNumber(form.numero, form.ano);
-  const html = replacePlaceholders(removeDynamicImageSections(template), {
+  const company = resolveCompany(form);
+  const companyLogo = await resolveCompanyLogo(company, layout, template);
+  const html = removeEmptyLogoImages(replacePlaceholders(removeDynamicImageSections(template), {
     LAYOUT_NAME: escapeHtml(layout.title),
-    DOCUMENT_TITLE: escapeHtml(DEFAULT_DOCUMENT_TITLE),
+    DOCUMENT_TITLE: escapeHtml(company.documentTitle),
     BUDGET_NUMBER: escapeHtml(budgetNumber),
     DATE: escapeHtml(clean(form.data) || todayPT()),
-    COMPANY_NAME: escapeHtml(COMPANY.name),
-    COMPANY_LEGAL_NAME: escapeHtml(COMPANY.legalName),
-    COMPANY_ADDRESS: escapeHtml(COMPANY.address),
-    COMPANY_POSTAL: escapeHtml(COMPANY.postal),
-    COMPANY_SITE: escapeHtml(COMPANY.site),
-    COMPANY_EMAIL: escapeHtml(COMPANY.email),
-    COMPANY_PHONE: escapeHtml(COMPANY.phone),
+    COMPANY_NAME: escapeHtml(company.name),
+    COMPANY_DISPLAY_NAME: escapeHtml(company.displayName),
+    COMPANY_LEGAL_NAME: escapeHtml(company.legalName),
+    COMPANY_ADDRESS: escapeHtml(company.address),
+    COMPANY_POSTAL: escapeHtml(company.postal),
+    COMPANY_FULL_ADDRESS: escapeHtml(company.fullAddress),
+    COMPANY_SITE: escapeHtml(company.site),
+    COMPANY_WEBSITE: escapeHtml(company.site),
+    COMPANY_EMAIL: escapeHtml(company.email),
+    COMPANY_PHONE: escapeHtml(company.phone),
+    COMPANY_PHONE_DISPLAY: escapeHtml(company.phoneDisplay),
+    COMPANY_TAGLINE: escapeHtml(company.tagline),
+    COMPANY_LOGO: escapeHtml(companyLogo),
     CLIENT_NAME: escapeHtml(form.clienteNome),
     CLIENT_ADDRESS: escapeHtml(form.clienteEndereco),
     CLIENT_POSTAL: escapeHtml(form.clientePostal),
@@ -358,7 +517,7 @@ export async function generateHtmlPdfFromLayout(form, layout) {
     PAYMENT: renderText(form.pagamento),
     NOTES: renderText(form.notas),
     IMAGES: '',
-  });
+  }));
   const pdfHtml = await prepareHtmlForPdf(html);
 
   const result = await generatePDF({

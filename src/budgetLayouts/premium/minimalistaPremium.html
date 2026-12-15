@@ -566,9 +566,9 @@
         <div class="sidebar-cell">
           <div class="sidebar">
             <div class="sidebar-brand">
-              <img src="../image/logo-BSS.png" alt="Grupo BSS">
+              <img src="{{COMPANY_LOGO}}" alt="{{COMPANY_DISPLAY_NAME}}">
               <div class="brand">{{COMPANY_NAME}}</div>
-              <div class="subtitle">Revestimentos e Decorações</div>
+              <div class="subtitle">{{COMPANY_TAGLINE}}</div>
             </div>
 
             <div class="sidebar-section">
@@ -619,7 +619,7 @@
             </div>
 
             <div class="sidebar-footer">
-              <p>www.grupobss.pt<br>+351 934 654 132</p>
+              <p>{{COMPANY_WEBSITE}}<br>{{COMPANY_PHONE_DISPLAY}}</p>
             </div>
           </div>
         </div>
@@ -633,7 +633,7 @@
               <div class="header-title">
                 <h1>
                   <i data-lucide="file-text" style="width: 20px; height: 20px; color: var(--primary);"></i>
-                  Orçamento Grupo BSS
+                  {{DOCUMENT_TITLE}}
                 </h1>
               </div>
               <div class="status-badge">
@@ -765,7 +765,7 @@
                 <h2>Assinaturas</h2>
               </div>
               <div class="signatures-row">
-                <div class="signature-box">Assinatura Grupo BSS</div>
+                <div class="signature-box">Assinatura {{COMPANY_DISPLAY_NAME}}</div>
                 <div class="signature-box">Assinatura Cliente</div>
               </div>
             </div>

@@ -511,7 +511,7 @@
 
     <header class="header">
       <div class="logo-container">
-        <img src="../image/Loco-retangular.png" alt="Grupo BSS">
+        <img src="{{COMPANY_LOGO}}" alt="{{COMPANY_DISPLAY_NAME}}">
       </div>
       <div class="doc-meta">
         <strong>
@@ -526,7 +526,7 @@
     </header>
 
     <section class="hero">
-      <h1>Orçamento Grupo BSS</h1>
+      <h1>{{DOCUMENT_TITLE}}</h1>
       <p>
         <i data-lucide="layout" style="width: 18px; height: 18px;"></i>
         Ao seu lado em cada etapa.
@@ -640,26 +640,26 @@
     </section>
 
     <section class="signatures">
-      <div>Assinatura Grupo BSS</div>
+      <div>Assinatura {{COMPANY_DISPLAY_NAME}}</div>
       <div>Assinatura Cliente</div>
     </section>
 
     <footer>
       <span>
         <i data-lucide="map-pin" style="width: 14px; height: 14px;"></i>
-        Avenida Costa Azul, Casal Henrique, nº 1, 2970-643 Sesimbra
+        {{COMPANY_FULL_ADDRESS}}
       </span>
       <span>
         <i data-lucide="globe" style="width: 14px; height: 14px;"></i>
-        www.grupobss.pt
+        {{COMPANY_WEBSITE}}
       </span>
       <span>
         <i data-lucide="mail" style="width: 14px; height: 14px;"></i>
-        geral@grupobss.pt
+        {{COMPANY_EMAIL}}
       </span>
       <span>
         <i data-lucide="phone" style="width: 14px; height: 14px;"></i>
-        +351 934 654 132
+        {{COMPANY_PHONE_DISPLAY}}
       </span>
     </footer>
 
