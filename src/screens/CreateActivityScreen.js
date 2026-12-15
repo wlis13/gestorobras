@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet,
-  Alert, KeyboardAvoidingView, Platform, TouchableOpacity, Modal,
+  View, Text, StyleSheet,
+  Alert, Platform, TouchableOpacity, Modal,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,8 @@ import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import { colors } from '../styles/globalStyles';
+import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
+import { useTheme } from '../context/ThemeContext';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -178,6 +180,7 @@ function TimeField({
 // ─── Tela principal ───────────────────────────────────────────────────────────
 
 export default function CreateActivityScreen({ route, navigation }) {
+  const { colors: themeColors } = useTheme();
   const { obraId, activity } = route.params;
   const isEditing = !!activity;
 
@@ -255,16 +258,11 @@ export default function CreateActivityScreen({ route, navigation }) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.background }} edges={['bottom']}>
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="flash-outline" size={16} color={colors.text} />
@@ -359,8 +357,7 @@ export default function CreateActivityScreen({ route, navigation }) {
               disabled={loading}
             />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

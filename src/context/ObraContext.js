@@ -1,12 +1,11 @@
 // src/context/ObraContext.js
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { AppState } from 'react-native';
 import { obraService } from '../services/obraService';
 import { storageService } from '../services/storage';
 import { useAuth } from './AuthContext';
 import { supabase } from '../services/supabase';
 import { preparePhotoForSave } from '../utils/photoProcessing';
-import { getMyCompany } from '../services/companyService';
 
 const getStoragePublicUrl = (bucket, path) => {
   const result = supabase.storage.from(bucket).getPublicUrl(path);
@@ -114,12 +113,12 @@ function toSupabaseRow(obra, userId, companyId = null) {
     row.user_id = userId;
   }
 
-  // Multi-empresa: grava a empresa dona quando conhecida (da obra ou do
-  // usuario atual). Sem empresa, a linha vai como antes (legado) e o
-  // trigger do banco preenche company_id se o profile tiver empresa.
-  const effectiveCompanyId = obra.companyId || companyId;
-  if (effectiveCompanyId) {
-    row.company_id = effectiveCompanyId;
+  // Multi-empresa: a empresa dona e sempre a empresa confirmada do
+  // usuario atual. Um companyId divergente vindo da obra (cache de outra
+  // conta) nunca e gravado. Sem empresa confirmada nao ha sincronizacao:
+  // quem chama bloqueia antes (requireCompany).
+  if (companyId) {
+    row.company_id = companyId;
   }
 
   return row;
@@ -144,26 +143,13 @@ function isMissingServicesColumnError(error) {
   );
 }
 
-function withoutCompanyColumn(row) {
-  const { company_id: _companyId, ...rest } = row;
-  return rest;
-}
-
-function isMissingCompanyColumnError(error) {
-  const message = `${error?.message ?? ''} ${error?.details ?? ''}`;
-  return message.includes('company_id') && (
-    message.includes('column') ||
-    message.includes('schema cache') ||
-    message.includes('Could not find')
-  );
-}
-
-// Remove do payload as colunas que o banco ainda nao tem (migracao nao
-// aplicada) para repetir a operacao no formato legado, sem quebrar o sync.
+// Remove do payload apenas a coluna services, se a migracao dela ainda
+// nao foi aplicada. company_id NUNCA e removido: gravar obra sem empresa
+// recriaria o vazamento entre contas; se a coluna faltar, a operacao
+// falha e o gate de onboarding/bloqueio trata o estado.
 function stripMissingColumns(row, error) {
   let nextRow = row;
   if (isMissingServicesColumnError(error)) nextRow = withoutServicesColumn(nextRow);
-  if (isMissingCompanyColumnError(error)) nextRow = withoutCompanyColumn(nextRow);
   return nextRow;
 }
 
@@ -200,26 +186,25 @@ function isNewerThan(dateA, dateB) {
   return timeA > timeB;
 }
 
-function mergeRemoteWithNewerLocal(remoteObras, localObras) {
-  const localById = new Map(localObras.map((obra) => [obra.id, obra]));
+function mergeRemoteWithNewerLocal(remoteObras, localObras, companyId) {
+  // O cache local ja e isolado por usuario+empresa (cacheScope), mas a
+  // defesa e dupla: obra carimbada de outra empresa nunca entra, nem no
+  // estado nem de volta no cache.
+  const scopedLocal = localObras
+    .filter((obra) => !obra.companyId || obra.companyId === companyId)
+    .map((obra) => (obra.companyId ? obra : { ...obra, companyId }));
+  const localById = new Map(scopedLocal.map((obra) => [obra.id, obra]));
   const remoteIds = new Set(remoteObras.map((obra) => obra.id));
 
   const merged = remoteObras.map((remoteObra) => {
     const localObra = localById.get(remoteObra.id);
-
     if (localObra && isNewerThan(localObra.updatedAt, remoteObra.updatedAt)) {
-      // Carimba a empresa vinda do servidor no cache local (migracao do
-      // cache antigo sem companyId), para o filtro por empresa funcionar
-      // ao trocar de conta no mesmo aparelho.
-      return localObra.companyId
-        ? localObra
-        : { ...localObra, companyId: remoteObra.companyId || null };
+      return { ...localObra, companyId };
     }
-
     return remoteObra;
   });
 
-  localObras.forEach((localObra) => {
+  scopedLocal.forEach((localObra) => {
     if (!remoteIds.has(localObra.id)) {
       merged.push(localObra);
     }
@@ -231,27 +216,40 @@ function mergeRemoteWithNewerLocal(remoteObras, localObras) {
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
 export function ObraProvider({ children }) {
-  const { user } = useAuth();
+  const { user, company, companyStatus } = useAuth();
   const [obras, setObras] = useState([]);
   const [loading, setLoading] = useState(true);
+  const loadGenerationRef = useRef(0);
 
-  // Empresa do usuario (null = sem empresa ou estrutura ainda nao ativada:
-  // comportamento identico ao legado). companyService tem cache curto.
-  const resolveCompanyId = useCallback(async () => {
-    if (!user?.id) return null;
-    const { data } = await getMyCompany(user.id);
-    return data?.id || null;
-  }, [user]);
+  // Empresa confirmada pelo AuthContext (fonte unica). Sem empresa
+  // confirmada nao existe leitura nem escrita de obras: nada de fallback
+  // legado buscando/mostrando dados de outra empresa.
+  const companyId = companyStatus === 'ready' ? company?.id || null : null;
+
+  const requireCompanyId = useCallback(() => {
+    if (!user?.id || !companyId) {
+      throw new Error(
+        'Cadastre sua empresa ou entre com um código de convite antes de acessar as obras.'
+      );
+    }
+    return companyId;
+  }, [user?.id, companyId]);
+
+  // Troca de conta/empresa: limpa a lista na hora, antes de recarregar,
+  // para a tela nunca mostrar obras da conta anterior.
+  useEffect(() => {
+    setObras([]);
+  }, [user?.id, companyId]);
 
   // Envia uma obra normalizada ao Supabase (upsert)
   const syncNewObraToSupabase = useCallback(async (obra) => {
-    if (!user?.id) return;
-    const companyId = await resolveCompanyId();
+    if (!user?.id || !companyId) return;
+    if (obra?.companyId && obra.companyId !== companyId) return;
     const row = toSupabaseRow(obra, user.id, companyId);
     const { error } = await supabase
       .from('obras')
       .upsert(row);
-    if (error && (isMissingServicesColumnError(error) || isMissingCompanyColumnError(error))) {
+    if (error && isMissingServicesColumnError(error)) {
       console.warn('[ObraContext] Coluna ausente no Supabase (services/company_id). Aplique as migracoes em supabase/ para sincronizar todos os campos.');
       const { error: fallbackError } = await supabase.from('obras').upsert(stripMissingColumns(row, error));
       if (fallbackError) {
@@ -262,19 +260,19 @@ export function ObraProvider({ children }) {
     if (error) {
       console.error('[ObraContext] Erro ao sincronizar com Supabase:', error.message, error);
     }
-  }, [user, resolveCompanyId]);
+  }, [user, companyId]);
 
   const syncExistingObraToSupabase = useCallback(async (obra) => {
-    if (!user?.id || !obra?.id) return;
+    if (!user?.id || !obra?.id || !companyId) return;
+    if (obra.companyId && obra.companyId !== companyId) return;
 
-    const companyId = await resolveCompanyId();
     const row = toSupabaseUpdateRow(obra, companyId);
     let { data, error } = await supabase
       .from('obras')
       .update(row, { returning: 'representation' })
       .eq('id', obra.id);
 
-    if (error && (isMissingServicesColumnError(error) || isMissingCompanyColumnError(error))) {
+    if (error && isMissingServicesColumnError(error)) {
       console.warn('[ObraContext] Coluna ausente no Supabase (services/company_id). Aplique as migracoes em supabase/ para sincronizar todos os campos.');
       ({ data, error } = await supabase
         .from('obras')
@@ -293,21 +291,21 @@ export function ObraProvider({ children }) {
         { obraId: obra.id, userId: user.id, userRole: user.role }
       );
     }
-  }, [user, resolveCompanyId]);
+  }, [user, companyId]);
 
   // Remove uma obra do Supabase
   const syncDeleteToSupabase = useCallback(async (obraId) => {
-    if (!user?.id) return;
+    if (!user?.id || !companyId) return;
     const { error } = await supabase.from('obras').delete().eq('id', obraId);
     if (error) {
       console.error('[ObraContext] Erro ao deletar no Supabase:', error.message);
     }
-  }, [user]);
+  }, [user, companyId]);
 
   // Após operações em sub-entidades (activity/photo/document/material):
   // lê a obra atualizada do AsyncStorage (já normalizada) e sincroniza com Supabase
   const syncObraAfterSubChange = useCallback(async (obraId) => {
-    if (!user?.id) return;
+    if (!user?.id || !companyId) return;
     try {
       const all = await obraService.getObras();
       const obra = all.find((o) => o.id === obraId);
@@ -315,58 +313,60 @@ export function ObraProvider({ children }) {
     } catch (err) {
       console.error('[ObraContext] Erro ao sincronizar pós-operação:', err);
     }
-  }, [user, syncExistingObraToSupabase]);
+  }, [user, companyId, syncExistingObraToSupabase]);
 
-  // Carrega obras: Supabase → AsyncStorage → normalization → estado
+  // Carrega obras SOMENTE da empresa confirmada do usuario.
+  // Sem empresa (onboarding/bloqueio/deslogado): lista vazia, sem
+  // consultar servidor nem cache. Nunca busca sem filtro de empresa.
   const loadObras = useCallback(async () => {
+    const generation = loadGenerationRef.current + 1;
+    loadGenerationRef.current = generation;
+    const isCurrent = () => loadGenerationRef.current === generation;
+
+    if (!user?.id || !companyId) {
+      setObras([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
-      const companyId = await resolveCompanyId();
+      const { data, error } = await supabase
+        .from('obras')
+        .select('*')
+        .eq('company_id', companyId)
+        .order('created_at', { ascending: false });
 
-      if (user?.id) {
-        const fetchObras = (filterByCompany) => {
-          let query = supabase.from('obras').select('*');
-          if (filterByCompany && companyId) {
-            query = query.eq('company_id', companyId);
-          }
-          return query.order('created_at', { ascending: false });
-        };
+      if (!isCurrent()) return;
 
-        let { data, error } = await fetchObras(true);
-
-        // Coluna company_id ainda nao existe: busca no formato legado.
-        if (error && isMissingCompanyColumnError(error)) {
-          ({ data, error } = await fetchObras(false));
-        }
-
-        if (!error && data) {
-          // Salva no AsyncStorage para que a normalização do obraService funcione.
-          // O merge preserva no aparelho obras locais de outra empresa
-          // (troca de conta); o filtro por empresa e aplicado no estado.
-          const remoteObras = data.map(fromSupabaseRow);
-          const localObras = await storageService.getObras();
-          await storageService.saveObras(mergeRemoteWithNewerLocal(remoteObras, localObras));
-        } else if (error) {
-          console.warn('[ObraContext] Supabase indisponível, usando AsyncStorage:', error.message);
-        }
+      if (!error && data) {
+        // Salva no cache isolado usuario+empresa para a normalizacao do
+        // obraService. Merge so dentro do escopo (ver funcao acima).
+        const remoteObras = data
+          .map(fromSupabaseRow)
+          .filter((obra) => obra.companyId === companyId);
+        const localObras = await storageService.getObras();
+        if (!isCurrent()) return;
+        await storageService.saveObras(
+          mergeRemoteWithNewerLocal(remoteObras, localObras, companyId)
+        );
+      } else if (error) {
+        // Inclui coluna company_id ausente: sem filtro nao ha busca.
+        // Cai para o cache isolado desta empresa (offline), nunca para
+        // uma listagem geral/legada.
+        console.warn('[ObraContext] Supabase indisponível, usando cache da empresa:', error.message);
       }
 
-      // Sempre normaliza via obraService (sincroniza materiais com catálogo, resolve status etc.)
       const normalized = await obraService.getObras();
-      // Com empresa conhecida, nao mostra obra carimbada de outra empresa
-      // (cache de outra conta no mesmo aparelho). Obra local sem carimbo
-      // (legado/offline) continua visivel, como antes.
-      setObras(
-        companyId
-          ? normalized.filter((obra) => !obra.companyId || obra.companyId === companyId)
-          : normalized
-      );
+      if (!isCurrent()) return;
+      setObras(normalized.filter((obra) => obra.companyId === companyId));
     } catch (error) {
       console.error('[ObraContext] Erro ao carregar obras:', error);
+      if (isCurrent()) setObras([]);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [user, resolveCompanyId]);
+  }, [user?.id, companyId]);
 
   useEffect(() => {
     loadObras();
@@ -384,10 +384,10 @@ export function ObraProvider({ children }) {
   // ─── Obras ────────────────────────────────────────────────────────────────
 
   const addObra = async (obraData) => {
-    const companyId = await resolveCompanyId();
+    const scopedCompanyId = requireCompanyId();
     const newObra = await obraService.createObra({
       ...obraData,
-      companyId: obraData.companyId || companyId,
+      companyId: scopedCompanyId,
     });
     await syncNewObraToSupabase(newObra);
     await loadObras();
@@ -395,7 +395,11 @@ export function ObraProvider({ children }) {
   };
 
   const updateObra = async (id, updates) => {
-    const updated = await obraService.updateObra(id, updates);
+    const scopedCompanyId = requireCompanyId();
+    const updated = await obraService.updateObra(id, {
+      ...updates,
+      companyId: scopedCompanyId,
+    });
     if (updated) {
       setObras((current) => current.map((obra) => (obra.id === id ? updated : obra)));
       await syncExistingObraToSupabase(updated);
@@ -404,16 +408,19 @@ export function ObraProvider({ children }) {
   };
 
   const removeObra = async (id) => {
+    requireCompanyId();
     await obraService.deleteObra(id);
     await syncDeleteToSupabase(id);
     await loadObras();
   };
 
-  const getObra = (id) => obras.find((o) => o.id === id) || null;
+  const getObra = (id) =>
+    companyId ? obras.find((o) => o.id === id && o.companyId === companyId) || null : null;
 
   // ─── Documentos ──────────────────────────────────────────────────────────
 
   const addDocumentToObra = async (obraId, document) => {
+    requireCompanyId();
     let documentUri = document.uri;
 
     if (user?.id && document.uri) {
@@ -431,12 +438,14 @@ export function ObraProvider({ children }) {
   };
 
   const updateDocumentInObra = async (obraId, documentId, updates) => {
+    requireCompanyId();
     await obraService.updateDocument(obraId, documentId, updates);
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
   const removeDocumentFromObra = async (obraId, documentId) => {
+    requireCompanyId();
     await obraService.removeDocument(obraId, documentId);
     await syncObraAfterSubChange(obraId);
     await loadObras();
@@ -445,18 +454,21 @@ export function ObraProvider({ children }) {
   // ─── Atividades ──────────────────────────────────────────────────────────
 
   const addActivityToObra = async (obraId, activity) => {
+    requireCompanyId();
     await obraService.addActivity(obraId, activity);
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
   const updateActivityInObra = async (obraId, activityId, updates) => {
+    requireCompanyId();
     await obraService.updateActivity(obraId, activityId, updates);
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
   const removeActivityFromObra = async (obraId, activityId) => {
+    requireCompanyId();
     await obraService.removeActivity(obraId, activityId);
     await syncObraAfterSubChange(obraId);
     await loadObras();
@@ -465,6 +477,7 @@ export function ObraProvider({ children }) {
   // ─── Fotos ───────────────────────────────────────────────────────────────
 
   const addPhotoToObra = async (obraId, photo) => {
+    requireCompanyId();
     let preparedPhoto = {
       uri: photo.uri,
       thumbnailUri: photo.thumbnailUri ?? null,
@@ -495,12 +508,14 @@ export function ObraProvider({ children }) {
   };
 
   const updatePhotoInObra = async (obraId, photoId, updates) => {
+    requireCompanyId();
     await obraService.updatePhoto(obraId, photoId, updates);
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
   const removePhotoFromObra = async (obraId, photoId) => {
+    requireCompanyId();
     await obraService.removePhoto(obraId, photoId);
     await syncObraAfterSubChange(obraId);
     await loadObras();
@@ -509,18 +524,21 @@ export function ObraProvider({ children }) {
   // ─── Materiais da obra ───────────────────────────────────────────────────
 
   const addMaterialToObra = async (obraId, material) => {
+    requireCompanyId();
     await obraService.addMaterial(obraId, material);
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
   const updateMaterialInObra = async (obraId, materialId, updates) => {
+    requireCompanyId();
     await obraService.updateMaterial(obraId, materialId, updates);
     await syncObraAfterSubChange(obraId);
     await loadObras();
   };
 
   const removeMaterialFromObra = async (obraId, materialId) => {
+    requireCompanyId();
     await obraService.removeMaterial(obraId, materialId);
     await syncObraAfterSubChange(obraId);
     await loadObras();

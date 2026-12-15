@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
   View,
 } from 'react-native';
-import { colors } from '../styles/globalStyles';
+import { useTheme } from '../context/ThemeContext';
 
 /**
  * Botão reutilizável com suporte a variantes, loading e ícone
@@ -24,13 +24,33 @@ export default function Button({
   style,
   textStyle,
 }) {
+  const { colors } = useTheme();
   const isDisabled = disabled || loading;
+
+  const variantStyle =
+    variant === 'secondary'
+      ? { backgroundColor: colors.secondary }
+      : variant === 'outline'
+        ? { backgroundColor: 'transparent', borderWidth: 2, borderColor: colors.primary }
+        : variant === 'danger'
+          ? { backgroundColor: colors.danger }
+          : variant === 'accent'
+            ? { backgroundColor: colors.accent }
+            : { backgroundColor: colors.primary };
+  const variantTextStyle =
+    variant === 'outline'
+      ? { color: colors.primary }
+      : variant === 'accent'
+        ? { color: colors.onAccent }
+        : variant === 'secondary'
+          ? { color: colors.onSecondary }
+          : { color: colors.onPrimary };
 
   return (
     <TouchableOpacity
       style={[
         styles.base,
-        styles[variant] || styles.primary,
+        variantStyle,
         isDisabled && styles.disabled,
         style,
       ]}
@@ -40,7 +60,7 @@ export default function Button({
     >
       {loading ? (
         <ActivityIndicator
-          color={variant === 'outline' ? colors.primary : '#FFFFFF'}
+          color={variant === 'outline' ? colors.primary : variant === 'accent' ? colors.onAccent : '#FFFFFF'}
           size="small"
         />
       ) : (
@@ -49,8 +69,7 @@ export default function Button({
           <Text
             style={[
               styles.text,
-              variant === 'outline' && styles.outlineText,
-              variant === 'accent' && styles.accentText,
+              variantTextStyle,
               textStyle,
             ]}
           >
@@ -79,24 +98,6 @@ const styles = StyleSheet.create({
   iconWrapper: {
     marginRight: 4,
   },
-  // Variantes
-  primary: {
-    backgroundColor: colors.primary,
-  },
-  secondary: {
-    backgroundColor: colors.secondary,
-  },
-  outline: {
-    backgroundColor: 'transparent',
-    borderWidth: 2,
-    borderColor: colors.primary,
-  },
-  danger: {
-    backgroundColor: colors.danger,
-  },
-  accent: {
-    backgroundColor: colors.accent,
-  },
   disabled: {
     opacity: 0.5,
   },
@@ -105,11 +106,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
-  },
-  outlineText: {
-    color: colors.primary,
-  },
-  accentText: {
-    color: colors.text,
   },
 });

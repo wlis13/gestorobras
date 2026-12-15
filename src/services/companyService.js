@@ -8,8 +8,9 @@
 //     tela/contexto decide o que mostrar, sem try/catch espalhado.
 //   - Se a estrutura de empresas ainda nao foi aplicada no banco
 //     (supabase/companies_foundation.sql), o erro volta com
-//     code === 'COMPANY_FOUNDATION_MISSING' e mensagem amigavel, para o app
-//     seguir funcionando como hoje (sem empresa) em vez de quebrar.
+//     code === 'COMPANY_FOUNDATION_MISSING'. O app NAO libera dados nesse
+//     estado: o AuthContext bloqueia o acesso ate a estrutura ser ativada
+//     (nada de fallback legado mostrando dados de outra empresa).
 //   - getMyCompany devolve a linha de companies acrescida de company_role
 //     (papel do usuario dentro da empresa: 'owner' | 'admin' | 'member').
 
@@ -136,8 +137,7 @@ export function getDefaultBudgetModules(branchId) {
 
 export const COMPANY_FOUNDATION_MISSING_MESSAGE =
   'A estrutura de empresas ainda não foi ativada no banco de dados. ' +
-  'O app continua funcionando normalmente; quando ela for ativada, ' +
-  'você poderá cadastrar sua empresa aqui.';
+  'Por segurança, nenhum dado de empresa é exibido até ela ser ativada.';
 
 export function isCompanyFoundationMissing(error) {
   if (!error) return false;
@@ -177,6 +177,84 @@ function friendlyError(error, fallbackMessage) {
     code: error?.code || null,
     originalError: error || null,
   };
+}
+
+/**
+ * Traduz erros das RPCs de convite/criacao para mensagens claras, sem
+ * expor o texto cru do banco. Retorna null se nao reconhecer o erro.
+ */
+function mapCompanyRpcError(error) {
+  const message = `${error?.message ?? ''} ${error?.details ?? ''}`.toLowerCase();
+  if (!message.trim()) return null;
+
+  const alreadyHasCompany =
+    message.includes('already') ||
+    message.includes('ja pertence') ||
+    message.includes('já pertence') ||
+    message.includes('ja tem uma empresa') ||
+    message.includes('já tem uma empresa') ||
+    message.includes('ja possui') ||
+    message.includes('já possui') ||
+    message.includes('already_has_company') ||
+    message.includes('already has a company');
+  if (alreadyHasCompany) {
+    return {
+      message:
+        'Sua conta já está vinculada a uma empresa. Para entrar em outra, ' +
+        'use uma conta sem empresa ou peça ao dono para remover seu vínculo atual.',
+      code: 'COMPANY_ALREADY_EXISTS',
+      originalError: error,
+    };
+  }
+  if (message.includes('expir')) {
+    return {
+      message: 'Este código de convite expirou. Peça um novo código ao dono da empresa.',
+      code: 'INVITE_EXPIRED',
+      originalError: error,
+    };
+  }
+  if (
+    message.includes('utilizado') ||
+    message.includes('already used') ||
+    message.includes('revog') ||
+    message.includes('revoked')
+  ) {
+    return {
+      message: 'Este código de convite já foi utilizado ou foi revogado. Peça um novo código ao dono da empresa.',
+      code: 'INVITE_ALREADY_USED',
+      originalError: error,
+    };
+  }
+  if (
+    (message.includes('email') || message.includes('e-mail')) &&
+    (message.includes('diferente') || message.includes('mismatch') || message.includes('outro') || message.includes('not match'))
+  ) {
+    return {
+      message: 'Este convite foi criado para outro e-mail. Entre com a conta do e-mail convidado.',
+      code: 'INVITE_EMAIL_MISMATCH',
+      originalError: error,
+    };
+  }
+  if (
+    message.includes('invalid') ||
+    message.includes('invalido') ||
+    message.includes('inválido') ||
+    message.includes('not found') ||
+    message.includes('nao encontrado') ||
+    message.includes('não encontrado')
+  ) {
+    return {
+      message: 'Código de convite inválido. Confira o código e tente novamente.',
+      code: 'INVITE_INVALID',
+      originalError: error,
+    };
+  }
+  return null;
+}
+
+function rpcFriendlyError(error, fallbackMessage) {
+  if (isCompanyFoundationMissing(error)) return friendlyError(error, fallbackMessage);
+  return mapCompanyRpcError(error) || friendlyError(error, fallbackMessage);
 }
 
 // ─── Cache curto da empresa do usuario ───────────────────────────────────────
@@ -259,9 +337,19 @@ export async function getMyCompany(userId, options = {}) {
       if (isCompanyFoundationMissing(profileError)) {
         return { data: null, error: friendlyError(profileError) };
       }
-      // Profile ainda nao criado (primeiro login): sem empresa, sem erro.
-      cacheCompany(userId, null);
-      return { data: null, error: null };
+      // PGRST116: profile ainda nao criado (primeiro login). Sem vinculo
+      // confirmado, o destino e o onboarding — nunca dados de outra
+      // empresa. Nao cacheia: o profile pode ser criado logo em seguida.
+      if (profileError.code === 'PGRST116') {
+        return { data: null, error: null };
+      }
+      // Qualquer outro erro (rede, RLS) NAO significa "sem empresa":
+      // devolve o erro para o AuthContext bloquear sem liberar dados,
+      // em vez de fingir que o usuario nao tem empresa.
+      return {
+        data: null,
+        error: friendlyError(profileError, 'Não foi possível confirmar sua empresa.'),
+      };
     }
 
     if (profile?.company_id) {
@@ -290,6 +378,10 @@ export async function getMyCompany(userId, options = {}) {
       .eq('created_by', userId)
       .order('created_at', { ascending: false })
       .limit(1);
+
+    if (orphanError && isCompanyFoundationMissing(orphanError)) {
+      return { data: null, error: friendlyError(orphanError) };
+    }
 
     if (!orphanError && orphans?.length > 0) {
       const company = orphans[0];
@@ -349,7 +441,7 @@ export async function createCompany(userId, data) {
     }
 
     if (rpcError && !isCompanyFoundationMissing(rpcError)) {
-      return { data: null, error: friendlyError(rpcError, 'Não foi possível criar a empresa.') };
+      return { data: null, error: rpcFriendlyError(rpcError, 'Não foi possível criar a empresa.') };
     }
 
     // Fallback sem RPC: cria a empresa e vincula o profile em seguida.
@@ -636,7 +728,7 @@ export async function previewInvite(code) {
   }
   try {
     const { data, error } = await supabase.rpc('preview_company_invite', { p_code: normalized });
-    if (error) return { data: null, error: friendlyError(error, 'Não foi possível verificar o convite.') };
+    if (error) return { data: null, error: rpcFriendlyError(error, 'Não foi possível verificar o convite.') };
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) {
       return { data: null, error: { message: 'Convite inválido, expirado ou já utilizado.', code: 'INVITE_INVALID' } };
@@ -659,10 +751,22 @@ export async function acceptInvite(codeOrUserId, maybeCode) {
   }
   try {
     const { data, error } = await supabase.rpc('accept_company_invite', { p_code: normalized });
-    if (error) return { data: null, error: friendlyError(error, 'Não foi possível aceitar o convite.') };
+    if (error) return { data: null, error: rpcFriendlyError(error, 'Não foi possível aceitar o convite.') };
     const company = Array.isArray(data) ? data[0] : data;
+    if (!company?.id) {
+      // RPC sem empresa retornada nao e sucesso: nao vincula nada e nao
+      // libera acesso. (Antes voltava data=null/error=null e a tela
+      // tratava como se tivesse entrado.)
+      return {
+        data: null,
+        error: {
+          message: 'Convite inválido, expirado ou já utilizado. Confira o código ou peça um novo ao dono da empresa.',
+          code: 'INVITE_INVALID',
+        },
+      };
+    }
     clearCompanyCache();
-    return { data: company ?? null, error: null };
+    return { data: company, error: null };
   } catch (error) {
     return { data: null, error: friendlyError(error, 'Não foi possível aceitar o convite.') };
   }

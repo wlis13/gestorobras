@@ -5,16 +5,17 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { resetPassword } from '../../services/authService'
 import { parseAuthParamsFromUrl } from '../../utils/authRecovery'
+import KeyboardAwareScrollView from '../../components/KeyboardAwareScrollView'
+import { useTheme } from '../../context/ThemeContext'
 
 export default function ForgotPasswordScreen({ navigation }) {
+  const { colors: themeColors } = useTheme()
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
@@ -55,13 +56,10 @@ export default function ForgotPasswordScreen({ navigation }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <View style={styles.inner}>
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.inner} extraBottomPadding={96}>
         <View style={styles.logoArea}>
-          <Ionicons name="lock-open-outline" size={56} color="#2563EB" />
+          <Ionicons name="lock-open-outline" size={56} color={themeColors.primary} />
           <Text style={styles.title}>Recuperar senha</Text>
           <Text style={styles.subtitle}>
             Informe seu e-mail e enviaremos as instruções
@@ -78,15 +76,15 @@ export default function ForgotPasswordScreen({ navigation }) {
 
               <View style={styles.stepBox}>
                 <Text style={styles.stepItem}>
-                  <Text style={styles.stepNum}>1. </Text>
+                  <Text style={[styles.stepNum, { color: themeColors.primary }]}>1. </Text>
                   Abra o email e toque em <Text style={styles.bold}>"reset password"</Text>
                 </Text>
                 <Text style={styles.stepItem}>
-                  <Text style={styles.stepNum}>2. </Text>
+                  <Text style={[styles.stepNum, { color: themeColors.primary }]}>2. </Text>
                   O app deverá abrir automaticamente na tela de nova senha
                 </Text>
                 <Text style={styles.stepItem}>
-                  <Text style={styles.stepNum}>3. </Text>
+                  <Text style={[styles.stepNum, { color: themeColors.primary }]}>3. </Text>
                   Se o app <Text style={styles.bold}>não abrir automaticamente</Text>, copie a URL da barra de endereços do navegador (ela começa com{' '}
                   <Text style={styles.code}>gestorobras://</Text>) e cole abaixo
                 </Text>
@@ -103,7 +101,7 @@ export default function ForgotPasswordScreen({ navigation }) {
                 multiline
               />
               <TouchableOpacity
-                style={[styles.backBtn, { width: '100%' }]}
+                style={[styles.backBtn, { width: '100%', backgroundColor: themeColors.primary }]}
                 onPress={handleManualContinue}
               >
                 <Text style={styles.backBtnText}>Continuar com a URL</Text>
@@ -112,7 +110,7 @@ export default function ForgotPasswordScreen({ navigation }) {
                 style={styles.linkBtn}
                 onPress={() => navigation.navigate('Login')}
               >
-                <Text style={styles.linkText}>Voltar para o login</Text>
+                <Text style={[styles.linkText, { color: themeColors.primary }]}>Voltar para o login</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -130,7 +128,7 @@ export default function ForgotPasswordScreen({ navigation }) {
               />
 
               <TouchableOpacity
-                style={styles.btn}
+                style={[styles.btn, { backgroundColor: themeColors.primary }]}
                 onPress={handleReset}
                 disabled={loading}
               >
@@ -143,19 +141,19 @@ export default function ForgotPasswordScreen({ navigation }) {
                 style={styles.linkBtn}
                 onPress={() => navigation.goBack()}
               >
-                <Text style={styles.linkText}>Voltar para o login</Text>
+                <Text style={[styles.linkText, { color: themeColors.primary }]}>Voltar para o login</Text>
               </TouchableOpacity>
             </>
           )}
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F3F4F6' },
-  inner: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
+  inner: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32 },
   logoArea: { alignItems: 'center', marginBottom: 40 },
   title: { fontSize: 26, fontWeight: '700', color: '#1F2937', marginTop: 12 },
   subtitle: { fontSize: 14, color: '#6B7280', marginTop: 6, textAlign: 'center' },

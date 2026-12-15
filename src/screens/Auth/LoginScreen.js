@@ -5,15 +5,16 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../context/AuthContext'
+import KeyboardAwareScrollView from '../../components/KeyboardAwareScrollView'
+import { useTheme } from '../../context/ThemeContext'
 
 export default function LoginScreen({ navigation }) {
+  const { colors: themeColors } = useTheme()
   const { login, loginWithGoogle } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -48,13 +49,10 @@ export default function LoginScreen({ navigation }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <View style={styles.inner}>
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.inner} extraBottomPadding={96}>
         <View style={styles.logoArea}>
-          <Ionicons name="construct-outline" size={56} color="#2563EB" />
+          <Ionicons name="construct-outline" size={56} color={themeColors.primary} />
           <Text style={styles.title}>Gestor de Obras</Text>
           <Text style={styles.subtitle}>Acesse sua conta</Text>
         </View>
@@ -88,7 +86,7 @@ export default function LoginScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.btn} onPress={handleLogin} disabled={loading || googleLoading}>
+          <TouchableOpacity style={[styles.btn, { backgroundColor: themeColors.primary }]} onPress={handleLogin} disabled={loading || googleLoading}>
             {loading
               ? <ActivityIndicator color="#fff" />
               : <Text style={styles.btnText}>Entrar</Text>}
@@ -119,24 +117,24 @@ export default function LoginScreen({ navigation }) {
             style={styles.linkBtn}
             onPress={() => navigation.navigate('ForgotPassword')}
           >
-            <Text style={styles.forgotText}>Esqueci a senha</Text>
+            <Text style={[styles.forgotText, { color: themeColors.primary }]}>Esqueci a senha</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.linkBtn}
             onPress={() => navigation.navigate('Register')}
           >
-            <Text style={styles.linkText}>Não tem conta? <Text style={styles.linkBold}>Criar conta</Text></Text>
+            <Text style={styles.linkText}>Não tem conta? <Text style={[styles.linkBold, { color: themeColors.primary }]}>Criar conta</Text></Text>
           </TouchableOpacity>
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F3F4F6' },
-  inner: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
+  inner: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32 },
   logoArea: { alignItems: 'center', marginBottom: 40 },
   title: { fontSize: 26, fontWeight: '700', color: '#1F2937', marginTop: 12 },
   subtitle: { fontSize: 15, color: '#6B7280', marginTop: 4 },

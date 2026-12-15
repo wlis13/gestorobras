@@ -8,6 +8,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
 import HomeScreen from '../screens/HomeScreen';
 import NovaObraScreen from '../screens/NovaObraScreen';
@@ -41,6 +42,7 @@ const Stack = createNativeStackNavigator();
 const MENU_WIDTH = 280;
 
 const MENU_ITEMS = [
+  { id: 'home',      label: 'Tela Principal',          icon: 'home-outline',                screen: 'Home' },
   { id: 'materials', label: 'Catálogo de Materiais', icon: 'cube-outline',               screen: 'MaterialsList' },
   { id: 'cursos',    label: 'Cursos',                  icon: 'school-outline',             screen: 'Cursos' },
   { id: 'globalnavy-products', label: 'Produtos Globalnavy', icon: 'boat-outline',        screen: 'ProdutosGlobalnavy', adminOnly: true },
@@ -49,9 +51,9 @@ const MENU_ITEMS = [
   { id: 'minha-empresa', label: 'Minha Empresa',       icon: 'business-outline',           screen: 'MinhaEmpresa' },
 ];
 
-const defaultScreenOptions = {
+const makeDefaultScreenOptions = (themeColors) => ({
   headerStyle: {
-    backgroundColor: colors.primary,
+    backgroundColor: themeColors.primary,
   },
   headerTintColor: '#FFFFFF',
   headerTitleStyle: {
@@ -60,9 +62,9 @@ const defaultScreenOptions = {
   },
   headerBackTitle: 'Voltar',
   contentStyle: {
-    backgroundColor: colors.background,
+    backgroundColor: themeColors.background,
   },
-};
+});
 
 function AuthStack() {
   return (
@@ -75,8 +77,110 @@ function AuthStack() {
   );
 }
 
+// ─── Gate de onboarding multi-empresa ────────────────────────────────────────
+// Usuario logado SEM empresa confirmada ve SOMENTE esta tela (criar a
+// propria empresa como dono ou entrar com codigo de convite). Home, obras
+// e materiais nao existem nesta arvore de navegacao.
+function OnboardingStack({ onLogout }) {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="OnboardingEmpresa">
+        {({ navigation }) => (
+          <MinhaEmpresaScreen navigation={navigation} onboarding onLogout={onLogout} />
+        )}
+      </Stack.Screen>
+    </Stack.Navigator>
+  );
+}
+
+// Erro ao confirmar a empresa ou estrutura de empresas nao ativada no
+// banco: bloqueia sem liberar nenhum dado (sem fallback legado), com
+// opcao de tentar de novo ou sair da conta.
+function CompanyBlockedScreen({ title, message, onRetry, onLogout }) {
+  const [retrying, setRetrying] = useState(false);
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      setRetrying(false);
+    }
+  };
+  return (
+    <View style={blockedStyles.container}>
+      <Ionicons name="business-outline" size={56} color={colors.primary} />
+      <Text style={blockedStyles.title}>{title}</Text>
+      <Text style={blockedStyles.message}>{message}</Text>
+      <TouchableOpacity
+        style={blockedStyles.primaryButton}
+        onPress={handleRetry}
+        disabled={retrying}
+        activeOpacity={0.8}
+      >
+        {retrying ? (
+          <ActivityIndicator color="#FFFFFF" />
+        ) : (
+          <Text style={blockedStyles.primaryButtonText}>Tentar novamente</Text>
+        )}
+      </TouchableOpacity>
+      <TouchableOpacity style={blockedStyles.secondaryButton} onPress={onLogout} activeOpacity={0.8}>
+        <Text style={blockedStyles.secondaryButtonText}>Sair da conta</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const blockedStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+    backgroundColor: '#F3F4F6',
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.text ?? '#111111',
+    textAlign: 'center',
+    marginTop: 16,
+    marginBottom: 10,
+  },
+  message: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: '#4B5563',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  primaryButton: {
+    alignSelf: 'stretch',
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  primaryButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  secondaryButton: {
+    alignSelf: 'stretch',
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+  },
+  secondaryButtonText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
+});
+
 function AppStack({ onLogout }) {
-  const { user } = useAuth();
+  const { user, company } = useAuth();
+  const { colors: themeColors, applyCompanyPalette } = useTheme();
+
+  // Paleta da empresa confirmada no gate de onboarding.
+  useEffect(() => {
+    if (company) applyCompanyPalette(company);
+  }, [company, applyCompanyPalette]);
   // menuMounted  → whether the overlay elements exist in the tree
   // menuVisible  → used only to toggle the header icon (hamburger ↔ X)
   const [menuMounted,  setMenuMounted]  = useState(false);
@@ -150,9 +254,17 @@ function AppStack({ onLogout }) {
   };
 
   const handleMenuItemPress = (screen) => {
-    const navigableScreens = ['MaterialsList', 'Cursos', 'ProdutosGlobalnavy', 'CriarOrcamento', 'ChatQuestion', 'MinhaEmpresa'];
+    const navigableScreens = ['Home', 'MaterialsList', 'Cursos', 'ProdutosGlobalnavy', 'CriarOrcamento', 'ChatQuestion', 'MinhaEmpresa'];
     if (navigableScreens.includes(screen) && navRef.current) {
-      navRef.current.push(screen);
+      if (screen === 'Home') {
+        if (navRef.current.canGoBack?.()) {
+          navRef.current.popToTop();
+        } else {
+          navRef.current.navigate('Home');
+        }
+      } else {
+        navRef.current.push(screen);
+      }
     }
     closeMenu();
   };
@@ -207,7 +319,7 @@ function AppStack({ onLogout }) {
     <View style={{ flex: 1 }}>
       <Stack.Navigator
         screenOptions={({ navigation: nav }) => ({
-          ...defaultScreenOptions,
+          ...makeDefaultScreenOptions(themeColors),
           headerRight: () => renderHeaderMenuButton(nav),
         })}
       >
@@ -360,16 +472,16 @@ function AppStack({ onLogout }) {
 
           {/* Sliding panel */}
           <Animated.View
-            style={[menuStyles.panel, { top: OVERLAY_TOP, transform: [{ translateX: slideAnim }] }]}
+            style={[menuStyles.panel, { top: OVERLAY_TOP, backgroundColor: themeColors.surface, transform: [{ translateX: slideAnim }] }]}
           >
-            <View style={menuStyles.panelHeader}>
-              <Text style={menuStyles.panelTitle}>Menu</Text>
+            <View style={[menuStyles.panelHeader, { backgroundColor: themeColors.primarySoft }]}>
+              <Text style={[menuStyles.panelTitle, { color: themeColors.primary }]}>Menu</Text>
               <TouchableOpacity
-                style={menuStyles.closeButton}
+                style={[menuStyles.closeButton, { backgroundColor: themeColors.surface }]}
                 onPress={closeMenu}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Ionicons name="close-outline" size={24} color={colors.text ?? '#111111'} />
+                <Ionicons name="close-outline" size={24} color={themeColors.primary} />
               </TouchableOpacity>
             </View>
 
@@ -380,10 +492,10 @@ function AppStack({ onLogout }) {
                 onPress={() => handleMenuItemPress(item.screen)}
                 activeOpacity={0.7}
               >
-                <View style={menuStyles.itemIconWrap}>
-                  <Ionicons name={item.icon} size={22} color={colors.primary} />
+                <View style={[menuStyles.itemIconWrap, { backgroundColor: themeColors.primarySoft }]}>
+                  <Ionicons name={item.icon} size={22} color={themeColors.primary} />
                 </View>
-                <Text style={menuStyles.itemLabel}>{item.label}</Text>
+                <Text style={[menuStyles.itemLabel, { color: themeColors.text }]}>{item.label}</Text>
                 <Ionicons name="chevron-forward-outline" size={16} color="#BBBBBB" />
               </TouchableOpacity>
             ))}
@@ -444,8 +556,11 @@ const menuStyles = StyleSheet.create({
     borderBottomColor: '#E8E8E8',
   },
   itemIconWrap: {
-    width: 36,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     alignItems: 'center',
+    justifyContent: 'center',
     marginRight: 12,
   },
   itemLabel: {
@@ -492,7 +607,7 @@ function parseFragment(url) {
 }
 
 export default function AppNavigator() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, company, companyStatus, companyError, refreshCompany } = useAuth();
   const [resetSession, setResetSession] = useState(null);
 
   useEffect(() => {
@@ -530,7 +645,9 @@ export default function AppNavigator() {
     return () => sub.remove()
   }, []);
 
-  if (loading) {
+  // Splash enquanto a sessao/empresa nao foi confirmada no banco:
+  // nenhum dado de empresa e exibido neste estado.
+  if (loading || (user && companyStatus === 'loading')) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F3F4F6' }}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -556,9 +673,49 @@ export default function AppNavigator() {
     );
   }
 
+  if (!user) {
+    return (
+      <NavigationContainer>
+        <AuthStack />
+      </NavigationContainer>
+    );
+  }
+
+  // Logado sem empresa: onboarding obrigatorio (criar empresa ou codigo
+  // de convite). Sem Home, sem obras, sem materiais.
+  if (companyStatus === 'none') {
+    return (
+      <NavigationContainer key={`onboarding-${user.id}`}>
+        <OnboardingStack onLogout={logout} />
+      </NavigationContainer>
+    );
+  }
+
+  // Estrutura de empresas ausente ou erro ao confirmar o vinculo:
+  // bloqueia sem liberar dados de nenhuma empresa.
+  if (companyStatus !== 'ready' || !company) {
+    const foundationMissing = companyStatus === 'foundation_missing';
+    return (
+      <CompanyBlockedScreen
+        title={foundationMissing ? 'Empresas ainda não ativadas' : 'Não foi possível confirmar sua empresa'}
+        message={
+          companyError?.message ||
+          (foundationMissing
+            ? 'A estrutura de empresas ainda não foi ativada no banco de dados. Por segurança, nenhum dado de empresa é exibido até ela ser ativada.'
+            : 'Verifique sua conexão e tente novamente. Por segurança, nenhum dado de empresa é exibido até confirmarmos seu vínculo.')
+        }
+        onRetry={refreshCompany}
+        onLogout={logout}
+      />
+    );
+  }
+
+  // Somente com empresa confirmada a Home e liberada. A chave por
+  // usuario+empresa zera o estado de navegacao ao trocar de conta,
+  // para nunca reaproveitar telas/dados da conta anterior.
   return (
-    <NavigationContainer>
-      {user ? <AppStack onLogout={logout} /> : <AuthStack />}
+    <NavigationContainer key={`app-${user.id}-${company.id}`}>
+      <AppStack onLogout={logout} />
     </NavigationContainer>
   );
 }

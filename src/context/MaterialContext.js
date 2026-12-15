@@ -1,5 +1,5 @@
 // src/context/MaterialContext.js
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { materialService } from '../services/materialService';
 import { GLOBAL_NAVY_SOURCE, mergeGlobalNavyMaterials } from '../services/globalNavyMaterials';
@@ -8,9 +8,8 @@ import { useAuth } from './AuthContext';
 
 import { supabase } from '../services/supabase';
 import { CONSUMPTION_UNITS, DIRECT_PURCHASE_TYPE } from '../utils/materials';
-import { getMyCompany } from '../services/companyService';
+import { materialsCacheKey } from '../services/cacheScope';
 
-const MATERIALS_KEY = '@gestor_obras:materials';
 
 const DEFAULT_UNIT = CONSUMPTION_UNITS[2]; // 'litros (L)'
 
@@ -166,85 +165,109 @@ const MaterialContext = createContext(null);
 
 export function MaterialProvider({ children }) {
   const { loadObras } = useObras();
-  const { user } = useAuth();
+  const { user, company, companyStatus } = useAuth();
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
+  const loadGenerationRef = useRef(0);
 
-  // Empresa do usuario (null = sem empresa/estrutura nao ativada: legado).
-  const resolveCompany = useCallback(async () => {
-    if (!user?.id) return null;
-    const { data } = await getMyCompany(user.id);
-    return data || null;
-  }, [user]);
+  // Empresa confirmada pelo AuthContext (fonte unica). Sem empresa
+  // confirmada nao existe leitura nem escrita de materiais: nada de
+  // fallback legado mostrando o catalogo de outra empresa.
+  const scopedCompany = companyStatus === 'ready' ? company : null;
+  const companyId = scopedCompany?.id || null;
 
-  // Quem pode escrever no catalogo: admin global (legado) ou owner/admin
-  // da propria empresa (multi-empresa).
+  const requireCompany = useCallback(() => {
+    if (!user?.id || !scopedCompany?.id) {
+      throw new Error(
+        'Cadastre sua empresa ou entre com um código de convite antes de acessar os materiais.'
+      );
+    }
+    return scopedCompany;
+  }, [user?.id, scopedCompany]);
+
+  // Troca de conta/empresa: limpa a lista na hora, antes de recarregar.
+  useEffect(() => {
+    setMaterials([]);
+  }, [user?.id, companyId]);
+
+  // Quem pode escrever no catalogo: somente owner/admin DA EMPRESA
+  // atual. O papel global 'admin' nao libera escrita em empresa alheia.
   const canManageMaterials = useCallback(async () => {
-    if (user?.role === 'admin') return true;
-    const company = await resolveCompany();
-    return company?.company_role === 'owner' || company?.company_role === 'admin';
-  }, [user, resolveCompany]);
+    return (
+      scopedCompany?.company_role === 'owner' ||
+      scopedCompany?.company_role === 'admin'
+    );
+  }, [scopedCompany]);
 
+  // Carrega materiais SOMENTE da empresa confirmada (+ catalogo
+  // compartilhado GlobalNavy). Sem empresa: lista vazia, sem consultar
+  // servidor nem cache. Nunca busca sem filtro de empresa.
   const loadMaterials = useCallback(async () => {
+    const generation = loadGenerationRef.current + 1;
+    loadGenerationRef.current = generation;
+    const isCurrent = () => loadGenerationRef.current === generation;
+
+    if (!user?.id || !companyId) {
+      setMaterials([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
-      const company = await resolveCompany();
+      const { data, error } = await supabase
+        .from('materials')
+        .select('*')
+        .eq('company_id', companyId);
 
-      if (user?.id) {
-        const fetchMaterials = (filterByCompany) => {
-          let query = supabase.from('materials').select('*');
-          if (filterByCompany && company?.id) {
-            query = query.eq('company_id', company.id);
-          }
-          return query;
-        };
+      if (!isCurrent()) return;
 
-        let { data, error } = await fetchMaterials(true);
-
-        // Coluna company_id ainda nao existe: busca no formato legado.
-        if (error && isMissingColumnError(error, 'company_id')) {
-          ({ data, error } = await fetchMaterials(false));
+      if (!error) {
+        const mapped = mergeGlobalNavyMaterials(
+          (data ?? [])
+            .map(mapSupabaseRow)
+            .filter((material) => material.companyId === companyId)
+        );
+        // Cache isolado por usuario+empresa (cacheScope).
+        const key = materialsCacheKey();
+        if (key) {
+          await AsyncStorage.setItem(key, JSON.stringify(mapped));
         }
-
-        if (!error) {
-          // Supabase respondeu sem erro — usar seus dados (mesmo que vazio)
-          const mapped = mergeGlobalNavyMaterials((data ?? []).map(mapSupabaseRow));
-          // Salva no AsyncStorage para que obraService encontre os materiais pelo ID do Supabase
-          await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify(mapped));
-          setMaterials(mapped);
-          return;
-        }
-
-        console.warn('[MaterialContext] Supabase indisponível, usando AsyncStorage:', error.message);
+        if (isCurrent()) setMaterials(mapped);
+        return;
       }
 
-      // Fallback: sem user.id ou erro de rede. Com empresa conhecida, nao
-      // mostra material carimbado de outra empresa (cache de outra conta);
-      // material sem carimbo (legado/Globalnavy) continua visivel.
+      // Inclui coluna company_id ausente: sem filtro nao ha busca.
+      // Cai para o cache isolado desta empresa (offline).
+      console.warn('[MaterialContext] Supabase indisponível, usando cache da empresa:', error.message);
       const local = await materialService.getMaterials();
+      if (!isCurrent()) return;
       setMaterials(
-        company?.id
-          ? local.filter((material) => !material.companyId || material.companyId === company.id)
-          : local
+        local.filter(
+          (material) =>
+            material.companyId === companyId ||
+            material.source === GLOBAL_NAVY_SOURCE
+        )
       );
     } catch (err) {
       console.error('[MaterialContext] Erro ao carregar materiais:', err);
+      if (isCurrent()) setMaterials([]);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [user, resolveCompany]);
+  }, [user?.id, companyId]);
 
   useEffect(() => {
     loadMaterials();
   }, [loadMaterials]);
 
   const addMaterial = async (materialData) => {
+    const company = requireCompany();
     if (!(await canManageMaterials())) {
-      throw new Error('Acesso restrito');
+      throw new Error('Acesso restrito: somente o dono ou um administrador da empresa pode alterar o catálogo.');
     }
 
     if (user?.id) {
-      const company = await resolveCompany();
       const imageUrl = await resolveImageUrlForSave(materialData.image || null);
       const pdfUrl = await resolveTechnicalSheetUrlForSave(materialData.technicalSheetFile || null);
 
@@ -263,16 +286,15 @@ export function MaterialProvider({ children }) {
         technical_sheet: materialData.technicalSheetLink || null,
       };
 
-      if (company?.id) {
-        baseRow.company_id = company.id;
-      }
+      baseRow.company_id = company.id;
 
       let { data, error } = await supabase.from('materials')
         .insert([{ ...baseRow, technical_sheet_file: pdfUrl }]).select();
 
       if (error) {
-        // Colunas de migracoes ainda nao aplicadas: repete sem elas.
-        const missingColumns = ['technical_sheet_file', 'company_id']
+        // Somente technical_sheet_file pode faltar; company_id nunca
+        // e removido (gravar sem empresa recriaria o vazamento).
+        const missingColumns = ['technical_sheet_file']
           .filter((column) => isMissingColumnError(error, column));
         if (missingColumns.length > 0) {
           console.warn('[MaterialContext] Colunas ausentes no Supabase:', missingColumns.join(', '), '- aplique as migracoes em supabase/.');
@@ -297,14 +319,11 @@ export function MaterialProvider({ children }) {
       return data?.[0] ? mapSupabaseRow(data[0]) : null;
     }
 
-    // Fallback offline
-    const newMaterial = await materialService.saveMaterial(materialData);
-    setMaterials((prev) => [...prev, newMaterial]);
-    await loadObras();
-    return newMaterial;
+    throw new Error('Usuário não autenticado.');
   };
 
   const updateMaterial = async (id, updates) => {
+    const company = requireCompany();
     if (materials.some((material) => material.id === id && material.source === GLOBAL_NAVY_SOURCE)) {
       throw new Error('Materiais importados do GlobalNavy nao podem ser editados diretamente.');
     }
@@ -320,7 +339,6 @@ export function MaterialProvider({ children }) {
         currentMaterial?.technicalSheetFile || null
       );
 
-      const company = await resolveCompany();
       const baseFields = {
         name: updates.name,
         unit: updates.consumptionUnit,
@@ -334,22 +352,23 @@ export function MaterialProvider({ children }) {
         technical_sheet: updates.technicalSheetLink || null,
       };
 
-      // Preenche a empresa se o material ainda estiver sem carimbo (o
-      // trigger do banco impede trocar a empresa de registro existente).
-      const effectiveCompanyId = currentMaterial?.companyId || company?.id;
-      if (effectiveCompanyId) {
-        baseFields.company_id = effectiveCompanyId;
+      // Material de outra empresa nunca e editado a partir daqui.
+      if (currentMaterial?.companyId && currentMaterial.companyId !== company.id) {
+        throw new Error('Este material pertence a outra empresa.');
       }
+      baseFields.company_id = company.id;
 
-      // Tenta incluir technical_sheet_file; se alguma coluna de migracao
-      // nao existir ainda, repete o update sem ela.
+      // Tenta incluir technical_sheet_file; se essa coluna de
+      // migracao nao existir ainda, repete o update sem ela.
+      // company_id nunca e removido.
       let { error } = await supabase
         .from('materials')
         .update({ ...baseFields, technical_sheet_file: pdfUrl })
-        .eq('id', id);
+        .eq('id', id)
+        .eq('company_id', company.id);
 
       if (error) {
-        const missingColumns = ['technical_sheet_file', 'company_id']
+        const missingColumns = ['technical_sheet_file']
           .filter((column) => isMissingColumnError(error, column));
         if (missingColumns.length > 0) {
           console.warn('[MaterialContext] Colunas ausentes no Supabase:', missingColumns.join(', '), '- aplique as migracoes em supabase/.');
@@ -360,7 +379,8 @@ export function MaterialProvider({ children }) {
           ({ error } = await supabase
             .from('materials')
             .update(fallbackFields)
-            .eq('id', id));
+            .eq('id', id)
+            .eq('company_id', company.id));
         }
         if (error) {
           console.error('[MaterialContext] Erro ao atualizar no Supabase:', error.message, error);
@@ -376,37 +396,43 @@ export function MaterialProvider({ children }) {
       return;
     }
 
-    // Fallback offline
-    const updatedMaterial = await materialService.updateMaterial(id, updates);
-    if (updatedMaterial) {
-      setMaterials((prev) => prev.map((m) => (m.id === id ? updatedMaterial : m)));
-    }
-    await loadObras();
-    return updatedMaterial;
+    throw new Error('Usuário não autenticado.');
   };
 
   const deleteMaterial = async (id) => {
+    const company = requireCompany();
+    const target = materials.find((material) => material.id === id);
+    if (target?.companyId && target.companyId !== company.id) {
+      throw new Error('Este material pertence a outra empresa.');
+    }
     if (materials.some((material) => material.id === id && material.source === GLOBAL_NAVY_SOURCE)) {
       throw new Error('Materiais importados do GlobalNavy nao podem ser apagados.');
     }
 
-    if (user?.id) {
-      const { error } = await supabase.from('materials').delete().eq('id', id);
-      if (error) {
-        console.error('[MaterialContext] Erro ao deletar no Supabase:', error.message);
-        throw error;
-      }
-      await loadMaterials();
-    } else {
-      await materialService.deleteMaterial(id).catch(() => {});
-      setMaterials((prev) => prev.filter((m) => m.id !== id));
+    const { error } = await supabase
+      .from('materials')
+      .delete()
+      .eq('id', id)
+      .eq('company_id', company.id);
+    if (error) {
+      console.error('[MaterialContext] Erro ao deletar no Supabase:', error.message);
+      throw error;
     }
+    await loadMaterials();
     await loadObras();
   };
 
   const getMaterial = useCallback(
-    (id) => materials.find((material) => material.id === id) || null,
-    [materials]
+    (id) =>
+      companyId
+        ? materials.find(
+            (material) =>
+              material.id === id &&
+              (material.companyId === companyId ||
+                material.source === GLOBAL_NAVY_SOURCE)
+          ) || null
+        : null,
+    [materials, companyId]
   );
 
   return (

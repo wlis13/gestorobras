@@ -1,6 +1,9 @@
 // src/styles/globalStyles.js
 import { StyleSheet } from 'react-native';
 
+// Paleta padrão (azul-industrial). A paleta da empresa é aplicada em
+// tempo de execução por src/context/ThemeContext.js (useTheme().colors);
+// este objeto continua sendo o fallback/legado para estilos estáticos.
 export const colors = {
   primary: '#1E3A5F',
   secondary: '#2E86AB',

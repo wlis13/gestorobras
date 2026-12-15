@@ -1,7 +1,7 @@
 // src/components/Input.js
 import React, { useState } from 'react';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
-import { colors } from '../styles/globalStyles';
+import { useTheme } from '../context/ThemeContext';
 
 /**
  * Campo de texto reutilizável com label, validação e suporte a multiline
@@ -21,6 +21,7 @@ export default function Input({
   inputStyle,
   ...props
 }) {
+  const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
 
   return (
@@ -36,7 +37,7 @@ export default function Input({
         style={[
           styles.input,
           multiline && { minHeight: numberOfLines * 44, textAlignVertical: 'top' },
-          focused && styles.inputFocused,
+          focused && { borderColor: colors.secondary, backgroundColor: '#FFFFFF' },
           error && styles.inputError,
           inputStyle,
         ]}
@@ -65,32 +66,28 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: colors.text,
+    color: '#1A1A2E',
     marginBottom: 6,
   },
   required: {
-    color: colors.danger,
+    color: '#F44336',
   },
   input: {
     backgroundColor: '#F9FAFB',
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: '#E5E7EB',
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: colors.text,
-  },
-  inputFocused: {
-    borderColor: colors.secondary,
-    backgroundColor: '#FFFFFF',
+    color: '#1A1A2E',
   },
   inputError: {
-    borderColor: colors.danger,
+    borderColor: '#F44336',
   },
   errorText: {
     fontSize: 12,
-    color: colors.danger,
+    color: '#F44336',
     marginTop: 4,
   },
 });

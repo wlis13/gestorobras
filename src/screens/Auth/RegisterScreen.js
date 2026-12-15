@@ -5,16 +5,16 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
-  ScrollView,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../context/AuthContext'
+import KeyboardAwareScrollView from '../../components/KeyboardAwareScrollView'
+import { useTheme } from '../../context/ThemeContext'
 
 export default function RegisterScreen({ navigation }) {
+  const { colors: themeColors } = useTheme()
   const { register } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -51,13 +51,10 @@ export default function RegisterScreen({ navigation }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView contentContainerStyle={styles.inner} keyboardShouldPersistTaps="handled">
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.inner} extraBottomPadding={96}>
         <View style={styles.logoArea}>
-          <Ionicons name="construct-outline" size={56} color="#2563EB" />
+          <Ionicons name="construct-outline" size={56} color={themeColors.primary} />
           <Text style={styles.title}>Gestor de Obras</Text>
           <Text style={styles.subtitle}>Crie sua conta</Text>
         </View>
@@ -102,7 +99,7 @@ export default function RegisterScreen({ navigation }) {
             autoCapitalize="none"
           />
 
-          <TouchableOpacity style={styles.btn} onPress={handleRegister} disabled={loading}>
+          <TouchableOpacity style={[styles.btn, { backgroundColor: themeColors.primary }]} onPress={handleRegister} disabled={loading}>
             {loading
               ? <ActivityIndicator color="#fff" />
               : <Text style={styles.btnText}>Criar conta</Text>}
@@ -112,11 +109,11 @@ export default function RegisterScreen({ navigation }) {
             style={styles.linkBtn}
             onPress={() => navigation.navigate('Login')}
           >
-            <Text style={styles.linkText}>Já tem conta? <Text style={styles.linkBold}>Entrar</Text></Text>
+            <Text style={styles.linkText}>Já tem conta? <Text style={[styles.linkBold, { color: themeColors.primary }]}>Entrar</Text></Text>
           </TouchableOpacity>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   )
 }
 

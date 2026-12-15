@@ -1,784 +1,197 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt">
-
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Orçamento {{BUDGET_NUMBER}}</title>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <style>
-    @page {
-      size: A4;
-      margin: 0;
-    }
-
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-
-    :root {
-      --primary: #1b3867;
-      --primary-light: #2a4a7a;
-      --accent: #f8d867;
-      --accent-dark: #e5c55a;
-      --text: #1a1c20;
-      --text-light: #4a5568;
-      --text-muted: #718096;
-      --border: #e2e8f0;
-      --bg: #f1f5f9;
-      --white: #ffffff;
-      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
-      --shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-      --radius: 14px;
-      --radius-sm: 10px;
-    }
-
-    * {
-      margin: 5px;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
-    body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-      font-size: 9.5pt;
-    }
-
-    .document {
-      width: 100%;
-      max-width: 100%;
-    }
-
-    /* ===== DASHBOARD TABLE LAYOUT (PDF Safe) ===== */
-    .dashboard-table {
-      display: table;
-      width: 100%;
-      border-collapse: separate;
-      border-spacing: 16px 0;
-    }
-
-    .dashboard-row {
-      display: table-row;
-    }
-
-    /* ===== SIDEBAR ===== */
-    .sidebar-cell {
-      display: table-cell;
-      width: 240px;
-      vertical-align: top;
-      padding-right: 8px;
-    }
-
-    .sidebar {
-      background: linear-gradient(180deg, var(--primary) 0%, var(--primary-light) 100%);
-      border-radius: var(--radius);
-      padding: 24px 18px;
-      color: var(--white);
-      box-shadow: var(--shadow);
-    }
-
-    .sidebar-brand {
-      text-align: center;
-      padding-bottom: 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
-      margin-bottom: 20px;
-    }
-
-    .sidebar-brand img {
-      height: 55px;
-      width: auto;
-      margin-bottom: 12px;
-      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
-    }
-
-    .sidebar-brand .brand {
-      font-size: 1.2rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
-
-    .sidebar-brand .subtitle {
-      font-size: 0.65rem;
-      color: var(--accent);
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      font-weight: 600;
-      margin-top: 4px;
-    }
-
-    .sidebar-section {
-      margin-bottom: 18px;
-      padding-bottom: 18px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    }
-
-    .sidebar-section:last-child {
-      border-bottom: none;
-      margin-bottom: 0;
-      padding-bottom: 0;
-    }
-
-    .sidebar-section h3 {
-      font-size: 0.65rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--accent);
-      font-weight: 700;
-      margin-bottom: 10px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .sidebar-meta-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 6px 0;
-      font-size: 0.8rem;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    }
-
-    .sidebar-meta-item:last-child {
-      border-bottom: none;
-    }
-
-    .sidebar-meta-item strong {
-      color: rgba(255, 255, 255, 0.6);
-      font-size: 0.7rem;
-      text-transform: uppercase;
-    }
-
-    .sidebar-meta-item span {
-      color: var(--white);
-      font-weight: 600;
-    }
-
-    .sidebar-info strong {
-      font-size: 0.9rem;
-      display: block;
-      margin-bottom: 6px;
-      color: var(--white);
-    }
-
-    .sidebar-info p {
-      font-size: 0.75rem;
-      line-height: 1.7;
-      color: rgba(255, 255, 255, 0.75);
-    }
-
-    .sidebar-footer {
-      margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
-      text-align: center;
-    }
-
-    .sidebar-footer p {
-      font-size: 0.7rem;
-      color: rgba(255, 255, 255, 0.5);
-      line-height: 1.6;
-    }
-
-    /* ===== MAIN CONTENT ===== */
-    .main-cell {
-      display: table-cell;
-      vertical-align: top;
-      width: auto;
-    }
-
-    .main-content {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    /* Header Card */
-    .header-card {
-      background: var(--white);
-      border-radius: var(--radius);
-      padding: 20px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      box-shadow: var(--shadow-sm);
-      border: 1px solid var(--border);
-    }
-
-    .header-title h1 {
-      font-size: 1.2rem;
-      font-weight: 800;
-      color: var(--primary);
-      margin-bottom: 4px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .header-title p {
-      color: var(--text-muted);
-      font-size: 0.85rem;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .status-badge {
-      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
-      color: var(--primary);
-      padding: 8px 16px;
-      border-radius: 20px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      box-shadow: var(--shadow-sm);
-      white-space: nowrap;
-    }
-
-    /* Stats Row */
-    .stats-row {
-      display: table;
-      width: 100%;
-      border-collapse: separate;
-      border-spacing: 12px 0;
-    }
-
-    .stats-row .stat-box {
-      display: table-cell;
-      width: 33.33%;
-      background: var(--white);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 16px;
-      box-shadow: var(--shadow-sm);
-      vertical-align: top;
-    }
-
-    .stat-inner {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .stat-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
-      color: var(--white);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .stat-text h3 {
-      font-size: 0.65rem;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      margin-bottom: 3px;
-    }
-
-    .stat-text p {
-      font-size: 0.95rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    /* Total Highlight */
-    .total-highlight {
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
-      border-radius: var(--radius);
-      padding: 20px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      color: var(--white);
-      box-shadow: var(--shadow);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .total-highlight::before {
-      content: '';
-      position: absolute;
-      top: -50%;
-      right: -5%;
-      width: 180px;
-      height: 180px;
-      background: rgba(248, 216, 103, 0.06);
-      border-radius: 50%;
-    }
-
-    .total-highlight span {
-      font-size: 0.9rem;
-      font-weight: 600;
-      opacity: 0.9;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      position: relative;
-      z-index: 1;
-    }
-
-    .total-highlight strong {
-      font-size: 1.6rem;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      position: relative;
-      z-index: 1;
-    }
-
-    /* Panels Grid */
-    .panels-row {
-      display: table;
-      width: 100%;
-      border-collapse: separate;
-      border-spacing: 14px 0;
-    }
-
-    .panels-row .panel {
-      display: table-cell;
-      width: 50%;
-      background: var(--white);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 18px;
-      box-shadow: var(--shadow-sm);
-      vertical-align: top;
-    }
-
-    .panel-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
-      padding-bottom: 10px;
-      border-bottom: 2px solid var(--border);
-    }
-
-    .panel-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
-      background: var(--bg);
-      color: var(--primary);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .panel-header h2 {
-      font-size: 0.75rem;
-      font-weight: 700;
-      color: var(--primary);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .panel-full {
-      width: 100% !important;
-      display: block !important;
-      margin-bottom: 14px;
-    }
-
-    /* Work Table */
-    .work-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.8rem;
-    }
-
-    .work-table th {
-      background: var(--bg);
-      padding: 10px 12px;
-      text-align: left;
-      font-size: 0.65rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      font-weight: 600;
-      border-bottom: 2px solid var(--border);
-    }
-
-    .work-table td {
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--border);
-      color: var(--text-light);
-    }
-
-    .work-table tr:last-child td {
-      border-bottom: none;
-    }
-
-    /* Tools */
-    .tools-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .tool-tag {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 4px 10px;
-      font-size: 0.75rem;
-      color: var(--text-light);
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    /* Images */
-    .image-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .image-item {
-      width: 90px;
-      height: 90px;
-      border-radius: var(--radius-sm);
-      overflow: hidden;
-      border: 2px solid var(--border);
-    }
-
-    .image-item img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    /* Conditions */
-    .condition-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .condition-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 10px;
-      background: var(--bg);
-      border-radius: var(--radius-sm);
-      border-left: 3px solid var(--accent);
-    }
-
-    .condition-icon {
-      width: 28px;
-      height: 28px;
-      border-radius: 6px;
-      background: var(--white);
-      color: var(--primary);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      border: 1px solid var(--border);
-    }
-
-    .condition-text strong {
-      font-size: 0.65rem;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      display: block;
-      margin-bottom: 2px;
-    }
-
-    .condition-text p,
-    .condition-text div {
-      color: var(--text-light);
-      font-size: 0.8rem;
-    }
-
-    /* Notes */
-    .notes-content {
-      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-      border: 1px solid #fcd34d;
-      border-radius: var(--radius-sm);
-      padding: 14px;
-      color: #92400e;
-      font-size: 0.8rem;
-      line-height: 1.7;
-    }
-
-    /* Signatures */
-    .signatures-row {
-      display: table;
-      width: 100%;
-      border-collapse: separate;
-      border-spacing: 40px 0;
-    }
-
-    .signature-box {
-      display: table-cell;
-      width: 50%;
-      text-align: center;
-      padding-top: 50px;
-      border-top: 2px solid var(--border);
-      color: var(--text-light);
-      font-size: 0.8rem;
-      font-weight: 500;
-    }
-
-    /* ===== PRINT / PDF FIXES ===== */
-    @media print {
-      body {
-        background: white;
-      }
-
-      .sidebar,
-      .total-highlight {
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
-
-      .panel,
-      .stat-box,
-      .condition-item,
-      .tool-tag,
-      .image-item,
-      .signature-box {
-        break-inside: avoid;
-      }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orçamento {{BUDGET_NUMBER}}</title>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+@page { size: A4; margin: 0; }
+/* Minimalista Premium: branco, hierarquia por tamanho/respiro, um acento
+   dourado. Sem sidebar: conteudo usa a largura toda da A4 (595pt). */
+:root{
+  --primary:#16324f; --primary-soft:#eef2f7; --accent:#c9a227;
+  --text:#17202a; --text-light:#475467; --text-muted:#8a94a6;
+  --border:#e4e9f0; --white:#ffffff;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;background:var(--white);color:var(--text);font-size:10pt;line-height:1.55;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.document{width:100%;padding:40px 46px 34px;}
+.eyebrow{font-size:8pt;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);}
+/* Cabecalho logo/empresa | referencia */
+.header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:22px;border-bottom:2px solid var(--primary);}
+.brand{display:flex;align-items:center;gap:16px;min-width:0;}
+.brand img{max-height:54px;max-width:190px;object-fit:contain;}
+.brand-name{font-size:15pt;font-weight:800;letter-spacing:-.01em;color:var(--primary);line-height:1.15;}
+.brand-tagline{margin-top:3px;font-size:8pt;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted);}
+.doc-meta{text-align:right;flex-shrink:0;margin-left:24px;}
+.doc-meta .number{font-size:13pt;font-weight:800;color:var(--primary);line-height:1.2;}
+.doc-meta .date{margin-top:3px;font-size:9pt;color:var(--text-light);}
+.doc-meta .status{display:inline-block;margin-top:8px;padding:3px 10px;border:1px solid var(--accent);border-radius:20px;font-size:7.5pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#8a6d14;}
+/* Titulo */
+.title-block{margin:30px 0 6px;}
+.title-block h1{font-size:26pt;font-weight:800;letter-spacing:-.02em;color:var(--primary);line-height:1.1;}
+.title-rule{width:54px;height:4px;margin-top:14px;background:var(--accent);border-radius:2px;}
+/* Empresa / Cliente */
+.parties{display:flex;gap:28px;margin:24px 0 4px;}
+.party{flex:1;padding:16px 18px;background:var(--primary-soft);border-radius:10px;}
+.party.client{background:var(--white);border:1px solid var(--border);}
+.party h2{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:8pt;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--text-muted);}
+.party .name{font-size:11.5pt;font-weight:800;color:var(--primary);line-height:1.3;}
+.party p{margin-top:4px;font-size:9pt;line-height:1.65;color:var(--text-light);overflow-wrap:break-word;}
+/* Seccoes */
+.section{margin-top:28px;}
+.section-head{display:flex;align-items:center;gap:9px;padding-bottom:9px;margin-bottom:14px;border-bottom:1px solid var(--border);}
+.section-head .icon{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--primary-soft);color:var(--primary);flex-shrink:0;}
+.section-head h2{font-size:10pt;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--primary);}
+/* Listas do htmlPdfEngine (ul.item-list) */
+.item-list{list-style:none;counter-reset:item;}
+.work .item-list li{counter-increment:item;position:relative;padding:9px 12px 9px 44px;font-size:9.5pt;color:var(--text-light);border-bottom:1px solid var(--border);}
+.work .item-list li:last-child{border-bottom:0;}
+.work .item-list li::before{content:counter(item,decimal-leading-zero);position:absolute;left:8px;top:9px;font-size:8.5pt;font-weight:800;color:var(--accent);}
+.tools .item-list{display:flex;flex-wrap:wrap;gap:7px;}
+.tools .item-list li{padding:5px 12px;border:1px solid var(--border);border-radius:20px;font-size:8.5pt;font-weight:600;color:var(--text-light);}
+.empty-value{font-size:9pt;color:var(--text-muted);}
+/* Discriminacao de valores: especificidade .document para vencer o CSS
+   generico que o htmlPdfEngine injeta depois deste style. */
+.document .value-breakdown{margin:26px 0 0;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--white);}
+.document .value-breakdown-title{padding:12px 18px;background:var(--primary-soft);border-bottom:1px solid var(--border);font-size:8.5pt;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--primary);}
+.document .value-breakdown table{width:100%;border-collapse:collapse;}
+.document .value-breakdown td{padding:12px 18px;border-bottom:1px solid var(--border);vertical-align:top;font-size:9.5pt;line-height:1.45;color:var(--text);}
+.document .value-breakdown tr:last-child td{border-bottom:0;}
+.document .value-breakdown td:first-child{width:72%;}
+.document .value-breakdown td:last-child{text-align:right;white-space:nowrap;font-size:10.5pt;font-weight:800;color:var(--primary);}
+.document .value-breakdown strong{display:block;font-weight:700;}
+.document .value-breakdown span{display:block;margin-top:2px;font-size:8.5pt;color:var(--text-muted);}
+/* Total */
+.total-band{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-top:16px;padding:20px 24px;border-radius:12px;background:var(--primary);color:var(--white);break-inside:avoid;page-break-inside:avoid;}
+.total-band .label{font-size:8.5pt;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.72);}
+.total-band .hint{margin-top:4px;font-size:8.5pt;color:rgba(255,255,255,.55);}
+.total-band .value{font-size:24pt;font-weight:800;letter-spacing:-.01em;text-align:right;white-space:nowrap;}
+/* Condicoes */
+.conditions{display:flex;gap:14px;}
+.condition{flex:1;padding:15px 16px;border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:10px;break-inside:avoid;page-break-inside:avoid;}
+.condition h3{display:flex;align-items:center;gap:6px;margin-bottom:7px;font-size:8pt;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--text-muted);}
+.condition p,.condition div{font-size:9.5pt;font-weight:600;line-height:1.55;color:var(--text);overflow-wrap:break-word;}
+/* Notas */
+.notes-content{padding:16px 18px;border-left:3px solid var(--accent);background:#fdf9ec;border-radius:0 10px 10px 0;font-size:9pt;line-height:1.7;color:#5c4a12;}
+/* Assinaturas e rodape */
+.signatures{display:flex;gap:44px;margin-top:54px;break-inside:avoid;page-break-inside:avoid;}
+.signature{flex:1;padding-top:10px;border-top:1.5px solid var(--primary);text-align:center;}
+.signature .who{font-size:9pt;font-weight:700;color:var(--primary);}
+.signature .role{margin-top:2px;font-size:7.5pt;letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted);}
+.footer{display:flex;justify-content:space-between;gap:20px;margin-top:36px;padding-top:14px;border-top:1px solid var(--border);font-size:8pt;line-height:1.6;color:var(--text-muted);}
+.footer .ref{text-align:right;white-space:nowrap;}
+@media print{.party,.condition,.total-band,.signatures{break-inside:avoid;page-break-inside:avoid;}}
+</style>
 </head>
-
 <body>
-  <main class="document">
-    <div class="dashboard-table">
-      <div class="dashboard-row">
-
-        <!-- ===== SIDEBAR ===== -->
-        <div class="sidebar-cell">
-          <div class="sidebar">
-            <div class="sidebar-brand">
-              <img src="{{COMPANY_LOGO}}" alt="{{COMPANY_DISPLAY_NAME}}">
-              <div class="brand">{{COMPANY_NAME}}</div>
-              <div class="subtitle">{{COMPANY_TAGLINE}}</div>
-            </div>
-
-            <div class="sidebar-section">
-              <h3>
-                <i data-lucide="file-text" style="width: 12px; height: 12px;"></i>
-                Documento
-              </h3>
-              <div class="sidebar-meta-item">
-                <strong>Nº</strong>
-                <span>{{BUDGET_NUMBER}}</span>
-              </div>
-              <div class="sidebar-meta-item">
-                <strong>Data</strong>
-                <span>{{DATE}}</span>
-              </div>
-            </div>
-
-            <div class="sidebar-section">
-              <h3>
-                <i data-lucide="building-2" style="width: 12px; height: 12px;"></i>
-                Empresa
-              </h3>
-              <div class="sidebar-info">
-                <strong>{{COMPANY_NAME}}</strong>
-                <p>
-                  {{COMPANY_LEGAL_NAME}}<br>
-                  {{COMPANY_ADDRESS}}<br>
-                  {{COMPANY_POSTAL}}<br>
-                  {{COMPANY_SITE}}<br>
-                  {{COMPANY_EMAIL}}<br>
-                  {{COMPANY_PHONE}}
-                </p>
-              </div>
-            </div>
-
-            <div class="sidebar-section">
-              <h3>
-                <i data-lucide="user" style="width: 12px; height: 12px;"></i>
-                Cliente
-              </h3>
-              <div class="sidebar-info">
-                <strong>{{CLIENT_NAME}}</strong>
-                <p>
-                  {{CLIENT_ADDRESS}}<br>
-                  {{CLIENT_POSTAL}}
-                </p>
-              </div>
-            </div>
-
-            <div class="sidebar-footer">
-              <p>{{COMPANY_WEBSITE}}<br>{{COMPANY_PHONE_DISPLAY}}</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- ===== MAIN CONTENT ===== -->
-        <div class="main-cell">
-          <div class="main-content">
-
-            <!-- Header -->
-            <div class="header-card">
-              <div class="header-title">
-                <h1>
-                  <i data-lucide="file-text" style="width: 20px; height: 20px; color: var(--primary);"></i>
-                  {{DOCUMENT_TITLE}}
-                </h1>
-              </div>
-              <div class="status-badge">
-                <i data-lucide="circle-check" style="width: 14px; height: 14px;"></i>
-                Orçamento Ativo
-              </div>
-            </div>
-
-            <!-- Stats -->
-            <div class="stats-row">
-              <div class="stat-box">
-                <div class="stat-inner">
-                  <div class="stat-icon">
-                    <i data-lucide="clock" style="width: 18px; height: 18px;"></i>
-                  </div>
-                  <div class="stat-text">
-                    <h3>Prazo</h3>
-                    <p>{{DEADLINE}}</p>
-                  </div>
-                </div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-inner">
-                  <div class="stat-icon">
-                    <i data-lucide="award" style="width: 18px; height: 18px;"></i>
-                  </div>
-                  <div class="stat-text">
-                    <h3>Garantia</h3>
-                    <p>{{WARRANTY}}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Total Highlight -->
-            <div class="total-highlight">
-              <span>
-                <i data-lucide="calculator" style="width: 20px; height: 20px;"></i>
-                {{TOTAL_LABEL}}
-              </span>
-              <strong>
-                <i data-lucide="euro" style="width: 24px; height: 24px;"></i>
-                {{TOTAL}}
-              </strong>
-            </div>
-
-            {{VALUE_BREAKDOWN}}
-
-            <!-- Panels Row 1 -->
-            <div class="panels-row">
-              <div class="panel">
-                <div class="panel-header">
-                  <div class="panel-icon">
-                    <i data-lucide="clipboard-list" style="width: 16px; height: 16px;"></i>
-                  </div>
-                  <h2>Descrição dos Trabalhos</h2>
-                </div>
-                {{WORK_ITEMS}}
-              </div>
-
-              <div class="panel">
-                <div class="panel-header">
-                  <div class="panel-icon">
-                    <i data-lucide="wrench" style="width: 16px; height: 16px;"></i>
-                  </div>
-                  <h2>Ferramentas</h2>
-                </div>
-                {{TOOLS}}
-              </div>
-            </div>
-
-            <!-- Panels Row 2 -->
-            <div class="panels-row">
-              <div class="panel">
-                <div class="panel-header">
-                  <div class="panel-icon">
-                    <i data-lucide="shield-check" style="width: 16px; height: 16px;"></i>
-                  </div>
-                  <h2>Condições</h2>
-                </div>
-                <div class="condition-list">
-                  <div class="condition-item">
-                    <div class="condition-icon">
-                      <i data-lucide="clock" style="width: 14px; height: 14px;"></i>
-                    </div>
-                    <div class="condition-text">
-                      <strong>Prazo de conclusão</strong>
-                      <p>{{DEADLINE}}</p>
-                    </div>
-                  </div>
-                  <div class="condition-item">
-                    <div class="condition-icon">
-                      <i data-lucide="award" style="width: 14px; height: 14px;"></i>
-                    </div>
-                    <div class="condition-text">
-                      <strong>Garantia</strong>
-                      <p>{{WARRANTY}}</p>
-                    </div>
-                  </div>
-                  <div class="condition-item">
-                    <div class="condition-icon">
-                      <i data-lucide="credit-card" style="width: 14px; height: 14px;"></i>
-                    </div>
-                    <div class="condition-text">
-                      <strong>Pagamento</strong>
-                      <div class="payment-content">{{PAYMENT}}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="panel">
-                <div class="panel-header">
-                  <div class="panel-icon">
-                    <i data-lucide="sticky-note" style="width: 16px; height: 16px;"></i>
-                  </div>
-                  <h2>Notas</h2>
-                </div>
-                <div class="notes-content">{{NOTES}}</div>
-              </div>
-            </div>
-
-            <!-- Signatures -->
-            <div class="panel panel-full">
-              <div class="panel-header">
-                <div class="panel-icon">
-                  <i data-lucide="pen-tool" style="width: 16px; height: 16px;"></i>
-                </div>
-                <h2>Assinaturas</h2>
-              </div>
-              <div class="signatures-row">
-                <div class="signature-box">Assinatura {{COMPANY_DISPLAY_NAME}}</div>
-                <div class="signature-box">Assinatura Cliente</div>
-              </div>
-            </div>
-
-          </div>
-        </div>
+<main class="document">
+  <header class="header">
+    <div class="brand">
+      <img src="{{COMPANY_LOGO}}" alt="{{COMPANY_DISPLAY_NAME}}">
+      <div>
+        <div class="brand-name">{{COMPANY_NAME}}</div>
+        <div class="brand-tagline">{{COMPANY_TAGLINE}}</div>
       </div>
     </div>
-  </main>
+    <div class="doc-meta">
+      <div class="eyebrow">Orçamento</div>
+      <div class="number">Nº {{BUDGET_NUMBER}}</div>
+      <div class="date">{{DATE}}</div>
+      <span class="status">Proposta ativa</span>
+    </div>
+  </header>
 
-  <script>
-    lucide.createIcons();
-  </script>
+  <div class="title-block">
+    <h1>{{DOCUMENT_TITLE}}</h1>
+    <div class="title-rule"></div>
+  </div>
+
+  <div class="parties">
+    <article class="party">
+      <h2><i data-lucide="building-2" style="width:13px;height:13px;"></i> Empresa</h2>
+      <div class="name">{{COMPANY_NAME}}</div>
+      <p>{{COMPANY_LEGAL_NAME}}<br>{{COMPANY_ADDRESS}}<br>{{COMPANY_POSTAL}}<br>{{COMPANY_SITE}}<br>{{COMPANY_EMAIL}}<br>{{COMPANY_PHONE}}</p>
+    </article>
+    <article class="party client">
+      <h2><i data-lucide="user" style="width:13px;height:13px;"></i> Cliente</h2>
+      <div class="name">{{CLIENT_NAME}}</div>
+      <p>{{CLIENT_ADDRESS}}<br>{{CLIENT_POSTAL}}</p>
+    </article>
+  </div>
+
+  <section class="section work">
+    <div class="section-head">
+      <span class="icon"><i data-lucide="clipboard-list" style="width:15px;height:15px;"></i></span>
+      <h2>Descrição dos Trabalhos</h2>
+    </div>
+    {{WORK_ITEMS}}
+  </section>
+
+  <section class="section tools">
+    <div class="section-head">
+      <span class="icon"><i data-lucide="wrench" style="width:15px;height:15px;"></i></span>
+      <h2>Ferramentas</h2>
+    </div>
+    {{TOOLS}}
+  </section>
+
+  {{VALUE_BREAKDOWN}}
+
+  <div class="total-band">
+    <div>
+      <div class="label">{{TOTAL_LABEL}}</div>
+      <div class="hint">Orçamento Nº {{BUDGET_NUMBER}} · {{DATE}}</div>
+    </div>
+    <div class="value">{{TOTAL}}</div>
+  </div>
+
+  <section class="section">
+    <div class="section-head">
+      <span class="icon"><i data-lucide="shield-check" style="width:15px;height:15px;"></i></span>
+      <h2>Condições</h2>
+    </div>
+    <div class="conditions">
+      <article class="condition">
+        <h3><i data-lucide="clock" style="width:13px;height:13px;"></i> Prazo</h3>
+        <p>{{DEADLINE}}</p>
+      </article>
+      <article class="condition">
+        <h3><i data-lucide="award" style="width:13px;height:13px;"></i> Garantia</h3>
+        <p>{{WARRANTY}}</p>
+      </article>
+      <article class="condition">
+        <h3><i data-lucide="credit-card" style="width:13px;height:13px;"></i> Pagamento</h3>
+        <div>{{PAYMENT}}</div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <span class="icon"><i data-lucide="sticky-note" style="width:15px;height:15px;"></i></span>
+      <h2>Notas</h2>
+    </div>
+    <div class="notes-content">{{NOTES}}</div>
+  </section>
+
+  <div class="signatures">
+    <div class="signature">
+      <div class="who">{{COMPANY_DISPLAY_NAME}}</div>
+      <div class="role">Assinatura da empresa</div>
+    </div>
+    <div class="signature">
+      <div class="who">Cliente</div>
+      <div class="role">Assinatura do cliente</div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div>{{COMPANY_WEBSITE}} · {{COMPANY_PHONE_DISPLAY}}</div>
+    <div class="ref">Orçamento Nº {{BUDGET_NUMBER}}</div>
+  </footer>
+</main>
+<script>lucide.createIcons();</script>
 </body>
-
 </html>

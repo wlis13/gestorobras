@@ -3,6 +3,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../styles/globalStyles';
+import { useTheme } from '../context/ThemeContext';
 import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
 
 const formatAreaValue = (value) => {
@@ -20,11 +21,12 @@ const formatAreaValue = (value) => {
  * Suporta onPress (abrir) e onLongPress (ações)
  */
 export default function Card({ obra, onPress, onLongPress }) {
+  const { colors: themeColors } = useTheme();
   const statusColor = getStatusColor(obra.status);
 
   return (
     <TouchableOpacity
-      style={styles.card}
+      style={[styles.card, { backgroundColor: themeColors.surface }]}
       onPress={onPress}
       onLongPress={onLongPress}
       activeOpacity={0.75}

@@ -1,5 +1,10 @@
 // src/services/materialService.js
+//
+// Cache local de materiais isolado por usuario + empresa (cacheScope.js).
+// Sem escopo completo (deslogado ou sem empresa) nao le nem grava nada:
+// nunca devolve o catalogo cacheado de outra conta neste aparelho.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { materialsCacheKey } from './cacheScope';
 import { generateId } from '../utils/helpers';
 import {
   CONSUMPTION_UNITS,
@@ -12,7 +17,6 @@ import {
 } from '../utils/materials';
 import { GLOBAL_NAVY_SOURCE, mergeGlobalNavyMaterials } from './globalNavyMaterials';
 
-const MATERIALS_KEY = '@gestor_obras:materials';
 
 const normalizeStoredMaterial = (material) => {
   const legacyUnit = normalizeMaterialUnit(material?.unit);
@@ -63,15 +67,17 @@ const normalizeStoredMaterial = (material) => {
 
 export const materialService = {
   getMaterials: async () => {
+    const key = materialsCacheKey();
+    if (!key) return [];
     try {
-      const data = await AsyncStorage.getItem(MATERIALS_KEY);
+      const data = await AsyncStorage.getItem(key);
       const materials = data ? JSON.parse(data) : [];
       const normalizedMaterials = mergeGlobalNavyMaterials(
         materials.map(normalizeStoredMaterial)
       );
 
       if (JSON.stringify(materials) !== JSON.stringify(normalizedMaterials)) {
-        await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify(normalizedMaterials));
+        await AsyncStorage.setItem(key, JSON.stringify(normalizedMaterials));
       }
 
       return normalizedMaterials;
@@ -82,6 +88,10 @@ export const materialService = {
   },
 
   saveMaterial: async (materialData) => {
+    const key = materialsCacheKey();
+    if (!key) {
+      throw new Error('Cadastre sua empresa ou entre com um código de convite antes de usar o catálogo.');
+    }
     try {
       const materials = await materialService.getMaterials();
       const newMaterial = normalizeStoredMaterial({
@@ -91,7 +101,7 @@ export const materialService = {
         updatedAt: new Date().toISOString(),
       });
 
-      await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify([...materials, newMaterial]));
+      await AsyncStorage.setItem(key, JSON.stringify([...materials, newMaterial]));
       return newMaterial;
     } catch (error) {
       console.error('[MaterialService] Erro ao salvar material:', error);
@@ -100,6 +110,8 @@ export const materialService = {
   },
 
   updateMaterial: async (id, updates) => {
+    const key = materialsCacheKey();
+    if (!key) return null;
     try {
       const materials = await materialService.getMaterials();
       let updatedMaterial = null;
@@ -116,7 +128,7 @@ export const materialService = {
         return updatedMaterial;
       });
 
-      await AsyncStorage.setItem(MATERIALS_KEY, JSON.stringify(updatedMaterials));
+      await AsyncStorage.setItem(key, JSON.stringify(updatedMaterials));
       return updatedMaterial;
     } catch (error) {
       console.error('[MaterialService] Erro ao atualizar material:', error);
@@ -125,10 +137,12 @@ export const materialService = {
   },
 
   deleteMaterial: async (id) => {
+    const key = materialsCacheKey();
+    if (!key) return false;
     try {
       const materials = await materialService.getMaterials();
       await AsyncStorage.setItem(
-        MATERIALS_KEY,
+        key,
         JSON.stringify(materials.filter((material) => material.id !== id))
       );
       return true;

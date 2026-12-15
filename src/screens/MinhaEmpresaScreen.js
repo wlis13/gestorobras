@@ -4,16 +4,19 @@
 // paleta de cores, contatos e logo), geracao de convites para funcionarios
 // e entrada em uma empresa existente por codigo de convite.
 //
-// Nao bloqueia o uso atual do app: sem empresa (ou sem a estrutura de
-// empresas ativada no banco) o restante do app funciona como antes; esta
-// tela apenas explica a situacao.
-//
-// Rota sugerida no AppNavigator: name="MinhaEmpresa" (ver README da entrega).
+// Dois usos:
+//   - onboarding (prop onboarding): unica tela liberada para usuario
+//     logado SEM empresa. Ele cria a propria empresa (vira dono/admin)
+//     ou entra com codigo de convite. Nao ha acesso a Home/obras/
+//     materiais antes disso; ao concluir, o AuthContext confirma o
+//     vinculo no banco e o navigator troca para a Home da empresa certa.
+//   - MinhaEmpresa (menu, ja com empresa): editar dados, gerar/revogar
+//     convites.
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert,
-  KeyboardAvoidingView, Platform, Modal, Image, ActivityIndicator, Share,
+  View, Text, StyleSheet, TouchableOpacity, Alert,
+  Modal, Image, ActivityIndicator, Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +27,8 @@ import { useObras } from '../context/ObraContext';
 import { useMaterials } from '../context/MaterialContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
+import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
+import { useTheme } from '../context/ThemeContext';
 import { colors } from '../styles/globalStyles';
 import {
   COMPANY_BRANCHES,
@@ -41,6 +46,7 @@ import {
   acceptInvite,
   formatInviteCode,
 } from '../services/companyService';
+import { clearAllCompanyCaches } from '../services/cacheScope';
 
 const MODULE_LABELS = {
   area_m2: 'Área (m²)',
@@ -90,8 +96,9 @@ function formFromCompany(company) {
   };
 }
 
-export default function MinhaEmpresaScreen({ navigation }) {
-  const { user } = useAuth();
+export default function MinhaEmpresaScreen({ navigation, onboarding = false, onLogout }) {
+  const { user, company: authCompany, refreshCompany, logout } = useAuth();
+  const { colors: themeColors, applyPalette, applyCompanyPalette } = useTheme();
   const { loadObras } = useObras();
   const { loadMaterials } = useMaterials();
 
@@ -132,6 +139,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
     } else {
       setFoundationMissing(false);
       setCompany(data);
+      applyCompanyPalette(data);
       setForm(formFromCompany(data));
       setLogoAsset(null);
       if (data && (data.company_role === 'owner' || data.company_role === 'admin')) {
@@ -142,7 +150,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
       }
     }
     setLoading(false);
-  }, [user?.id]);
+  }, [user?.id, applyCompanyPalette]);
 
   useEffect(() => {
     load();
@@ -153,6 +161,18 @@ export default function MinhaEmpresaScreen({ navigation }) {
     const unsubscribe = navigation.addListener('focus', load);
     return unsubscribe;
   }, [navigation, load]);
+
+  // Apos criar empresa ou aceitar convite: apaga qualquer cache local
+  // anterior, reconfirma o vinculo no banco (AuthContext) e recarrega
+  // obras/materiais ja no escopo da empresa certa. No onboarding, e essa
+  // confirmacao que faz o navigator sair daqui para a Home.
+  const activateCompany = async () => {
+    await clearAllCompanyCaches();
+    const confirmed = await refreshCompany();
+    loadObras();
+    loadMaterials();
+    return confirmed;
+  };
 
   const setField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -205,15 +225,28 @@ export default function MinhaEmpresaScreen({ navigation }) {
         setCompany(savedCompany);
         setForm(formFromCompany(savedCompany));
         setLogoAsset(null);
-        // Recarrega obras/materiais ja filtrados pela nova empresa.
-        loadObras();
-        loadMaterials();
-        Alert.alert(
-          'Empresa criada',
-          logoWarning
-            ? `Sua empresa foi criada, mas a logo não foi enviada: ${logoWarning}`
-            : error?.message || 'Sua empresa foi criada com sucesso.'
-        );
+        // Limpa caches, confirma o vinculo e libera a Home da nova
+        // empresa (gate do navigator). Sem confirmacao, o usuario fica
+        // na tela de bloqueio/onboarding com opcao de tentar de novo:
+        // nunca cai nos dados de outra empresa.
+        applyPalette(savedCompany.color_palette || form.color_palette);
+        const confirmed = await activateCompany();
+        if (!confirmed) {
+          Alert.alert(
+            'Empresa criada',
+            'Sua empresa foi criada, mas ainda não conseguimos confirmar o vínculo. ' +
+              'Toque em "Tentar novamente" para entrar.'
+          );
+          return;
+        }
+        if (logoWarning) {
+          Alert.alert(
+            'Empresa criada',
+            `Sua empresa foi criada, mas a logo não foi enviada: ${logoWarning}`
+          );
+        } else if (!onboarding) {
+          Alert.alert('Empresa criada', error?.message || 'Sua empresa foi criada com sucesso.');
+        }
         return;
       }
 
@@ -236,6 +269,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
         return;
       }
       const savedCompany = { ...updated, company_role: company.company_role };
+      applyPalette(savedCompany.color_palette || form.color_palette);
       setCompany(savedCompany);
       setForm(formFromCompany(savedCompany));
       setLogoAsset(null);
@@ -273,7 +307,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
       await Share.share({
         message:
           `Você foi convidado para entrar na empresa ${company?.name || ''} no app Gestor Obras. ` +
-          `Crie sua conta, abra "Minha Empresa" e digite o código: ${code}. ` +
+          `Crie sua conta com um e-mail novo, faça login e digite o código na tela inicial: ${code}. ` +
           'O código vale por 7 dias.',
       });
     } catch (_) {
@@ -310,46 +344,76 @@ export default function MinhaEmpresaScreen({ navigation }) {
       Alert.alert('Código do convite', 'Digite o código que você recebeu.');
       return;
     }
-    setAccepting(true);
-    try {
-      const preview = await previewInvite(acceptCode);
-      if (!preview.data) {
-        Alert.alert('Convite não encontrado', preview.error?.message || 'Confira o código e tente novamente.');
-        return;
-      }
-      const roleLabel = ROLE_LABELS[preview.data.invite_role] || preview.data.invite_role;
+    // Conta que ja tem empresa nao aceita outro convite por aqui.
+    if (company || authCompany) {
       Alert.alert(
-        'Entrar na empresa',
-        `Entrar na empresa ${preview.data.company_name} como ${roleLabel}?`,
-        [
-          { text: 'Cancelar', style: 'cancel' },
-          {
-            text: 'Entrar',
-            onPress: async () => {
+        'Você já tem uma empresa',
+        'Sua conta já está vinculada a uma empresa. Para entrar em outra, ' +
+          'use uma conta sem empresa ou peça ao dono para remover seu vínculo atual.'
+      );
+      return;
+    }
+    setAccepting(true);
+    let preview;
+    try {
+      preview = await previewInvite(acceptCode);
+    } finally {
+      setAccepting(false);
+    }
+    if (!preview.data) {
+      Alert.alert(
+        'Convite não encontrado',
+        preview.error?.message || 'Confira o código e tente novamente.'
+      );
+      return;
+    }
+    const roleLabel = ROLE_LABELS[preview.data.invite_role] || preview.data.invite_role;
+    Alert.alert(
+      'Entrar na empresa',
+      `Entrar na empresa ${preview.data.company_name} como ${roleLabel}?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Entrar',
+          onPress: async () => {
+            setAccepting(true);
+            try {
               const { data, error } = await acceptInvite(acceptCode);
               if (!data) {
                 Alert.alert('Não foi possível entrar', error?.message || 'Tente novamente.');
                 return;
               }
               setAcceptCode('');
-              Alert.alert('Bem-vindo', `Você entrou na empresa ${data.name}.`);
-              load();
-              loadObras();
-              loadMaterials();
-            },
+              // Limpa caches da conta anterior, confirma o vinculo com
+              // a empresa que convidou e libera somente os dados dela.
+              applyCompanyPalette(data);
+              const confirmed = await activateCompany();
+              if (!confirmed) {
+                Alert.alert(
+                  'Convite aceito',
+                  'Você entrou na empresa, mas ainda não conseguimos confirmar o vínculo. ' +
+                    'Toque em "Tentar novamente" para entrar.'
+                );
+                return;
+              }
+              Alert.alert('Bem-vindo', `Você entrou na empresa ${confirmed.name || data.name}.`);
+              if (!onboarding) {
+                load();
+              }
+            } finally {
+              setAccepting(false);
+            }
           },
-        ]
-      );
-    } finally {
-      setAccepting(false);
-    }
+        },
+      ]
+    );
   };
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container} edges={['bottom']}>
+      <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['bottom']}>
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={themeColors.primary} />
           <Text style={styles.mutedText}>Carregando sua empresa...</Text>
         </View>
       </SafeAreaView>
@@ -367,12 +431,8 @@ export default function MinhaEmpresaScreen({ navigation }) {
   const pendingInvites = invites.filter((invite) => invite.status === 'pending');
 
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <SafeAreaView style={[styles.container, { backgroundColor: themeColors.background }]} edges={['bottom']}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.content}>
           <Text style={styles.title}>Minha Empresa</Text>
           <Text style={styles.subtitle}>
             {company
@@ -380,13 +440,29 @@ export default function MinhaEmpresaScreen({ navigation }) {
               : 'Cadastre sua empresa ou entre em uma empresa existente com um código de convite.'}
           </Text>
 
+          {onboarding ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Para começar, escolha uma opção</Text>
+              <Text style={styles.mutedText}>
+                Você ainda não faz parte de nenhuma empresa. Cadastre a sua
+                empresa (você será o dono/administrador) ou digite o código
+                de convite que recebeu para entrar na empresa de outra pessoa.
+                Nenhum dado de outra empresa é exibido antes disso.
+              </Text>
+              <Button
+                title="Sair da conta"
+                variant="secondary"
+                onPress={onLogout || logout}
+              />
+            </View>
+          ) : null}
+
           {foundationMissing ? (
             <View style={[styles.card, styles.warningCard]}>
               <Ionicons name="information-circle-outline" size={22} color={colors.warning} />
               <Text style={styles.warningText}>
                 A estrutura de empresas ainda não foi ativada no banco de dados.
-                O app continua funcionando normalmente; quando ela for ativada,
-                você poderá cadastrar sua empresa aqui.
+                Por segurança, nenhum dado de empresa é exibido até ela ser ativada.
               </Text>
             </View>
           ) : null}
@@ -490,7 +566,13 @@ export default function MinhaEmpresaScreen({ navigation }) {
                 return (
                   <TouchableOpacity
                     key={palette.id}
-                    style={[styles.paletteOption, selected && styles.paletteOptionSelected]}
+                    style={[
+                      styles.paletteOption,
+                      selected && {
+                        borderColor: palette.primary,
+                        backgroundColor: themeColors.primarySoft,
+                      },
+                    ]}
                     onPress={() => canEdit && !foundationMissing && setField('color_palette', palette.id)}
                     activeOpacity={canEdit ? 0.8 : 1}
                   >
@@ -501,7 +583,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
                     </View>
                     <Text style={styles.paletteName}>{palette.name}</Text>
                     {selected ? (
-                      <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
+                      <Ionicons name="checkmark-circle" size={18} color={palette.primary} />
                     ) : null}
                   </TouchableOpacity>
                 );
@@ -598,7 +680,10 @@ export default function MinhaEmpresaScreen({ navigation }) {
                     key={option.id}
                     style={[
                       styles.roleOption,
-                      inviteRole === option.id && styles.roleOptionSelected,
+                      inviteRole === option.id && {
+                        borderColor: themeColors.primary,
+                        backgroundColor: themeColors.primarySoft,
+                      },
                     ]}
                     onPress={() => setInviteRole(option.id)}
                     activeOpacity={0.8}
@@ -606,7 +691,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
                     <Text
                       style={[
                         styles.roleOptionText,
-                        inviteRole === option.id && styles.roleOptionTextSelected,
+                        inviteRole === option.id && { color: themeColors.primary },
                       ]}
                     >
                       {option.label}
@@ -653,7 +738,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
                         onPress={() => shareInviteCode(formatInviteCode(invite.code))}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       >
-                        <Ionicons name="share-outline" size={22} color={colors.secondary} />
+                        <Ionicons name="share-outline" size={22} color={themeColors.secondary} />
                       </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => handleRevokeInvite(invite)}
@@ -667,8 +752,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
               ) : null}
             </View>
           ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
 
       <Modal
         visible={branchModalVisible}
@@ -691,7 +775,7 @@ export default function MinhaEmpresaScreen({ navigation }) {
               >
                 <Text style={styles.branchLabel}>{branch.label}</Text>
                 {form.branch === branch.id ? (
-                  <Ionicons name="checkmark" size={20} color={colors.primary} />
+                  <Ionicons name="checkmark" size={20} color={themeColors.primary} />
                 ) : null}
               </TouchableOpacity>
             ))}

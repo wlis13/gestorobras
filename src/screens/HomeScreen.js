@@ -9,11 +9,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import Card from '../components/Card';
 import { colors } from '../styles/globalStyles';
+import { useTheme } from '../context/ThemeContext';
 
 const FILTERS = ['Todas', 'A iniciar', 'Em andamento', 'Concluída', 'Pausada'];
 
 export default function HomeScreen({ navigation }) {
   const { obras, loading, loadObras, removeObra } = useObras();
+  const { colors: themeColors } = useTheme();
   const [activeFilter, setActiveFilter] = useState('Todas');
 
   const filtered = obras.filter((o) =>
@@ -32,9 +34,9 @@ export default function HomeScreen({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.background }} edges={['bottom']}>
       {/* Stats bar */}
-      <View style={styles.statsBar}>
+      <View style={[styles.statsBar, { backgroundColor: themeColors.primary }]}>
         <View style={styles.stat}>
           <Text style={styles.statNum}>{obras.length}</Text>
           <Text style={styles.statLbl}>Total</Text>
@@ -79,7 +81,14 @@ export default function HomeScreen({ navigation }) {
         {FILTERS.map((f) => (
           <TouchableOpacity
             key={f}
-            style={[styles.filterChip, activeFilter === f && styles.filterChipOn]}
+            style={[
+              styles.filterChip,
+              { backgroundColor: themeColors.background },
+              activeFilter === f && {
+                backgroundColor: themeColors.primary,
+                borderColor: themeColors.primary,
+              },
+            ]}
             onPress={() => setActiveFilter(f)}
           >
             <Text style={[styles.filterTxt, activeFilter === f && styles.filterTxtOn]}>
@@ -109,8 +118,8 @@ export default function HomeScreen({ navigation }) {
           <RefreshControl
             refreshing={loading}
             onRefresh={loadObras}
-            colors={[colors.primary]}
-            tintColor={colors.primary}
+            colors={[themeColors.primary]}
+            tintColor={themeColors.primary}
           />
         }
         contentContainerStyle={[
@@ -132,11 +141,11 @@ export default function HomeScreen({ navigation }) {
 
       {/* FAB */}
       <TouchableOpacity
-        style={styles.fab}
+        style={[styles.fab, { backgroundColor: themeColors.accent }]}
         onPress={() => navigation.push('NovaObra')}
         activeOpacity={0.85}
       >
-        <Ionicons name="add" size={34} color={colors.text} />
+        <Ionicons name="add" size={34} color={themeColors.onAccent} />
       </TouchableOpacity>
     </SafeAreaView>
   );

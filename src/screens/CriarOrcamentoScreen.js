@@ -12,6 +12,8 @@ import { BUDGET_LAYOUTS, generateBudgetPdfForLayout } from '../budgetLayouts';
 import { useObras } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
 import { getMyCompany, DEFAULT_BUDGET_MODULES } from '../services/companyService';
+import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
+import { useTheme } from '../context/ThemeContext';
 
 const MONTHS_PT = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -28,7 +30,9 @@ const newItem = (id) => ({ id, descricao: '' });
 const newManualMaterial = (id) => ({
   id,
   descricao: '',
-  quantidade: '1',
+  // Vazia de propósito: mostra o placeholder "preencher" e a validação
+  // de item incompleto cobra o preenchimento antes de gerar o PDF.
+  quantidade: '',
   unidade: 'un',
   valorUnitario: '',
 });
@@ -272,6 +276,7 @@ const buildAddress = ({ rua, numero, localidade }) =>
     .join(', ');
 
 export default function CriarOrcamentoScreen({ navigation }) {
+  const { colors: themeColors, applyCompanyPalette } = useTheme();
   const { obras } = useObras();
   const { user } = useAuth();
   const [company, setCompany] = useState(null);
@@ -453,14 +458,17 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
     async function loadCompany() {
       const loadedCompany = await fetchCompanyForUser(user?.id);
-      if (mounted) setCompany(loadedCompany);
+      if (mounted) {
+        setCompany(loadedCompany);
+        applyCompanyPalette(loadedCompany);
+      }
     }
 
     loadCompany();
     return () => {
       mounted = false;
     };
-  }, [user?.id]);
+  }, [user?.id, applyCompanyPalette]);
 
   useEffect(() => {
     let mounted = true;
@@ -844,7 +852,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
       onPress={openBudgetHistory}
       activeOpacity={0.75}
     >
-      <Ionicons name="time-outline" size={18} color={PRIMARY} />
+      <Ionicons name="time-outline" size={18} color={themeColors.primary} />
       <Text style={s.historyBtnText}>
         Orçamentos recentes (neste aparelho){budgetHistory.length ? ` · ${budgetHistory.length}` : ''}
       </Text>
@@ -923,7 +931,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
   if (!selectedLayout) {
     return (
-      <SafeAreaView style={s.safe} edges={['bottom']}>
+      <SafeAreaView style={[s.safe, { backgroundColor: themeColors.background }]} edges={['bottom']}>
         <ScrollView style={s.scroll} contentContainerStyle={s.layoutContent}>
           <Text style={s.layoutTitle}>Escolha o layout do orçamento</Text>
           <Text style={s.layoutSubtitle}>
@@ -967,11 +975,10 @@ export default function CriarOrcamentoScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['bottom']}>
-      <ScrollView
+    <SafeAreaView style={[s.safe, { backgroundColor: themeColors.background }]} edges={['bottom']}>
+      <KeyboardAwareScrollView
         style={s.scroll}
         contentContainerStyle={s.content}
-        keyboardShouldPersistTaps="handled"
       >
         <View style={s.selectedLayoutBar}>
           <View>
@@ -985,12 +992,12 @@ export default function CriarOrcamentoScreen({ navigation }) {
             onPress={() => setSelectedLayout(null)}
             activeOpacity={0.75}
           >
-            <Ionicons name="albums-outline" size={16} color={PRIMARY} />
-            <Text style={s.changeLayoutText}>Alterar</Text>
+            <Ionicons name="albums-outline" size={16} color={themeColors.primary} />
+            <Text style={[s.changeLayoutText, { color: themeColors.primary }]}>Alterar</Text>
           </TouchableOpacity>
         </View>
         <View style={s.section}>
-          <Text style={s.sectionTitle}>Informações do Orçamento</Text>
+          <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Informações do Orçamento</Text>
 
           <View style={s.row}>
             <View style={[s.field, s.budgetNumberField]}>
@@ -1041,7 +1048,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         </View>
 
         <View style={s.section}>
-          <Text style={s.sectionTitle}>Cliente</Text>
+          <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Cliente</Text>
 
           <View style={s.field}>
             <Text style={s.label}>Nome / Empresa *</Text>
@@ -1092,7 +1099,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               <Text style={[s.touchInputText, !clienteEndereco && s.placeholderText]}>
                 {clienteEndereco || 'Rua, número, localidade'}
               </Text>
-              <Ionicons name="create-outline" size={18} color={PRIMARY} />
+              <Ionicons name="create-outline" size={18} color={themeColors.primary} />
             </TouchableOpacity>
           </View>
 
@@ -1112,7 +1119,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
         <View style={s.section}>
           <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>{showStages ? 'Etapas / Descrição dos Trabalhos' : 'Descrição dos Trabalhos'}</Text>
+            <Text style={[s.sectionTitle, { color: themeColors.primary }]}>{showStages ? 'Etapas / Descrição dos Trabalhos' : 'Descrição dos Trabalhos'}</Text>
             <Text style={s.sectionCount}>{trabalhos.length}/12</Text>
           </View>
 
@@ -1144,15 +1151,15 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
           {trabalhos.length < 12 && (
             <TouchableOpacity style={s.addBtn} onPress={addItem} activeOpacity={0.7}>
-              <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-              <Text style={s.addBtnText}>Adicionar trabalho</Text>
+              <Ionicons name="add-circle-outline" size={18} color={themeColors.primary} />
+              <Text style={[s.addBtnText, { color: themeColors.primary }]}>Adicionar trabalho</Text>
             </TouchableOpacity>
           )}
         </View>
 
         <View style={s.section}>
           <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>Ferramentas</Text>
+            <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Ferramentas</Text>
             <Text style={s.sectionCount}>{ferramentas.length}/12</Text>
           </View>
 
@@ -1184,18 +1191,18 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
           {ferramentas.length < 12 && (
             <TouchableOpacity style={s.addBtn} onPress={addTool} activeOpacity={0.7}>
-              <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-              <Text style={s.addBtnText}>Adicionar ferramenta</Text>
+              <Ionicons name="add-circle-outline" size={18} color={themeColors.primary} />
+              <Text style={[s.addBtnText, { color: themeColors.primary }]}>Adicionar ferramenta</Text>
             </TouchableOpacity>
           )}
         </View>
 
         <View style={s.section}>
-          <Text style={s.sectionTitle}>Valores</Text>
+          <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Valores</Text>
           {showMaterials ? (
           <View style={s.squareMeterBlock}>
             <View style={s.sectionHeader}>
-              <Text style={s.sectionTitle}>{budgetModules.produtos === true && budgetModules.materiais === false ? 'Produtos' : 'Materiais'}</Text>
+              <Text style={[s.sectionTitle, { color: themeColors.primary }]}>{budgetModules.produtos === true && budgetModules.materiais === false ? 'Produtos' : 'Materiais'}</Text>
               <Text style={s.sectionCount}>{manualMaterials.length}/12</Text>
             </View>
 
@@ -1234,21 +1241,24 @@ export default function CriarOrcamentoScreen({ navigation }) {
                     maxLength={60}
                   />
 
+                  {/* Quantidade + Unidade numa linha; Valor unitário
+                      largo na linha de baixo para caber 2.500,00
+                      (e valores maiores) sem esconder dígitos. */}
                   <View style={s.squareMeterInputsRow}>
-                    <View style={s.squareMeterInputGroup}>
+                    <View style={s.materialQtyGroup}>
                       <Text style={s.label}>Quantidade</Text>
                       <TextInput
                         style={[s.input, s.squareMeterNumberInput]}
                         value={item.quantidade}
                         onChangeText={(value) => updateManualMaterial(item.id, 'quantidade', sanitizeDecimalInput(value))}
-                        placeholder="1"
+                        placeholder="preencher"
                         placeholderTextColor={PLACEHOLDER_COLOR}
                         keyboardType="numeric"
                         maxLength={9}
                       />
                     </View>
 
-                    <View style={s.squareMeterInputGroup}>
+                    <View style={s.materialUnitGroup}>
                       <Text style={s.label}>Unidade</Text>
                       <TextInput
                         style={[s.input, s.squareMeterNumberInput]}
@@ -1260,24 +1270,25 @@ export default function CriarOrcamentoScreen({ navigation }) {
                       />
                     </View>
 
-                    <View style={s.squareMeterInputGroup}>
-                      <Text style={s.label}>Valor unitário</Text>
-                      <View style={s.currencyRow}>
-                        <TextInput
-                          style={[s.input, s.squareMeterNumberInput]}
-                          value={item.valorUnitario}
-                          onChangeText={(value) => updateManualMaterial(item.id, 'valorUnitario', formatMoneyInput(value))}
-                          placeholder="0,00"
-                          placeholderTextColor={PLACEHOLDER_COLOR}
-                          keyboardType="numeric"
-                          maxLength={12}
-                        />
-                        <Text style={s.currency}>EUR</Text>
-                      </View>
+                  </View>
+
+                  <View style={s.materialValueGroup}>
+                    <Text style={s.label}>Valor unitário</Text>
+                    <View style={s.currencyRow}>
+                      <TextInput
+                        style={[s.input, s.moneyInputWide]}
+                        value={item.valorUnitario}
+                        onChangeText={(value) => updateManualMaterial(item.id, 'valorUnitario', formatMoneyInput(value))}
+                        placeholder="preencher"
+                        placeholderTextColor={PLACEHOLDER_COLOR}
+                        keyboardType="numeric"
+                        maxLength={12}
+                      />
+                      <Text style={[s.currency, { color: themeColors.primary }]}>EUR</Text>
                     </View>
                   </View>
 
-                  <Text style={s.squareMeterSubtotal}>
+                  <Text style={[s.squareMeterSubtotal, { color: themeColors.primary }]}>
                     Subtotal: {formatMoneyCents(calculated?.totalCents ?? 0)} EUR
                   </Text>
                 </View>
@@ -1286,8 +1297,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
             {manualMaterials.length < 12 && (
               <TouchableOpacity style={s.addBtn} onPress={addManualMaterial} activeOpacity={0.7}>
-                <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-                <Text style={s.addBtnText}>Adicionar material</Text>
+                <Ionicons name="add-circle-outline" size={18} color={themeColors.primary} />
+                <Text style={[s.addBtnText, { color: themeColors.primary }]}>Adicionar material</Text>
               </TouchableOpacity>
             )}
 
@@ -1342,7 +1353,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
           {showAreaM2 ? (
           <View style={s.squareMeterBlock}>
             <View style={s.sectionHeader}>
-              <Text style={s.sectionTitle}>Serviços por m²</Text>
+              <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Serviços por m²</Text>
               <Text style={s.sectionCount}>{squareMeterValues.length}/12</Text>
             </View>
 
@@ -1372,7 +1383,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
                   <View style={s.areaModeRow}>
                     <TouchableOpacity
-                      style={[s.areaModeBtn, !areaNotDemarcated && s.areaModeBtnActive]}
+                      style={[s.areaModeBtn, !areaNotDemarcated && { backgroundColor: themeColors.primary, borderColor: themeColors.primary }]}
                       onPress={() => updateSquareMeterValue(item.id, 'areaMode', 'defined')}
                       activeOpacity={0.75}
                     >
@@ -1381,7 +1392,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[s.areaModeBtn, areaNotDemarcated && s.areaModeBtnActive]}
+                      style={[s.areaModeBtn, areaNotDemarcated && { backgroundColor: themeColors.primary, borderColor: themeColors.primary }]}
                       onPress={() => updateSquareMeterValue(item.id, 'areaMode', 'undemarcated')}
                       activeOpacity={0.75}
                     >
@@ -1393,14 +1404,14 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
                   <View style={s.squareMeterInputsRow}>
                     {!areaNotDemarcated ? (
-                      <View style={s.squareMeterInputGroup}>
+                      <View style={s.areaInputGroup}>
                         <Text style={s.label}>Área</Text>
                         <View style={s.currencyRow}>
                           <TextInput
                             style={[s.input, s.squareMeterNumberInput]}
                             value={item.areaM2}
                             onChangeText={(value) => updateSquareMeterValue(item.id, 'areaM2', sanitizeDecimalInput(value))}
-                            placeholder="100"
+                            placeholder="preencher"
                             placeholderTextColor={PLACEHOLDER_COLOR}
                             keyboardType="numeric"
                             maxLength={9}
@@ -1410,14 +1421,14 @@ export default function CriarOrcamentoScreen({ navigation }) {
                       </View>
                     ) : null}
 
-                    <View style={s.squareMeterInputGroup}>
+                    <View style={s.priceM2InputGroup}>
                       <Text style={s.label}>Preço/m²</Text>
                       <View style={s.currencyRow}>
                         <TextInput
-                          style={[s.input, s.squareMeterNumberInput]}
+                          style={[s.input, s.moneyInputWide]}
                           value={item.precoM2}
                           onChangeText={(value) => updateSquareMeterValue(item.id, 'precoM2', formatMoneyInput(value))}
-                          placeholder="30,00"
+                          placeholder="preencher"
                           placeholderTextColor={PLACEHOLDER_COLOR}
                           keyboardType="numeric"
                           maxLength={12}
@@ -1438,8 +1449,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
             {squareMeterValues.length < 12 && (
               <TouchableOpacity style={s.addBtn} onPress={addSquareMeterValue} activeOpacity={0.7}>
-                <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-                <Text style={s.addBtnText}>Adicionar valor por m²</Text>
+                <Ionicons name="add-circle-outline" size={18} color={themeColors.primary} />
+                <Text style={[s.addBtnText, { color: themeColors.primary }]}>Adicionar valor por m²</Text>
               </TouchableOpacity>
             )}
 
@@ -1468,7 +1479,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               {TOTAL_VALUE_MODES.map((mode) => (
                 <TouchableOpacity
                   key={mode.id}
-                  style={[s.totalModeBtn, totalValueMode === mode.id && s.totalModeBtnActive]}
+                  style={[s.totalModeBtn, totalValueMode === mode.id && { backgroundColor: themeColors.primary, borderColor: themeColors.primary }]}
                   onPress={() => setTotalValueMode(mode.id)}
                   activeOpacity={0.75}
                 >
@@ -1508,7 +1519,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         </View>
 
         <View style={s.section}>
-          <Text style={s.sectionTitle}>Condições</Text>
+          <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Condições</Text>
 
           <View style={s.field}>
             <Text style={s.label}>Prazo de Conclusão</Text>
@@ -1525,7 +1536,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               {UNITS.map((u) => (
                 <TouchableOpacity
                   key={u}
-                  style={[s.unitBtn, prazoUnit === u && s.unitBtnActive]}
+                  style={[s.unitBtn, prazoUnit === u && { backgroundColor: themeColors.primary, borderColor: themeColors.primary }]}
                   onPress={() => setPrazoUnit(u)}
                   activeOpacity={0.75}
                 >
@@ -1551,7 +1562,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               {WARRANTY_UNITS.map((u) => (
                 <TouchableOpacity
                   key={u}
-                  style={[s.unitBtn, garantiaUnit === u && s.unitBtnActive]}
+                  style={[s.unitBtn, garantiaUnit === u && { backgroundColor: themeColors.primary, borderColor: themeColors.primary }]}
                   onPress={() => setGarantiaUnit(u)}
                   activeOpacity={0.75}
                 >
@@ -1584,7 +1595,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
         <View style={s.section}>
           <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>Notas</Text>
+            <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Notas</Text>
             <Text style={[s.sectionCount, notas.length >= NOTAS_MAX && s.sectionCountLimit]}>
               {notas.length}/{NOTAS_MAX}
             </Text>
@@ -1606,7 +1617,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         {historyButton}
 
         <TouchableOpacity
-          style={[s.pdfBtn, generating && s.pdfBtnDisabled]}
+          style={[s.pdfBtn, { backgroundColor: themeColors.primary, shadowColor: themeColors.primary }, generating && s.pdfBtnDisabled]}
           onPress={gerarPDF}
           activeOpacity={0.8}
           disabled={generating}
@@ -1622,7 +1633,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         </TouchableOpacity>
 
         <View style={{ height: 24 }} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {historyModal}
 
@@ -1652,7 +1663,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               onScrollToIndexFailed={() => { }}
               renderItem={({ item }) => (
                 <TouchableOpacity
-                  style={[s.budgetOption, numero === item && s.budgetOptionActive]}
+                  style={[s.budgetOption, numero === item && { backgroundColor: themeColors.primary, borderColor: themeColors.primary }]}
                   onPress={() => {
                     setNumero(item);
                     setBudgetModalVisible(false);
@@ -1677,11 +1688,11 @@ export default function CriarOrcamentoScreen({ navigation }) {
       >
         <KeyboardAvoidingView
           style={s.modalBackdropTop}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={s.modalCard}>
+          <ScrollView style={s.modalCard} keyboardShouldPersistTaps="handled">
             <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Endereço</Text>
+              <Text style={[s.modalTitle, { color: themeColors.primary }]}>Endereço</Text>
               <TouchableOpacity onPress={() => setAddressModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="close-outline" size={24} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -1722,10 +1733,10 @@ export default function CriarOrcamentoScreen({ navigation }) {
               />
             </View>
 
-            <TouchableOpacity style={s.modalPrimaryBtn} onPress={saveAddress} activeOpacity={0.8}>
+            <TouchableOpacity style={[s.modalPrimaryBtn, { backgroundColor: themeColors.primary }]} onPress={saveAddress} activeOpacity={0.8}>
               <Text style={s.modalPrimaryBtnText}>Guardar endereço</Text>
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -1737,11 +1748,11 @@ export default function CriarOrcamentoScreen({ navigation }) {
       >
         <KeyboardAvoidingView
           style={s.modalBackdropTop}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={s.modalCard}>
+          <ScrollView style={s.modalCard} keyboardShouldPersistTaps="handled">
             <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Notas</Text>
+              <Text style={[s.modalTitle, { color: themeColors.primary }]}>Notas</Text>
               <Text style={[s.sectionCount, notas.length >= NOTAS_MAX && s.sectionCountLimit]}>
                 {notas.length}/{NOTAS_MAX}
               </Text>
@@ -1756,10 +1767,10 @@ export default function CriarOrcamentoScreen({ navigation }) {
               autoFocus
               maxLength={NOTAS_MAX}
             />
-            <TouchableOpacity style={s.modalPrimaryBtn} onPress={() => setNotesModalVisible(false)} activeOpacity={0.8}>
+            <TouchableOpacity style={[s.modalPrimaryBtn, { backgroundColor: themeColors.primary }]} onPress={() => setNotesModalVisible(false)} activeOpacity={0.8}>
               <Text style={s.modalPrimaryBtnText}>Concluir</Text>
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
@@ -1769,7 +1780,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
 const GOLD = '#EFC049';
 const PRIMARY = colors.primary;
 const DANGER = colors.danger ?? '#E53E3E';
-const PLACEHOLDER_COLOR = '#000000';
+// Cinza: placeholder precisa parecer vazio (ex.: "preencher"), nao valor digitado.
+const PLACEHOLDER_COLOR = '#98A2B3';
 
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
@@ -2011,6 +2023,22 @@ const s = StyleSheet.create({
   squareMeterInputsRow: { flexDirection: 'row', gap: 10 },
   squareMeterInputGroup: { flex: 1, minWidth: 0 },
   squareMeterNumberInput: { flex: 1, backgroundColor: '#fff' },
+  // Material: quantidade/unidade dividem a linha; valor unitário
+  // ocupa a largura toda do card (cabe 2.500,00 e bem mais).
+  materialQtyGroup: { flex: 1.15, minWidth: 0 },
+  materialUnitGroup: { flex: 0.85, minWidth: 0 },
+  materialValueGroup: { marginTop: 10 },
+  // m²: preço ganha mais largura que a área.
+  areaInputGroup: { flex: 1, minWidth: 0 },
+  priceM2InputGroup: { flex: 1.45, minWidth: 0 },
+  moneyInputWide: {
+    flex: 1,
+    minWidth: 150,
+    backgroundColor: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+    textAlign: 'right',
+  },
   squareMeterSubtotal: {
     marginTop: 8,
     fontSize: 12,

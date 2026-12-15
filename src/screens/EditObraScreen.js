@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet,
-  TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Modal,
+  View, Text, StyleSheet,
+  TouchableOpacity, Alert, Platform, Modal,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +15,8 @@ import { colors } from '../styles/globalStyles';
 import { resolveAutomaticStatus, resolveStatus } from '../utils/helpers';
 import { formatNumberForInput, parseNumericInput } from '../utils/materials';
 import { normalizeServiceItems, servicesToDescription } from '../utils/services';
+import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
+import { useTheme } from '../context/ThemeContext';
 
 function isoToInputDate(dateString) {
   if (!dateString) return '';
@@ -155,6 +157,7 @@ function DateField({
 }
 
 export default function EditObraScreen({ route, navigation }) {
+  const { colors: themeColors } = useTheme();
   const { obraId } = route.params;
   const { getObra, updateObra } = useObras();
   const obra = getObra(obraId);
@@ -266,16 +269,11 @@ export default function EditObraScreen({ route, navigation }) {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <SafeAreaView style={{ flex: 1, backgroundColor: themeColors.background }} edges={['bottom']}>
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="document-text-outline" size={16} color={colors.text} />
@@ -391,8 +389,7 @@ export default function EditObraScreen({ route, navigation }) {
               disabled={loading}
             />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

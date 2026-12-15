@@ -5,15 +5,16 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { updatePassword } from '../../services/authService'
+import KeyboardAwareScrollView from '../../components/KeyboardAwareScrollView'
+import { useTheme } from '../../context/ThemeContext'
 
 export default function ResetPasswordScreen({ route, navigation, accessToken: accessTokenProp, refreshToken: refreshTokenProp, onComplete }) {
+  const { colors: themeColors } = useTheme()
   const accessToken = accessTokenProp ?? route?.params?.accessToken ?? null
   const refreshToken = refreshTokenProp ?? route?.params?.refreshToken ?? null
   const [password, setPassword] = useState('')
@@ -57,13 +58,10 @@ export default function ResetPasswordScreen({ route, navigation, accessToken: ac
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <View style={styles.inner}>
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.inner} extraBottomPadding={96}>
         <View style={styles.logoArea}>
-          <Ionicons name="key-outline" size={56} color="#2563EB" />
+          <Ionicons name="key-outline" size={56} color={themeColors.primary} />
           <Text style={styles.title}>Nova senha</Text>
           <Text style={styles.subtitle}>Escolha uma senha segura para sua conta</Text>
         </View>
@@ -73,7 +71,7 @@ export default function ResetPasswordScreen({ route, navigation, accessToken: ac
             <View style={styles.successBox}>
               <Ionicons name="checkmark-circle-outline" size={44} color="#16A34A" />
               <Text style={styles.successText}>Senha atualizada com sucesso!</Text>
-              <TouchableOpacity style={styles.btn} onPress={handleComplete}>
+              <TouchableOpacity style={[styles.btn, { backgroundColor: themeColors.primary }]} onPress={handleComplete}>
                 <Text style={styles.btnText}>Ir para o login</Text>
               </TouchableOpacity>
             </View>
@@ -111,7 +109,7 @@ export default function ResetPasswordScreen({ route, navigation, accessToken: ac
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity style={styles.btn} onPress={handleUpdate} disabled={loading}>
+              <TouchableOpacity style={[styles.btn, { backgroundColor: themeColors.primary }]} onPress={handleUpdate} disabled={loading}>
                 {loading
                   ? <ActivityIndicator color="#fff" />
                   : <Text style={styles.btnText}>Atualizar senha</Text>}
@@ -123,14 +121,14 @@ export default function ResetPasswordScreen({ route, navigation, accessToken: ac
             </>
           )}
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F3F4F6' },
-  inner: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
+  inner: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 32 },
   logoArea: { alignItems: 'center', marginBottom: 40 },
   title: { fontSize: 26, fontWeight: '700', color: '#1F2937', marginTop: 12 },
   subtitle: { fontSize: 14, color: '#6B7280', marginTop: 6, textAlign: 'center' },
