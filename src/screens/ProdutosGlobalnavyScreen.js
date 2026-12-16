@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import * as Speech from 'expo-speech';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -80,6 +81,86 @@ const openExternalUrl = async (url, errorMessage) => {
   } catch {
     Alert.alert('Erro', errorMessage);
   }
+};
+
+// Pronúncia do Curso de Inglês: lê somente os blocos/frases em inglês,
+// nunca as explicações em português. Voz en-US quando disponível, com
+// en-GB como alternativa, um pouco mais lenta para facilitar o aprendizado.
+let englishVoicePromise = null;
+
+const stopEnglishSpeech = () => {
+  try {
+    const result = Speech.stop();
+    if (result?.catch) result.catch(() => {});
+  } catch {
+    // Sem voz disponível: a lição continua normalmente.
+  }
+};
+
+const cleanEnglishSpeechText = (value) => String(value ?? '')
+  .replace(/_{2,}/g, '...')
+  .replace(/\s*\/\s*/g, ', ')
+  .replace(/[«»“”]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const getEnglishVoice = () => {
+  if (!englishVoicePromise) {
+    englishVoicePromise = Speech.getAvailableVoicesAsync()
+      .then((voices) => {
+        const normalized = (voices ?? []).map((voice) => ({
+          ...voice,
+          normalizedLanguage: String(voice?.language ?? '').replace(/_/g, '-').toLowerCase(),
+        }));
+        return normalized.find((voice) => voice.normalizedLanguage === 'en-us')
+          ?? normalized.find((voice) => voice.normalizedLanguage.startsWith('en-us'))
+          ?? normalized.find((voice) => voice.normalizedLanguage === 'en-gb')
+          ?? normalized.find((voice) => voice.normalizedLanguage.startsWith('en-gb'))
+          ?? normalized.find((voice) => voice.normalizedLanguage.startsWith('en'))
+          ?? null;
+      })
+      .catch(() => null);
+  }
+  return englishVoicePromise;
+};
+
+const speakEnglish = async (value, allowFallback = true) => {
+  const text = cleanEnglishSpeechText(value);
+  if (!text) return;
+  try {
+    await Speech.stop().catch(() => {});
+    const voice = allowFallback ? await getEnglishVoice() : null;
+    Speech.speak(text, {
+      language: voice?.language || (allowFallback ? 'en-US' : 'en-GB'),
+      voice: voice?.identifier,
+      rate: 0.9,
+      pitch: 1,
+      onError: () => {
+        if (allowFallback) speakEnglish(text, false);
+      },
+    });
+  } catch {
+    if (allowFallback) speakEnglish(text, false);
+  }
+};
+
+// Evita colocar botão de pronúncia em respostas/explicações em português.
+const PORTUGUESE_TEXT_MARKERS = /\b(você|onde|qual|quais|como|estou|está|estão|quero|quer|obrigado|obrigada|prazer|trabalho|trabalhar|filhos|filho|casado|comida|preço|horário|manhã|noite|casa|perto|longe|direita|esquerda|frente|banheiro|ferramentas|começou|começa|cliente|precisa|preciso|ajuda|conta|quanto|quantas|custa|significa|horas|são|pessoas|responder|porquê|perguntar|pergunta|pedir|licença|dizer|lugar|prazo|martelo|furadeira|escada|tinta|frequência|sempre|nunca|vezes|domingo|hoje|saber|levantar|dormir|acordar|tenho|muito|sozinho|sou|cinco|dias|leva|incluído|novo|fica|aeroporto|táxi|virar|seguir|perdi|isso|verbo|morar|ele|ela|eles|elas|só|abre|traduz|serve|para|gramaticalmente|errado|soa|ordem|educado|gostaria|pagar|sentar|gostou|açúcar|cheio|cobra|material incluído|orçamento|mão|obra|se|de|da|dos|das|em|com|sem|por|ao|à|às|é|não|um|uma|meu|minha|meus|minhas|seu|sua|seus|suas)\b/i;
+
+const isLikelyEnglishText = (value) => {
+  const text = cleanEnglishSpeechText(value);
+  if (!/[A-Za-z]/.test(text)) return false;
+  // Nomes próprios dentro de frases em inglês não são texto em português.
+  const withoutProperNames = text.replace(/\bSão (Paulo|Tomé)(?![A-Za-zÀ-ÿ])/gi, '');
+  if (/[áàâãéêíóôõúç]/i.test(withoutProperNames)) return false;
+  return !PORTUGUESE_TEXT_MARKERS.test(withoutProperNames);
+};
+
+const extractQuotedEnglish = (prompt) => {
+  const quoted = [...String(prompt ?? '').matchAll(/“([^”]+)”/g)]
+    .map((match) => cleanEnglishSpeechText(match[1]))
+    .filter(isLikelyEnglishText);
+  return quoted.join('. ');
 };
 
 const DetailPill = ({ icon, label, value }) => {
@@ -199,6 +280,45 @@ export default function ProdutosGlobalnavyScreen({ route }) {
   const coachScale = useRef(new Animated.Value(1)).current;
   const feedbackScale = useRef(new Animated.Value(0)).current;
   const completionScale = useRef(new Animated.Value(0)).current;
+
+  // A pronúncia nunca continua tocando ao trocar de curso/tela/passo
+  // nem depois que a tela de Cursos sai de cena.
+  useEffect(() => {
+    stopEnglishSpeech();
+  }, [selectedCourseId, mode, activeStep]);
+
+  useEffect(() => () => {
+    stopEnglishSpeech();
+  }, []);
+
+  const closeLesson = () => {
+    stopEnglishSpeech();
+    setSelectedLesson(null);
+  };
+
+  const renderPronunciationButton = (text, { trusted = false, onDark = false } = {}) => {
+    const speechText = cleanEnglishSpeechText(text);
+    if (!speechText || (!trusted && !isLikelyEnglishText(speechText))) return null;
+    return (
+      <TouchableOpacity
+        style={[
+          styles.pronunciationButton,
+          onDark && styles.pronunciationButtonOnDark,
+        ]}
+        activeOpacity={0.82}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        accessibilityRole="button"
+        accessibilityLabel={`Ouvir pronúncia em inglês: ${speechText}`}
+        onPress={() => speakEnglish(speechText)}
+      >
+        <Ionicons
+          name="volume-high-outline"
+          size={22}
+          color={onDark ? '#FFFFFF' : colors.primary}
+        />
+      </TouchableOpacity>
+    );
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -854,12 +974,22 @@ export default function ProdutosGlobalnavyScreen({ route }) {
         {renderIllustration(step.illustration, lessonColorFor(lesson))}
         <Text style={styles.studyBody}>{step.body}</Text>
         <View style={styles.studyBulletList}>
-          {(step.bullets ?? []).map((bullet, index) => (
-            <View key={`${bullet}-${index}`} style={styles.studyBulletRow}>
-              <View style={[styles.studyBulletDot, { backgroundColor: lessonColorFor(lesson) }]} />
-              <Text style={styles.studyBulletText}>{bullet}</Text>
-            </View>
-          ))}
+          {(step.bullets ?? []).map((bullet, index) => {
+            // No curso de inglês, cada bloco vem como "frase em inglês — sentido".
+            // O botão lê só a parte em inglês, antes do travessão.
+            const englishChunk = lesson.courseId === 'ingles'
+              ? String(bullet).split(' — ')[0]
+              : '';
+            return (
+              <View key={`${bullet}-${index}`} style={styles.studyBulletRow}>
+                <View style={[styles.studyBulletDot, { backgroundColor: lessonColorFor(lesson) }]} />
+                <Text style={styles.studyBulletText}>{bullet}</Text>
+                {englishChunk
+                  ? renderPronunciationButton(englishChunk, { trusted: true })
+                  : null}
+              </View>
+            );
+          })}
         </View>
       </View>
     );
@@ -877,7 +1007,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
       <Modal
         visible={Boolean(selectedLesson)}
         animationType="slide"
-        onRequestClose={() => setSelectedLesson(null)}
+        onRequestClose={closeLesson}
       >
         <SafeAreaView style={styles.lessonSafeArea} edges={['top', 'bottom']}>
           {selectedLesson ? (
@@ -885,7 +1015,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
               <View style={styles.lessonTopBar}>
                 <TouchableOpacity
                   style={styles.lessonClose}
-                  onPress={() => setSelectedLesson(null)}
+                  onPress={closeLesson}
                 >
                   <Ionicons name="close" size={22} color={colors.textSecondary} />
                 </TouchableOpacity>
@@ -916,9 +1046,34 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                     return (
                       <View style={styles.reviewBox}>
                         <Text style={styles.reviewTitle}>Para revisar</Text>
-                        {wrongSteps.slice(0, 3).map((step) => (
-                          <Text key={step.id} style={styles.reviewText}>{`• ${step.prompt}`}</Text>
-                        ))}
+                        {wrongSteps.slice(0, 3).map((step) => {
+                          if (selectedLesson.courseId !== 'ingles') {
+                            return (
+                              <Text key={step.id} style={styles.reviewText}>{`• ${step.prompt}`}</Text>
+                            );
+                          }
+                          const correctChoice = (step.choices ?? [])
+                            .find((choice) => choice.code === step.answer);
+                          const quotedEnglish = extractQuotedEnglish(step.prompt);
+                          return (
+                            <View key={step.id} style={styles.reviewItem}>
+                              <View style={styles.reviewRow}>
+                                <Text style={[styles.reviewText, styles.reviewTextFlex]}>
+                                  {`• ${step.prompt}`}
+                                </Text>
+                                {quotedEnglish ? renderPronunciationButton(quotedEnglish) : null}
+                              </View>
+                              {correctChoice ? (
+                                <View style={styles.reviewRow}>
+                                  <Text style={[styles.reviewAnswerText, styles.reviewTextFlex]}>
+                                    {`Resposta: ${correctChoice.label}`}
+                                  </Text>
+                                  {renderPronunciationButton(correctChoice.label)}
+                                </View>
+                              ) : null}
+                            </View>
+                          );
+                        })}
                       </View>
                     );
                   })()}
@@ -929,7 +1084,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                   </Text>
                   <TouchableOpacity
                     style={[styles.lessonPrimaryButton, { backgroundColor: lessonColorFor(selectedLesson) }]}
-                    onPress={() => setSelectedLesson(null)}
+                    onPress={closeLesson}
                   >
                     <Text style={styles.lessonPrimaryButtonText}>Continuar trilha</Text>
                   </TouchableOpacity>
@@ -949,7 +1104,14 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                   <ScrollView contentContainerStyle={styles.lessonContent} showsVerticalScrollIndicator={false}>
                     {currentStep?.type === 'question' ? (
                       <View style={styles.quizBlock}>
-                        <Text style={styles.quizPrompt}>{currentStep?.prompt}</Text>
+                        <View style={styles.quizPromptRow}>
+                          <Text style={[styles.quizPrompt, styles.quizPromptFlex]}>
+                            {currentStep?.prompt}
+                          </Text>
+                          {selectedLesson.courseId === 'ingles'
+                            ? renderPronunciationButton(extractQuotedEnglish(currentStep?.prompt))
+                            : null}
+                        </View>
                         {currentStep?.testTitle ? (
                           <View style={[styles.quizSourcePill, currentStep.finalExam && styles.quizSourcePillFinal]}>
                             <Ionicons name={currentStep.finalExam ? 'trophy-outline' : 'fitness-outline'} size={13} color={currentStep.finalExam ? colors.onAccent : colors.secondary} />
@@ -962,31 +1124,40 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                             const correct = answerState && choice.code === currentStep.answer;
                             const wrong = answerState === 'wrong' && chosen;
                             return (
-                              <TouchableOpacity
+                              <View
                                 key={choice.code}
                                 style={[
                                   styles.choiceButton,
                                   correct && styles.choiceButtonCorrect,
                                   wrong && styles.choiceButtonWrong,
                                 ]}
-                                onPress={() => handleAnswer(choice)}
-                                activeOpacity={0.82}
                               >
-                                <Text style={[
-                                  styles.choiceCode,
-                                  (correct || wrong) && styles.choiceTextOn,
-                                ]}>
-                                  {choice.code}
-                                </Text>
-                                <Text style={[
-                                  styles.choiceLabel,
-                                  (correct || wrong) && styles.choiceTextOn,
-                                ]}>
-                                  {choice.label}
-                                </Text>
-                                {correct ? <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" /> : null}
-                                {wrong ? <Ionicons name="close-circle" size={20} color="#FFFFFF" /> : null}
-                              </TouchableOpacity>
+                                <TouchableOpacity
+                                  style={styles.choiceMain}
+                                  onPress={() => handleAnswer(choice)}
+                                  activeOpacity={0.82}
+                                >
+                                  <Text style={[
+                                    styles.choiceCode,
+                                    (correct || wrong) && styles.choiceTextOn,
+                                  ]}>
+                                    {choice.code}
+                                  </Text>
+                                  <Text style={[
+                                    styles.choiceLabel,
+                                    (correct || wrong) && styles.choiceTextOn,
+                                  ]}>
+                                    {choice.label}
+                                  </Text>
+                                  {correct ? <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" /> : null}
+                                  {wrong ? <Ionicons name="close-circle" size={20} color="#FFFFFF" /> : null}
+                                </TouchableOpacity>
+                                {selectedLesson.courseId === 'ingles'
+                                  ? renderPronunciationButton(choice.label, {
+                                    onDark: Boolean(correct || wrong),
+                                  })
+                                  : null}
+                              </View>
                             );
                           })}
                         </View>
@@ -1003,6 +1174,19 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                               {answerState === 'correct' ? 'Boa! Resposta certa.' : 'Quase. Vamos fixar.'}
                             </Text>
                             <Text style={styles.feedbackText}>{currentStep?.explanation}</Text>
+                            {selectedLesson.courseId === 'ingles' ? (() => {
+                              const correctChoice = (currentStep?.choices ?? [])
+                                .find((choice) => choice.code === currentStep?.answer);
+                              if (!correctChoice || !isLikelyEnglishText(correctChoice.label)) return null;
+                              return (
+                                <View style={styles.feedbackSpeechRow}>
+                                  <Text style={styles.feedbackSpeechText}>
+                                    {`Ouvir: ${correctChoice.label}`}
+                                  </Text>
+                                  {renderPronunciationButton(correctChoice.label)}
+                                </View>
+                              );
+                            })() : null}
                           </Animated.View>
                         ) : null}
                       </View>
@@ -1632,6 +1816,38 @@ const createStyles = (colors) => StyleSheet.create({
     lineHeight: 17,
     color: colors.textSecondary,
   },
+  reviewItem: {
+    gap: 4,
+    paddingVertical: 4,
+  },
+  reviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  reviewTextFlex: {
+    flex: 1,
+  },
+  reviewAnswerText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  pronunciationButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary + '18',
+    borderWidth: 1,
+    borderColor: colors.primary + '55',
+  },
+  pronunciationButtonOnDark: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderColor: 'rgba(255,255,255,0.55)',
+  },
   academyHeroBody: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2004,14 +2220,13 @@ const createStyles = (colors) => StyleSheet.create({
   },
   studyBulletRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 9,
   },
   studyBulletDot: {
     width: 9,
     height: 9,
     borderRadius: 5,
-    marginTop: 6,
   },
   studyBulletText: {
     flex: 1,
@@ -2305,6 +2520,14 @@ const createStyles = (colors) => StyleSheet.create({
     fontWeight: '900',
     color: colors.text,
   },
+  quizPromptRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  quizPromptFlex: {
+    flex: 1,
+  },
   quizSourcePill: {
     alignSelf: 'flex-start',
     minHeight: 28,
@@ -2349,8 +2572,15 @@ const createStyles = (colors) => StyleSheet.create({
     backgroundColor: '#FF4B4B',
     borderColor: '#FF4B4B',
   },
+  choiceMain: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
   choiceCode: {
-    width: 72,
+    width: 24,
     fontSize: 13,
     fontWeight: '900',
     color: colors.secondary,
@@ -2389,6 +2619,19 @@ const createStyles = (colors) => StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: colors.textSecondary,
+  },
+  feedbackSpeechRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+  },
+  feedbackSpeechText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '800',
+    color: colors.text,
   },
   lessonFooter: {
     padding: 16,
