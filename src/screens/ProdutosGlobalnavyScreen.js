@@ -26,10 +26,33 @@ import {
   GLOBALNAVY_DATA_META,
   normalizeGlobalnavySearchText,
 } from '../data/globalnavyProducts';
+import { buildEnglishCourse, ENGLISH_COURSE_META } from '../data/englishCourse';
 import { playAcademySound } from '../utils/academySounds';
 import { openPdfExternally } from '../utils/openPdfExternally';
 
 const ACADEMY_PROGRESS_KEY = '@gestorobras/globalnavy-academy-progress';
+const ENGLISH_PROGRESS_KEY = '@gestorobras/english-course-progress';
+
+// Cursos disponíveis na área Cursos (todas as empresas). Cada curso tem
+// progresso, XP e streak próprios, separados por usuário.
+const COURSES = [
+  {
+    id: 'epoxi',
+    title: 'Curso de Revestimento Epóxi',
+    shortTitle: 'Revestimento Epóxi',
+    subtitle: 'Curso guiado com materiais, PDFs e fichas técnicas.',
+    icon: 'layers-outline',
+    coachName: 'GN Coach',
+  },
+  {
+    id: 'ingles',
+    title: ENGLISH_COURSE_META.title,
+    shortTitle: 'Inglês',
+    subtitle: ENGLISH_COURSE_META.subtitle,
+    icon: ENGLISH_COURSE_META.icon,
+    coachName: 'English Coach',
+  },
+];
 const ACADEMY_SOUND_KEY = '@gestorobras/globalnavy-academy-sound';
 
 const QUICK_FILTERS = [
@@ -141,7 +164,13 @@ export default function ProdutosGlobalnavyScreen({ route }) {
   const [quickFilter, setQuickFilter] = useState('all');
   const [category, setCategory] = useState('Todas');
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [academyProgress, setAcademyProgress] = useState(createInitialAcademyProgress);
+  const [selectedCourseId, setSelectedCourseId] = useState('epoxi');
+  const [progressByCourse, setProgressByCourse] = useState({
+    epoxi: createInitialAcademyProgress(),
+    ingles: createInitialAcademyProgress(),
+  });
+  const academyProgress = progressByCourse[selectedCourseId] ?? createInitialAcademyProgress();
+  const selectedCourse = COURSES.find((course) => course.id === selectedCourseId) ?? COURSES[0];
   const [selectedLesson, setSelectedLesson] = useState(null);
   const [activeStep, setActiveStep] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
@@ -150,11 +179,23 @@ export default function ProdutosGlobalnavyScreen({ route }) {
   const [academySoundEnabled, setAcademySoundEnabled] = useState(true);
 
   const products = useMemo(() => getGlobalnavyProducts(), []);
-  const academyLessons = useMemo(() => buildGlobalnavyAcademy(products), [products]);
-  const academyProgressStorageKey = useMemo(
-    () => `${ACADEMY_PROGRESS_KEY}:${user?.id ?? 'anonymous'}`,
-    [user?.id]
+  const epoxyLessons = useMemo(
+    () => buildGlobalnavyAcademy(products).map((lesson) => ({ ...lesson, courseId: 'epoxi' })),
+    [products]
   );
+  const englishLessons = useMemo(
+    () => buildEnglishCourse().map((lesson) => ({ ...lesson, courseId: 'ingles' })),
+    []
+  );
+  const lessonsByCourse = useMemo(
+    () => ({ epoxi: epoxyLessons, ingles: englishLessons }),
+    [epoxyLessons, englishLessons]
+  );
+  const academyLessons = lessonsByCourse[selectedCourseId] ?? epoxyLessons;
+  const progressStorageKeys = useMemo(() => ({
+    epoxi: `${ACADEMY_PROGRESS_KEY}:${user?.id ?? 'anonymous'}`,
+    ingles: `${ENGLISH_PROGRESS_KEY}:${user?.id ?? 'anonymous'}`,
+  }), [user?.id]);
   const coachScale = useRef(new Animated.Value(1)).current;
   const feedbackScale = useRef(new Animated.Value(0)).current;
   const completionScale = useRef(new Animated.Value(0)).current;
@@ -162,24 +203,23 @@ export default function ProdutosGlobalnavyScreen({ route }) {
   useEffect(() => {
     let mounted = true;
 
-    AsyncStorage.getItem(academyProgressStorageKey)
-      .then(async (stored) => {
-        const legacyStored = !stored && user?.id
-          ? await AsyncStorage.getItem(ACADEMY_PROGRESS_KEY)
-          : null;
-        const progressValue = stored ?? legacyStored;
+    const loadCourseProgress = async (courseId) => {
+      const stored = await AsyncStorage.getItem(progressStorageKeys[courseId]);
+      // Migração do progresso antigo do curso de epóxi (chave sem usuário).
+      const legacyStored = !stored && courseId === 'epoxi' && user?.id
+        ? await AsyncStorage.getItem(ACADEMY_PROGRESS_KEY)
+        : null;
+      const progressValue = stored ?? legacyStored;
+      if (!progressValue) return createInitialAcademyProgress();
+      if (!stored && legacyStored && user?.id) {
+        await AsyncStorage.setItem(progressStorageKeys[courseId], legacyStored);
+      }
+      return normalizeAcademyProgressState(JSON.parse(progressValue));
+    };
 
-        if (!mounted) return;
-        if (!progressValue) {
-          setAcademyProgress(createInitialAcademyProgress());
-          return;
-        }
-
-        const parsed = JSON.parse(progressValue);
-        setAcademyProgress(normalizeAcademyProgressState(parsed));
-        if (!stored && legacyStored && user?.id) {
-          await AsyncStorage.setItem(academyProgressStorageKey, legacyStored);
-        }
+    Promise.all([loadCourseProgress('epoxi'), loadCourseProgress('ingles')])
+      .then(([epoxi, ingles]) => {
+        if (mounted) setProgressByCourse({ epoxi, ingles });
       })
       .catch(() => {});
 
@@ -193,14 +233,21 @@ export default function ProdutosGlobalnavyScreen({ route }) {
     return () => {
       mounted = false;
     };
-  }, [academyProgressStorageKey, user?.id]);
+  }, [progressStorageKeys, user?.id]);
 
-  const persistAcademyProgress = async (nextProgress) => {
+  const persistAcademyProgress = async (nextProgress, courseId = selectedCourseId) => {
     const normalizedProgress = normalizeAcademyProgressState(nextProgress);
-    setAcademyProgress(normalizedProgress);
+    setProgressByCourse((previous) => ({ ...previous, [courseId]: normalizedProgress }));
     try {
-      await AsyncStorage.setItem(academyProgressStorageKey, JSON.stringify(normalizedProgress));
+      await AsyncStorage.setItem(progressStorageKeys[courseId], JSON.stringify(normalizedProgress));
     } catch {}
+  };
+
+  const courseCompletionFor = (courseId) => {
+    const lessons = lessonsByCourse[courseId] ?? [];
+    if (lessons.length === 0) return 0;
+    const completed = progressByCourse[courseId]?.completedLessons?.length ?? 0;
+    return Math.round((completed / lessons.length) * 100);
   };
 
   const persistAcademySound = async (enabled) => {
@@ -256,6 +303,11 @@ export default function ProdutosGlobalnavyScreen({ route }) {
     if (academyLessons.length === 0) return 0;
     return Math.round((academyProgress.completedLessons.length / academyLessons.length) * 100);
   }, [academyLessons.length, academyProgress.completedLessons.length]);
+
+  const academyModuleCount = useMemo(
+    () => new Set(academyLessons.map((lesson) => lesson.moduleTitle).filter(Boolean)).size,
+    [academyLessons]
+  );
 
   const academyProductCoverage = useMemo(() => {
     const codes = new Set();
@@ -405,7 +457,9 @@ export default function ProdutosGlobalnavyScreen({ route }) {
         id: `${lesson.id}-final-intro`,
         type: 'finalIntro',
         title: 'Prova final do módulo',
-        objective: 'Resolver casos mais integrados para provar domínio técnico antes de desbloquear o próximo módulo.',
+        objective: lesson.courseId === 'ingles'
+          ? 'Revisar os blocos da lição em situações novas, sem traduzir palavra por palavra.'
+          : 'Resolver casos mais integrados para provar domínio técnico antes de desbloquear o próximo módulo.',
         count: lesson.finalExam?.length ?? 0,
       },
       ...(lesson.finalExam ?? []).map((question, questionIndex) => ({
@@ -618,6 +672,14 @@ export default function ProdutosGlobalnavyScreen({ route }) {
       waterproof: ['water-outline', 'rainy-outline', 'shield-checkmark-outline'],
       temperature: ['thermometer-outline', 'flame-outline', 'pulse-outline'],
       checklist: ['clipboard-outline', 'search-outline', 'document-text-outline'],
+      chat: ['chatbubbles-outline', 'language-outline', 'happy-outline'],
+      people: ['people-outline', 'person-outline', 'heart-outline'],
+      routine: ['time-outline', 'sunny-outline', 'calendar-outline'],
+      food: ['restaurant-outline', 'cafe-outline', 'pizza-outline'],
+      work: ['briefcase-outline', 'construct-outline', 'hammer-outline'],
+      travel: ['airplane-outline', 'map-outline', 'compass-outline'],
+      question: ['help-circle-outline', 'chatbubble-ellipses-outline', 'bulb-outline'],
+      chunks: ['extension-puzzle-outline', 'grid-outline', 'link-outline'],
     };
     const selectedIcons = icons[kind] ?? icons.checklist;
 
@@ -768,7 +830,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
           <View style={[styles.testBadge, { backgroundColor: final ? colors.accent : lessonColorFor(lesson) }]}>
             <Ionicons name={final ? 'trophy-outline' : 'fitness-outline'} size={28} color="#FFFFFF" />
           </View>
-          <Text style={styles.studyEyebrow}>{final ? 'Avaliação robusta' : `Teste ${step.testIndex}`}</Text>
+          <Text style={styles.studyEyebrow}>{final ? (lesson.courseId === 'ingles' ? 'Revisão dos blocos' : 'Avaliação robusta') : `Teste ${step.testIndex}`}</Text>
           <Text style={styles.studyTitle}>{step.title}</Text>
           <Text style={styles.studyBody}>{step.objective}</Text>
           <View style={styles.testStatsRow}>
@@ -845,8 +907,25 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                   <Text style={styles.completeText}>
                     {`Você acertou ${lessonScore} de ${questionTotal} perguntas (${scorePercent}%) e ganhou ${selectedLesson.completed ? 8 : selectedLesson.xp} XP.`}
                   </Text>
+                  {(() => {
+                    const answers = academyProgress.lessonDrafts?.[selectedLesson.id]?.answers ?? {};
+                    const wrongSteps = steps.filter(
+                      (step) => step.type === 'question' && answers[step.id] && !answers[step.id].correct
+                    );
+                    if (wrongSteps.length === 0) return null;
+                    return (
+                      <View style={styles.reviewBox}>
+                        <Text style={styles.reviewTitle}>Para revisar</Text>
+                        {wrongSteps.slice(0, 3).map((step) => (
+                          <Text key={step.id} style={styles.reviewText}>{`• ${step.prompt}`}</Text>
+                        ))}
+                      </View>
+                    );
+                  })()}
                   <Text style={[styles.completeResult, scorePercent >= 80 ? styles.completeResultStrong : styles.completeResultReview]}>
-                    {scorePercent >= 80 ? 'Domínio de especialista neste módulo' : 'Boa revisão. Refaça para chegar a 80%+'}
+                    {scorePercent >= 80
+                      ? (selectedLesson.courseId === 'ingles' ? 'Mandou bem! Blocos fixados nesta lição' : 'Domínio de especialista neste módulo')
+                      : 'Boa revisão. Refaça para chegar a 80%+'}
                   </Text>
                   <TouchableOpacity
                     style={[styles.lessonPrimaryButton, { backgroundColor: lessonColorFor(selectedLesson) }]}
@@ -862,7 +941,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                       <Ionicons name={selectedLesson.icon} size={32} color={lessonColorFor(selectedLesson)} />
                     </Animated.View>
                     <View style={styles.coachTextWrap}>
-                      <Text style={styles.coachKicker}>GN Coach</Text>
+                      <Text style={styles.coachKicker}>{selectedCourse.coachName}</Text>
                       <Text style={styles.coachText}>{selectedLesson.title}</Text>
                     </View>
                   </View>
@@ -961,13 +1040,35 @@ export default function ProdutosGlobalnavyScreen({ route }) {
       <ScrollView style={styles.academyScroll} contentContainerStyle={styles.academyContent}>
         <View style={styles.academyHero}>
           {renderModeSwitch('dark')}
+          <View style={styles.courseSelector}>
+            {COURSES.map((course) => {
+              const active = course.id === selectedCourseId;
+              return (
+                <TouchableOpacity
+                  key={course.id}
+                  style={[styles.courseCard, active && styles.courseCardActive]}
+                  activeOpacity={0.86}
+                  onPress={() => {
+                    playSound('tap');
+                    setSelectedCourseId(course.id);
+                  }}
+                >
+                  <Ionicons name={course.icon} size={22} color="#FFFFFF" />
+                  <Text style={styles.courseCardTitle}>{course.shortTitle}</Text>
+                  <Text style={styles.courseCardMeta}>
+                    {`${courseCompletionFor(course.id)}% · ${progressByCourse[course.id]?.xp ?? 0} XP`}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
           <View style={styles.academyHeroBody}>
-            <View>
-              <Text style={styles.academyTitle}>Curso de Revestimento Epóxi</Text>
-              <Text style={styles.academySubtitle}>Curso guiado com materiais, PDFs e fichas técnicas.</Text>
+            <View style={styles.academyHeroText}>
+              <Text style={styles.academyTitle}>{selectedCourse.title}</Text>
+              <Text style={styles.academySubtitle}>{selectedCourse.subtitle}</Text>
             </View>
             <Animated.View style={[styles.heroCoach, { transform: [{ scale: coachScale }] }]}>
-              <Ionicons name="school-outline" size={34} color="#FFFFFF" />
+              <Ionicons name={selectedCourse.icon} size={34} color="#FFFFFF" />
             </Animated.View>
           </View>
 
@@ -1002,8 +1103,12 @@ export default function ProdutosGlobalnavyScreen({ route }) {
               <Text style={styles.academyStatLabel}>curso</Text>
             </View>
             <View style={styles.academyStat}>
-              <Text style={styles.academyStatValue}>{academyProductCoverage}</Text>
-              <Text style={styles.academyStatLabel}>produtos</Text>
+              <Text style={styles.academyStatValue}>
+                {selectedCourseId === 'ingles' ? academyModuleCount : academyProductCoverage}
+              </Text>
+              <Text style={styles.academyStatLabel}>
+                {selectedCourseId === 'ingles' ? 'módulos' : 'produtos'}
+              </Text>
             </View>
           </View>
 
@@ -1045,8 +1150,19 @@ export default function ProdutosGlobalnavyScreen({ route }) {
         <View style={styles.pathWrap}>
           {academyPath.map((lesson, index) => {
             const alignRight = index % 2 === 1;
+            const showModuleHeader = lesson.moduleTitle
+              && lesson.moduleTitle !== academyPath[index - 1]?.moduleTitle;
             return (
-              <View key={lesson.id} style={styles.pathItem}>
+              <React.Fragment key={lesson.id}>
+              {showModuleHeader ? (
+                <View style={styles.moduleHeader}>
+                  <Ionicons name="flag-outline" size={16} color={colors.primary} />
+                  <Text style={styles.moduleHeaderText}>
+                    {`Módulo ${(lesson.moduleIndex ?? 0) + 1} · ${lesson.moduleTitle}`}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.pathItem}>
                 {index < academyPath.length - 1 ? <View style={styles.pathLine} /> : null}
                 <View style={[styles.lessonNodeRow, alignRight && styles.lessonNodeRowRight]}>
                   <TouchableOpacity
@@ -1078,14 +1194,25 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                     </View>
                     <Text style={styles.lessonSummarySubtitle}>{lesson.subtitle}</Text>
                     <View style={styles.lessonSummaryMeta}>
-                      <Text style={styles.lessonSummaryMetaText}>{`${lesson.products.length} produtos`}</Text>
+                      {lesson.courseId === 'ingles' ? (
+                        <Text style={styles.lessonSummaryMetaText}>
+                          {`${(lesson.tests ?? []).reduce((total, test) => total + (test.questions?.length ?? 0), 0)} exercícios`}
+                        </Text>
+                      ) : (
+                        <Text style={styles.lessonSummaryMetaText}>{`${(lesson.products ?? []).length} produtos`}</Text>
+                      )}
                       <Text style={styles.lessonSummaryMetaText}>{`${(lesson.tests ?? []).length} testes`}</Text>
-                      <Text style={styles.lessonSummaryMetaText}>{`${lesson.finalExam?.length ?? 0} questões finais`}</Text>
+                      <Text style={styles.lessonSummaryMetaText}>
+                        {lesson.courseId === 'ingles'
+                          ? `${lesson.finalExam?.length ?? 0} de revisão`
+                          : `${lesson.finalExam?.length ?? 0} questões finais`}
+                      </Text>
                       {lesson.inProgress ? <Text style={styles.lessonSummaryMetaText}>em andamento</Text> : null}
                     </View>
                   </TouchableOpacity>
                 </View>
               </View>
+              </React.Fragment>
             );
           })}
         </View>
@@ -1440,6 +1567,70 @@ const createStyles = (colors) => StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 16,
+  },
+  courseSelector: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  courseCard: {
+    flex: 1,
+    minHeight: 78,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+    borderWidth: 2,
+    borderColor: 'transparent',
+    padding: 10,
+    gap: 3,
+  },
+  courseCardActive: {
+    backgroundColor: 'rgba(255,255,255,0.24)',
+    borderColor: '#FFFFFF',
+  },
+  courseCardTitle: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  courseCardMeta: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: 'rgba(255,255,255,0.76)',
+  },
+  academyHeroText: {
+    flex: 1,
+  },
+  moduleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 10,
+  },
+  moduleHeaderText: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  reviewBox: {
+    alignSelf: 'stretch',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    padding: 12,
+    marginTop: 14,
+    gap: 5,
+  },
+  reviewTitle: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  reviewText: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.textSecondary,
   },
   academyHeroBody: {
     flexDirection: 'row',
