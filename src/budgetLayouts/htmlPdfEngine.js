@@ -524,7 +524,10 @@ const stripToolsSection = (html) =>
     ''
   );
 
-export async function generateHtmlPdfFromLayout(form, layout) {
+// Monta o HTML final do documento (mesmo conteudo usado no PDF).
+// Separado da geracao para a previa mostrar exatamente o mesmo documento
+// sem gerar ficheiro, partilhar ou avancar numeracao/historico.
+export async function buildBudgetHtmlFromLayout(form, layout) {
   const template = await loadTextAsset(layout.template);
 
   assertTextAssetLoaded(template, layout.templateFileName || 'template.html');
@@ -570,7 +573,12 @@ export async function generateHtmlPdfFromLayout(form, layout) {
     NOTES: renderText(form.notas),
     IMAGES: '',
   }));
-  const pdfHtml = await prepareHtmlForPdf(html, resolveBudgetPalette(form));
+  return prepareHtmlForPdf(html, resolveBudgetPalette(form));
+}
+
+export async function generateHtmlPdfFromLayout(form, layout) {
+  const budgetNumber = formatBudgetNumber(form.numero, form.ano);
+  const pdfHtml = await buildBudgetHtmlFromLayout(form, layout);
 
   const result = await generatePDF({
     html: pdfHtml,

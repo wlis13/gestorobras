@@ -8,7 +8,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import { colors } from '../styles/globalStyles';
-import { BUDGET_LAYOUTS, generateBudgetPdfForLayout } from '../budgetLayouts';
+import { WebView } from 'react-native-webview';
+import { BUDGET_LAYOUTS, buildBudgetHtmlForLayout, generateBudgetPdfForLayout } from '../budgetLayouts';
 import { useObras } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
 import { getMyCompany, DEFAULT_BUDGET_MODULES, getBranchTerms } from '../services/companyService';
@@ -283,6 +284,9 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const [budgetHistory, setBudgetHistory] = useState([]);
   const [historyModalVisible, setHistoryModalVisible] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewVisible, setPreviewVisible] = useState(false);
+  const [previewHtml, setPreviewHtml] = useState('');
   const [selectedLayout, setSelectedLayout] = useState(null);
   const [budgetModalVisible, setBudgetModalVisible] = useState(false);
   const [addressModalVisible, setAddressModalVisible] = useState(false);
@@ -671,10 +675,11 @@ export default function CriarOrcamentoScreen({ navigation }) {
     );
   };
 
-  const gerarPDF = async () => {
+  // Validacoes partilhadas pela previa e pelo gerar/partilhar.
+  const validateBudgetForm = () => {
     if (!clienteNome.trim()) {
       Alert.alert('Campo obrigatório', 'Por favor preencha o nome do cliente.');
-      return;
+      return false;
     }
 
     const incompleteManualMaterial = showMaterials && calculatedManualMaterials.find((item) => (
@@ -688,7 +693,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         `${terms.material} incomplet${isWorkshop ? 'a' : 'o'}`,
         `Preencha a descrição, a quantidade e o valor unitário de cada ${terms.materialLower} adicionad${isWorkshop ? 'a' : 'o'}.`
       );
-      return;
+      return false;
     }
 
     const incompleteSquareMeterValue = showAreaM2 && calculatedSquareMeterValues.find((item) => (
@@ -700,11 +705,14 @@ export default function CriarOrcamentoScreen({ navigation }) {
         'Valor por m² incompleto',
         'Preencha o preço por m² e, quando a área estiver definida, informe também a metragem.'
       );
-      return;
+      return false;
     }
 
-    setGenerating(true);
-    try {
+    return true;
+  };
+
+  // Monta o formulario/documento atual sem gerar ficheiro nem partilhar.
+  const buildBudgetForm = async () => {
       const valueBreakdownLines = [
         obraMaterialsTotalCents > 0 && {
           label: terms.materials,
@@ -779,6 +787,32 @@ export default function CriarOrcamentoScreen({ navigation }) {
         pagamento,
         notas,
       };
+      return form;
+  };
+
+  // Previa: mostra o mesmo HTML que gera o PDF, sem gerar ficheiro,
+  // sem partilhar, sem gravar historico e sem avancar a numeracao.
+  const verPrevia = async () => {
+    if (!validateBudgetForm()) return;
+    setPreviewLoading(true);
+    try {
+      const form = await buildBudgetForm();
+      const html = await buildBudgetHtmlForLayout(selectedLayout, form);
+      setPreviewHtml(html);
+      setPreviewVisible(true);
+    } catch (e) {
+      console.error(e);
+      Alert.alert('Erro', 'Não foi possível mostrar a prévia. Tente novamente.');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const gerarPDF = async () => {
+    if (!validateBudgetForm()) return;
+    setGenerating(true);
+    try {
+      const form = await buildBudgetForm();
       const uri = await generateBudgetPdfForLayout(selectedLayout, form);
 
       const historyEntry = {
@@ -1631,10 +1665,26 @@ export default function CriarOrcamentoScreen({ navigation }) {
         {historyButton}
 
         <TouchableOpacity
-          style={[s.pdfBtn, { backgroundColor: themeColors.primary, shadowColor: themeColors.primary }, generating && s.pdfBtnDisabled]}
+          style={[s.previewBtn, { borderColor: themeColors.primary }, (generating || previewLoading) && s.pdfBtnDisabled]}
+          onPress={verPrevia}
+          activeOpacity={0.8}
+          disabled={generating || previewLoading}
+        >
+          {previewLoading ? (
+            <ActivityIndicator color={themeColors.primary} size="small" />
+          ) : (
+            <Ionicons name="eye-outline" size={20} color={themeColors.primary} />
+          )}
+          <Text style={[s.previewBtnText, { color: themeColors.primary }]}>
+            {previewLoading ? 'A preparar prévia...' : 'Ver prévia'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[s.pdfBtn, { backgroundColor: themeColors.primary, shadowColor: themeColors.primary }, (generating || previewLoading) && s.pdfBtnDisabled]}
           onPress={gerarPDF}
           activeOpacity={0.8}
-          disabled={generating}
+          disabled={generating || previewLoading}
         >
           {generating ? (
             <ActivityIndicator color="#fff" size="small" />
@@ -1650,6 +1700,42 @@ export default function CriarOrcamentoScreen({ navigation }) {
       </KeyboardAwareScrollView>
 
       {historyModal}
+
+      <Modal
+        visible={previewVisible}
+        animationType="slide"
+        onRequestClose={() => setPreviewVisible(false)}
+      >
+        <SafeAreaView style={s.previewContainer} edges={['top', 'bottom']}>
+          <View style={s.previewHeader}>
+            <View style={s.previewHeaderText}>
+              <Text style={s.previewTitle}>Prévia do orçamento</Text>
+              <Text style={s.previewSubtitle} numberOfLines={1}>
+                {BUDGET_LAYOUTS.find((layout) => layout.id === selectedLayout)?.title || 'Documento'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={[s.previewCloseBtn, { backgroundColor: themeColors.primary }]}
+              onPress={() => setPreviewVisible(false)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="close-outline" size={20} color="#fff" />
+              <Text style={s.previewCloseText}>Fechar</Text>
+            </TouchableOpacity>
+          </View>
+          {previewHtml ? (
+            <WebView
+              originWhitelist={['*']}
+              source={{ html: previewHtml }}
+              style={s.previewWebView}
+              scalesPageToFit
+              setBuiltInZoomControls
+              setDisplayZoomControls={false}
+              showsVerticalScrollIndicator
+            />
+          ) : null}
+        </SafeAreaView>
+      </Modal>
 
       <Modal
         visible={budgetModalVisible}
@@ -2190,7 +2276,7 @@ const s = StyleSheet.create({
     backgroundColor: PRIMARY,
     borderRadius: 12,
     paddingVertical: 16,
-    marginTop: 8,
+    marginTop: 0,
     shadowColor: PRIMARY,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
@@ -2199,6 +2285,44 @@ const s = StyleSheet.create({
   },
   pdfBtnDisabled: { opacity: 0.6 },
   pdfBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  previewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    paddingVertical: 15,
+    marginTop: 12,
+    marginBottom: 20,
+  },
+  previewBtnText: { fontSize: 16, fontWeight: '700' },
+  previewContainer: { flex: 1, backgroundColor: '#fff' },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border ?? '#DDE1E7',
+    backgroundColor: '#fff',
+  },
+  previewHeaderText: { flex: 1 },
+  previewTitle: { fontSize: 17, fontWeight: '800', color: colors.text ?? '#111' },
+  previewSubtitle: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  previewCloseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  previewCloseText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  previewWebView: { flex: 1, backgroundColor: '#fff' },
 
   historyBtn: {
     flexDirection: 'row',

@@ -1,4 +1,4 @@
-import { generateHtmlPdfFromLayout } from './htmlPdfEngine';
+import { buildBudgetHtmlFromLayout, generateHtmlPdfFromLayout } from './htmlPdfEngine';
 
 export const BUDGET_LAYOUTS = [
   {
@@ -52,8 +52,15 @@ const LAYOUT_ALIASES = {
   comercial: 'commercial',
 };
 
-export const generateBudgetPdfForLayout = (layoutId, form) => {
+const resolveLayout = (layoutId) => {
   const resolvedId = LAYOUT_ALIASES[layoutId] || layoutId;
-  const layout = BUDGET_LAYOUTS.find((item) => item.id === resolvedId) || BUDGET_LAYOUTS[0];
-  return generateHtmlPdfFromLayout(form, layout);
+  return BUDGET_LAYOUTS.find((item) => item.id === resolvedId) || BUDGET_LAYOUTS[0];
 };
+
+export const generateBudgetPdfForLayout = (layoutId, form) =>
+  generateHtmlPdfFromLayout(form, resolveLayout(layoutId));
+
+// HTML final do layout escolhido, para a previa dentro do app.
+// Nao gera PDF nem tem efeitos colaterais.
+export const buildBudgetHtmlForLayout = (layoutId, form) =>
+  buildBudgetHtmlFromLayout(form, resolveLayout(layoutId));
