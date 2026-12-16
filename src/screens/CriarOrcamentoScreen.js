@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import { colors } from '../styles/globalStyles';
-import { WebView } from 'react-native-webview';
+import PdfPreviewModal from '../components/PdfPreviewModal';
 import { BUDGET_LAYOUTS, buildBudgetHtmlForLayout, generateBudgetPdfForLayout } from '../budgetLayouts';
 import { useObras } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
@@ -1642,41 +1642,14 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
       {historyModal}
 
-      <Modal
+      <PdfPreviewModal
         visible={previewVisible}
-        animationType="slide"
-        onRequestClose={() => setPreviewVisible(false)}
-      >
-        <SafeAreaView style={s.previewContainer} edges={['top', 'bottom']}>
-          <View style={s.previewHeader}>
-            <View style={s.previewHeaderText}>
-              <Text style={s.previewTitle}>Prévia do orçamento</Text>
-              <Text style={s.previewSubtitle} numberOfLines={1}>
-                {BUDGET_LAYOUTS.find((layout) => layout.id === selectedLayout)?.title || 'Documento'}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[s.previewCloseBtn, { backgroundColor: themeColors.primary }]}
-              onPress={() => setPreviewVisible(false)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="close-outline" size={20} color="#fff" />
-              <Text style={s.previewCloseText}>Fechar</Text>
-            </TouchableOpacity>
-          </View>
-          {previewHtml ? (
-            <WebView
-              originWhitelist={['*']}
-              source={{ html: previewHtml }}
-              style={s.previewWebView}
-              scalesPageToFit
-              setBuiltInZoomControls
-              setDisplayZoomControls={false}
-              showsVerticalScrollIndicator
-            />
-          ) : null}
-        </SafeAreaView>
-      </Modal>
+        title="Prévia do orçamento"
+        subtitle={BUDGET_LAYOUTS.find((layout) => layout.id === selectedLayout)?.title || 'Documento'}
+        html={previewHtml}
+        onClose={() => setPreviewVisible(false)}
+        primaryColor={themeColors.primary}
+      />
 
       <Modal
         visible={budgetModalVisible}

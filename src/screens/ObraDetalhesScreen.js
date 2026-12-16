@@ -1,13 +1,13 @@
 // src/screens/ObraDetalhesScreen.js
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, Modal,
+  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { WebView } from 'react-native-webview';
+import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useObras } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../styles/globalStyles';
@@ -432,7 +432,7 @@ function InfoTab({ obra, navigation, isAdmin, terms }) {
     setGeneratingPDF(true);
     try {
       const html = buildDetailsHtml();
-      const { uri } = await Print.printToFileAsync({ html });
+      const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
         await Sharing.shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf' });
@@ -593,44 +593,14 @@ function InfoTab({ obra, navigation, isAdmin, terms }) {
       </TouchableOpacity>
 
       {/* Prévia do PDF de detalhes (sem gerar arquivo nem compartilhar) */}
-      <Modal
+      <PdfPreviewModal
         visible={previewVisible}
-        animationType="slide"
-        onRequestClose={() => setPreviewVisible(false)}
-      >
-        <SafeAreaView style={styles.previewContainer} edges={['top', 'bottom']}>
-          <View style={styles.previewHeader}>
-            <View style={styles.previewHeaderText}>
-              <Text style={styles.previewTitle}>
-                {`Prévia do PDF ${terms?.isWorkshop ? 'do serviço' : 'da obra'}`}
-              </Text>
-              <Text style={styles.previewSubtitle} numberOfLines={1}>
-                {obra.name ?? ''}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.previewCloseBtn, { backgroundColor: themeColors.primary }]}
-              onPress={() => setPreviewVisible(false)}
-              activeOpacity={0.8}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <Ionicons name="close-outline" size={20} color="#fff" />
-              <Text style={styles.previewCloseTxt}>Fechar</Text>
-            </TouchableOpacity>
-          </View>
-          {previewHtml ? (
-            <WebView
-              originWhitelist={['*']}
-              source={{ html: previewHtml }}
-              style={styles.previewWebView}
-              scalesPageToFit
-              setBuiltInZoomControls
-              setDisplayZoomControls={false}
-              showsVerticalScrollIndicator
-            />
-          ) : null}
-        </SafeAreaView>
-      </Modal>
+        title={`Prévia do PDF ${terms?.isWorkshop ? 'do serviço' : 'da obra'}`}
+        subtitle={obra.name ?? ''}
+        html={previewHtml}
+        onClose={() => setPreviewVisible(false)}
+        primaryColor={themeColors.primary}
+      />
     </View>
   );
 }
