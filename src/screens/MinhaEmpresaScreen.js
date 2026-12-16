@@ -615,7 +615,7 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
             <View style={styles.twoColumns}>
               <View style={styles.postalColumn}>
                 <Input
-                  label="Código postal / CEP"
+                  label="Código postal"
                   value={form.postal_code}
                   onChangeText={(value) => setField('postal_code', value)}
                   placeholder="Ex.: 1000-100"
@@ -993,16 +993,17 @@ const styles = StyleSheet.create({
   },
   twoColumns: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     gap: 12,
   },
   column: {
     flex: 1,
   },
   postalColumn: {
-    flex: 0.75,
+    flex: 1,
   },
   cityColumn: {
-    flex: 1.7,
+    flex: 1.45,
   },
   roleRow: {
     flexDirection: 'row',
