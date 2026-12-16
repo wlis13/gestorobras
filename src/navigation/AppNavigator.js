@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, ActivityIndicator, Linking,
   Animated, StyleSheet, Platform, StatusBar as RNStatusBar, BackHandler,
+  useWindowDimensions,
 } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -65,6 +66,37 @@ const makeDefaultScreenOptions = (themeColors) => ({
     backgroundColor: themeColors.background,
   },
 });
+
+
+// Primeiro nome de quem esta logado, para a saudacao do header.
+// Fonte: metadados do Supabase Auth (ex.: nome vindo do Google) ou
+// campos de nome do perfil, se existirem. Sem nome cadastrado, usa a
+// parte do e-mail antes do @ (sem numeros/separadores), capitalizada.
+function getFirstName(user) {
+  if (!user) return null;
+  const metadata = user.user_metadata || user.raw_user_meta_data || {};
+  const identityData = user.identities?.[0]?.identity_data || {};
+  const candidates = [
+    metadata.given_name,
+    metadata.full_name,
+    metadata.name,
+    identityData.given_name,
+    identityData.full_name,
+    identityData.name,
+    user.full_name,
+    user.display_name,
+    user.name,
+  ];
+  for (const candidate of candidates) {
+    const first = String(candidate || '').trim().split(/\s+/)[0];
+    if (first) return first;
+  }
+  const emailPrefix = String(user.email || '').split('@')[0];
+  const token = emailPrefix.split(/[._-]+/).filter(Boolean)[0] || '';
+  const cleaned = token.replace(/[0-9]+/g, '');
+  if (!cleaned) return null;
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
 
 function AuthStack() {
   return (
@@ -175,6 +207,9 @@ const blockedStyles = StyleSheet.create({
 
 function AppStack({ onLogout }) {
   const { user, company } = useAuth();
+  const { width: windowWidth } = useWindowDimensions();
+  const firstName = getFirstName(user);
+  const greeting = firstName ? `Olá, ${firstName}` : 'Olá';
   const terms = getBranchTerms(company);
   const { colors: themeColors, applyCompanyPalette } = useTheme();
 
@@ -296,12 +331,12 @@ function AppStack({ onLogout }) {
   });
 
   const renderMenuIcon = (color = '#FFFFFF') => (
-    <Animated.View style={{ transform: [{ rotate: spin }], width: 24, height: 24 }}>
+    <Animated.View style={{ transform: [{ rotate: spin }], width: 22, height: 22 }}>
       <Animated.View style={{ position: 'absolute', top: 0, left: 0, opacity: hamburgerOpacity }}>
-        <Ionicons name="menu-outline" size={24} color={color} />
+        <Ionicons name="menu-outline" size={22} color={color} />
       </Animated.View>
       <Animated.View style={{ position: 'absolute', top: 0, left: 0, opacity: xOpacity }}>
-        <Ionicons name="close-outline" size={24} color={color} />
+        <Ionicons name="close-outline" size={22} color={color} />
       </Animated.View>
     </Animated.View>
   );
@@ -309,8 +344,9 @@ function AppStack({ onLogout }) {
   const renderHeaderMenuButton = (nav) => (
     <TouchableOpacity
       onPress={() => menuVisible ? closeMenu() : openMenu(nav)}
-      style={{ marginRight: 4 }}
+      style={headerStyles.iconButton}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityLabel={menuVisible ? 'Fechar menu' : 'Abrir menu'}
     >
       {renderMenuIcon()}
     </TouchableOpacity>
@@ -328,21 +364,52 @@ function AppStack({ onLogout }) {
           name="Home"
           component={HomeScreen}
           options={({ navigation: nav }) => ({
-            headerTitle: () => (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name="construct-outline" size={24} color="#FFFFFF" />
-                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 17 }}>
-                  {terms.isWorkshop ? 'Gestor de Serviços' : 'Gestor de Obras'}
-                </Text>
-              </View>
-            ),
+            headerTitleAlign: 'left',
+            headerTitle: () => {
+              const compact = windowWidth < 360;
+              // Largura util do titulo: tela menos os dois botoes
+              // laterais (36px cada) e as margens do header. Assim a
+              // saudacao + titulo cabem sem apertar nem sobrepor os
+              // botoes, e textos longos truncam com reticencias.
+              const titleWidth = Math.max(132, windowWidth - 112);
+              return (
+                <View
+                  style={[headerStyles.titleContainer, { width: titleWidth }]}
+                  accessibilityLabel={`${greeting}. ${terms.isWorkshop ? 'Gestor de Serviços' : 'Gestor de Obras'}`}
+                >
+                  <Ionicons
+                    name="construct-outline"
+                    size={compact ? 20 : 22}
+                    color="#FFFFFF"
+                    style={headerStyles.titleIcon}
+                  />
+                  <View style={headerStyles.titleTexts}>
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={[headerStyles.greeting, compact && headerStyles.greetingCompact]}
+                    >
+                      {greeting}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={[headerStyles.title, compact && headerStyles.titleCompact]}
+                    >
+                      {terms.isWorkshop ? 'Gestor de Serviços' : 'Gestor de Obras'}
+                    </Text>
+                  </View>
+                </View>
+              );
+            },
             headerLeft: () => (
               <TouchableOpacity
                 onPress={onLogout}
-                style={{ marginLeft: 4 }}
+                style={headerStyles.iconButton}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Sair da conta"
               >
-                <Ionicons name="log-out-outline" size={24} color="#FFFFFF" />
+                <Ionicons name="log-out-outline" size={22} color="#FFFFFF" />
               </TouchableOpacity>
             ),
             headerRight: () => renderHeaderMenuButton(nav),
@@ -500,6 +567,54 @@ function AppStack({ onLogout }) {
     </View>
   );
 }
+
+
+const headerStyles = StyleSheet.create({
+  // Botoes laterais com tamanho fixo: nao crescem nem sao apertados
+  // pelo titulo, em nenhuma largura de tela.
+  iconButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 0,
+  },
+  titleIcon: {
+    flexShrink: 0,
+    marginRight: 7,
+  },
+  titleTexts: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+  },
+  greeting: {
+    color: 'rgba(255,255,255,0.88)',
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '600',
+    letterSpacing: 0,
+  },
+  greetingCompact: {
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  title: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    lineHeight: 19,
+    fontWeight: '700',
+    letterSpacing: 0,
+  },
+  titleCompact: {
+    fontSize: 15,
+    lineHeight: 18,
+  },
+});
 
 const menuStyles = StyleSheet.create({
   backdrop: {
