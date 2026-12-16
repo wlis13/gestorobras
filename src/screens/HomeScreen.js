@@ -10,12 +10,16 @@ import { useObras } from '../context/ObraContext';
 import Card from '../components/Card';
 import { colors } from '../styles/globalStyles';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
+import { getBranchTerms } from '../services/companyService';
 
 const FILTERS = ['Todas', 'A iniciar', 'Em andamento', 'Concluída', 'Pausada'];
 
 export default function HomeScreen({ navigation }) {
   const { obras, loading, loadObras, removeObra } = useObras();
   const { colors: themeColors } = useTheme();
+  const { company } = useAuth();
+  const terms = getBranchTerms(company);
   const [activeFilter, setActiveFilter] = useState('Todas');
 
   const filtered = obras.filter((o) =>
@@ -24,7 +28,7 @@ export default function HomeScreen({ navigation }) {
 
   const confirmDelete = (obra) => {
     Alert.alert(
-      'Excluir Obra',
+      `Excluir ${terms.work}`,
       `Deseja excluir "${obra.name}"?\nEsta ação não pode ser desfeita.`,
       [
         { text: 'Cancelar', style: 'cancel' },
@@ -129,11 +133,11 @@ export default function HomeScreen({ navigation }) {
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="construct-outline" size={64} color={colors.border} />
-            <Text style={styles.emptyTitle}>Nenhuma obra encontrada</Text>
+            <Text style={styles.emptyTitle}>Nenhum{terms.isWorkshop ? ' serviço' : 'a obra'} encontrad{terms.isWorkshop ? 'o' : 'a'}</Text>
             <Text style={styles.emptyMsg}>
               {activeFilter !== 'Todas'
-                ? `Sem obras com status "${activeFilter}"`
-                : 'Toque no botão + para criar sua primeira obra'}
+                ? `Sem ${terms.worksLower} com status "${activeFilter}"`
+                : `Toque no botão + para criar ${terms.isWorkshop ? 'seu primeiro serviço' : 'sua primeira obra'}`}
             </Text>
           </View>
         }

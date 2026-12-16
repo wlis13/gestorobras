@@ -19,7 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { colors } from '../styles/globalStyles';
+import { useTheme } from '../context/ThemeContext';
 import {
   buildGlobalnavyAcademy,
   getGlobalnavyProducts,
@@ -60,6 +60,8 @@ const openExternalUrl = async (url, errorMessage) => {
 };
 
 const DetailPill = ({ icon, label, value }) => {
+  const { colors } = useTheme();
+  const styles = useStyles();
   if (!value) return null;
   return (
     <View style={styles.detailPill}>
@@ -70,12 +72,23 @@ const DetailPill = ({ icon, label, value }) => {
   );
 };
 
-const SectionTitle = ({ icon, children }) => (
-  <View style={styles.sectionTitleRow}>
-    <Ionicons name={icon} size={16} color={colors.primary} />
-    <Text style={styles.sectionTitle}>{children}</Text>
-  </View>
-);
+const SectionTitle = ({ icon, children }) => {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.sectionTitleRow}>
+      <Ionicons name={icon} size={16} color={colors.primary} />
+      <Text style={styles.sectionTitle}>{children}</Text>
+    </View>
+  );
+};
+
+// Estilos da tela (Cursos) gerados a partir da paleta da empresa.
+function useStyles() {
+  const { colors, paletteId } = useTheme();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => createStyles(colors), [paletteId]);
+}
 
 const getTodayKey = () => new Date().toISOString().slice(0, 10);
 
@@ -108,6 +121,16 @@ const clampStepIndex = (value, stepsLength) => {
 };
 
 export default function ProdutosGlobalnavyScreen({ route }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  // Cor de cada lição vem da paleta escolhida (alterna primary/secondary),
+  // em vez das cores fixas dos dados do curso.
+  const lessonColorFor = (lesson) => {
+    const key = String(lesson?.id ?? lesson?.title ?? '');
+    let hash = 0;
+    for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+    return hash % 2 === 0 ? colors.primary : colors.secondary;
+  };
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   // 'Cursos' (todas as empresas/usuários logados) abre só a trilha do curso;
@@ -656,7 +679,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
           <View style={styles.protocolList}>
             {(step.bullets ?? []).map((bullet, index) => (
               <View key={`${bullet}-${index}`} style={styles.protocolItem}>
-                <View style={[styles.protocolNumber, { backgroundColor: lesson.color }]}>
+                <View style={[styles.protocolNumber, { backgroundColor: lessonColorFor(lesson) }]}>
                   <Text style={styles.protocolNumberText}>{index + 1}</Text>
                 </View>
                 <Text style={styles.protocolText}>{bullet}</Text>
@@ -676,7 +699,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
           <View style={styles.diagramFlow}>
             {(step.nodes ?? []).map((node, index) => (
               <View key={`${node}-${index}`} style={styles.diagramItem}>
-                <View style={[styles.diagramCircle, { backgroundColor: lesson.color }]}>
+                <View style={[styles.diagramCircle, { backgroundColor: lessonColorFor(lesson) }]}>
                   <Text style={styles.diagramNumber}>{index + 1}</Text>
                 </View>
                 <Text style={styles.diagramLabel}>{node}</Text>
@@ -742,7 +765,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
       const final = step.type === 'finalIntro';
       return (
         <View style={[styles.studyCard, final && styles.finalIntroCard]}>
-          <View style={[styles.testBadge, { backgroundColor: final ? colors.accent : lesson.color }]}>
+          <View style={[styles.testBadge, { backgroundColor: final ? colors.accent : lessonColorFor(lesson) }]}>
             <Ionicons name={final ? 'trophy-outline' : 'fitness-outline'} size={28} color="#FFFFFF" />
           </View>
           <Text style={styles.studyEyebrow}>{final ? 'Avaliação robusta' : `Teste ${step.testIndex}`}</Text>
@@ -766,12 +789,12 @@ export default function ProdutosGlobalnavyScreen({ route }) {
       <View style={styles.studyCard}>
         <Text style={styles.studyEyebrow}>{step.eyebrow}</Text>
         <Text style={styles.studyTitle}>{step.title}</Text>
-        {renderIllustration(step.illustration, lesson.color)}
+        {renderIllustration(step.illustration, lessonColorFor(lesson))}
         <Text style={styles.studyBody}>{step.body}</Text>
         <View style={styles.studyBulletList}>
           {(step.bullets ?? []).map((bullet, index) => (
             <View key={`${bullet}-${index}`} style={styles.studyBulletRow}>
-              <View style={[styles.studyBulletDot, { backgroundColor: lesson.color }]} />
+              <View style={[styles.studyBulletDot, { backgroundColor: lessonColorFor(lesson) }]} />
               <Text style={styles.studyBulletText}>{bullet}</Text>
             </View>
           ))}
@@ -805,17 +828,17 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                   <Ionicons name="close" size={22} color={colors.textSecondary} />
                 </TouchableOpacity>
                 <View style={styles.lessonProgressTrack}>
-                  <View style={[styles.lessonProgressFill, { width: `${complete ? 100 : progress}%`, backgroundColor: selectedLesson.color }]} />
+                  <View style={[styles.lessonProgressFill, { width: `${complete ? 100 : progress}%`, backgroundColor: lessonColorFor(selectedLesson) }]} />
                 </View>
                 <View style={styles.lessonXpPill}>
-                  <Ionicons name="flash" size={14} color="#7A4C00" />
+                  <Ionicons name="flash" size={14} color={colors.onAccent} />
                   <Text style={styles.lessonXpText}>{selectedLesson.xp}</Text>
                 </View>
               </View>
 
               {complete ? (
                 <View style={styles.completeWrap}>
-                  <Animated.View style={[styles.completeBadge, { backgroundColor: selectedLesson.color, transform: [{ scale: completionScale }] }]}>
+                  <Animated.View style={[styles.completeBadge, { backgroundColor: lessonColorFor(selectedLesson), transform: [{ scale: completionScale }] }]}>
                     <Ionicons name="trophy-outline" size={54} color="#FFFFFF" />
                   </Animated.View>
                   <Text style={styles.completeTitle}>Lição concluída</Text>
@@ -826,7 +849,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                     {scorePercent >= 80 ? 'Domínio de especialista neste módulo' : 'Boa revisão. Refaça para chegar a 80%+'}
                   </Text>
                   <TouchableOpacity
-                    style={[styles.lessonPrimaryButton, { backgroundColor: selectedLesson.color }]}
+                    style={[styles.lessonPrimaryButton, { backgroundColor: lessonColorFor(selectedLesson) }]}
                     onPress={() => setSelectedLesson(null)}
                   >
                     <Text style={styles.lessonPrimaryButtonText}>Continuar trilha</Text>
@@ -836,7 +859,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                 <>
                   <View style={styles.coachRow}>
                     <Animated.View style={[styles.coachBubble, { transform: [{ scale: coachScale }] }]}>
-                      <Ionicons name={selectedLesson.icon} size={32} color={selectedLesson.color} />
+                      <Ionicons name={selectedLesson.icon} size={32} color={lessonColorFor(selectedLesson)} />
                     </Animated.View>
                     <View style={styles.coachTextWrap}>
                       <Text style={styles.coachKicker}>GN Coach</Text>
@@ -850,7 +873,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                         <Text style={styles.quizPrompt}>{currentStep?.prompt}</Text>
                         {currentStep?.testTitle ? (
                           <View style={[styles.quizSourcePill, currentStep.finalExam && styles.quizSourcePillFinal]}>
-                            <Ionicons name={currentStep.finalExam ? 'trophy-outline' : 'fitness-outline'} size={13} color={currentStep.finalExam ? '#7A4C00' : colors.secondary} />
+                            <Ionicons name={currentStep.finalExam ? 'trophy-outline' : 'fitness-outline'} size={13} color={currentStep.finalExam ? colors.onAccent : colors.secondary} />
                             <Text style={[styles.quizSourceText, currentStep.finalExam && styles.quizSourceTextFinal]}>{currentStep.testTitle}</Text>
                           </View>
                         ) : null}
@@ -913,7 +936,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                     <TouchableOpacity
                       style={[
                         styles.lessonPrimaryButton,
-                        { backgroundColor: selectedLesson.color },
+                        { backgroundColor: lessonColorFor(selectedLesson) },
                         currentStep?.type === 'question' && !answerState && styles.lessonButtonDisabled,
                       ]}
                       disabled={currentStep?.type === 'question' && !answerState}
@@ -1029,7 +1052,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                   <TouchableOpacity
                     style={[
                       styles.lessonNode,
-                      { backgroundColor: lesson.unlocked ? lesson.color : colors.border },
+                      { backgroundColor: lesson.unlocked ? lessonColorFor(lesson) : colors.border },
                       lesson.completed && styles.lessonNodeDone,
                     ]}
                     activeOpacity={0.86}
@@ -1049,7 +1072,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
                     <View style={styles.lessonSummaryTop}>
                       <Text style={styles.lessonSummaryTitle}>{lesson.title}</Text>
                       <View style={styles.lessonSummaryXp}>
-                        <Ionicons name="flash" size={12} color="#7A4C00" />
+                        <Ionicons name="flash" size={12} color={colors.onAccent} />
                         <Text style={styles.lessonSummaryXpText}>{lesson.completed ? 'rev.' : lesson.inProgress ? 'cont.' : `${lesson.xp} XP`}</Text>
                       </View>
                     </View>
@@ -1119,7 +1142,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
             <Text style={styles.productCode}>{item.code}</Text>
             {item.isMiningRecommended ? (
               <View style={styles.miningBadge}>
-                <Ionicons name="hammer-outline" size={11} color="#7A4C00" />
+                <Ionicons name="hammer-outline" size={11} color={colors.onAccent} />
                 <Text style={styles.miningBadgeText}>Minas</Text>
               </View>
             ) : null}
@@ -1369,7 +1392,7 @@ export default function ProdutosGlobalnavyScreen({ route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -1635,7 +1658,7 @@ const styles = StyleSheet.create({
   lessonSummaryXpText: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#7A4C00',
+    color: colors.onAccent,
   },
   lessonSummarySubtitle: {
     fontSize: 12,
@@ -1702,7 +1725,7 @@ const styles = StyleSheet.create({
   lessonXpText: {
     fontSize: 12,
     fontWeight: '900',
-    color: '#7A4C00',
+    color: colors.onAccent,
   },
   coachRow: {
     flexDirection: 'row',
@@ -2110,7 +2133,7 @@ const styles = StyleSheet.create({
     color: colors.secondary,
   },
   quizSourceTextFinal: {
-    color: '#7A4C00',
+    color: colors.onAccent,
   },
   choiceList: {
     gap: 10,
@@ -2406,7 +2429,7 @@ const styles = StyleSheet.create({
   miningBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#7A4C00',
+    color: colors.onAccent,
   },
   productName: {
     fontSize: 15,

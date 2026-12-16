@@ -36,6 +36,7 @@ import { parseAuthParamsFromUrl } from '../utils/authRecovery';
 import { lockPortraitOrientation } from '../utils/screenOrientation';
 
 import { colors } from '../styles/globalStyles';
+import { getBranchTerms } from '../services/companyService';
 
 const Stack = createNativeStackNavigator();
 
@@ -174,6 +175,7 @@ const blockedStyles = StyleSheet.create({
 
 function AppStack({ onLogout }) {
   const { user, company } = useAuth();
+  const terms = getBranchTerms(company);
   const { colors: themeColors, applyCompanyPalette } = useTheme();
 
   // Paleta da empresa confirmada no gate de onboarding.
@@ -330,7 +332,7 @@ function AppStack({ onLogout }) {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Ionicons name="construct-outline" size={24} color="#FFFFFF" />
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 17 }}>
-                  Gestor de Obras
+                  {terms.isWorkshop ? 'Gestor de Serviços' : 'Gestor de Obras'}
                 </Text>
               </View>
             ),
@@ -350,12 +352,12 @@ function AppStack({ onLogout }) {
         <Stack.Screen
           name="NovaObra"
           component={NovaObraScreen}
-          options={{ title: 'Nova Obra' }}
+          options={{ title: terms.newWork }}
         />
         <Stack.Screen
           name="EditObra"
           component={EditObraScreen}
-          options={{ title: 'Editar Obra' }}
+          options={{ title: terms.editWork }}
         />
 
         <Stack.Screen
@@ -411,13 +413,13 @@ function AppStack({ onLogout }) {
         <Stack.Screen
           name="Materiais"
           component={ObraMateriaisScreen}
-          options={{ title: 'Materiais' }}
+          options={{ title: terms.materials }}
         />
 
         <Stack.Screen
           name="MaterialsList"
           component={MaterialsListScreen}
-          options={{ title: 'Catálogo de Materiais' }}
+          options={{ title: terms.catalog }}
         />
         <Stack.Screen
           name="Cursos"
@@ -434,7 +436,7 @@ function AppStack({ onLogout }) {
           name="CreateMaterial"
           component={CreateMaterialScreen}
           options={({ route }) => ({
-            title: route.params?.materialId ? 'Editar Material' : 'Novo Material',
+            title: route.params?.materialId ? `Editar ${terms.material}` : terms.isWorkshop ? 'Nova Peça' : 'Novo Material',
           })}
         />
         <Stack.Screen
@@ -478,7 +480,7 @@ function AppStack({ onLogout }) {
               </TouchableOpacity>
             </View>
 
-            {MENU_ITEMS.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
+            {MENU_ITEMS.filter((item) => !item.adminOnly || user?.role === 'admin').map((rawItem) => { const item = rawItem.id === 'materials' ? { ...rawItem, label: terms.catalog } : rawItem; return (
               <TouchableOpacity
                 key={item.id}
                 style={menuStyles.item}
@@ -491,7 +493,7 @@ function AppStack({ onLogout }) {
                 <Text style={[menuStyles.itemLabel, { color: themeColors.text }]}>{item.label}</Text>
                 <Ionicons name="chevron-forward-outline" size={16} color="#BBBBBB" />
               </TouchableOpacity>
-            ))}
+            ); })}
           </Animated.View>
         </>
       )}

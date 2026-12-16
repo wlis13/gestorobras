@@ -4,6 +4,8 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../styles/globalStyles';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
+import { isWorkshopBranch } from '../services/companyService';
 import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
 
 const formatAreaValue = (value) => {
@@ -22,6 +24,8 @@ const formatAreaValue = (value) => {
  */
 export default function Card({ obra, onPress, onLongPress }) {
   const { colors: themeColors } = useTheme();
+  const { company } = useAuth();
+  const isWorkshop = isWorkshopBranch(company);
   const statusColor = getStatusColor(obra.status);
 
   return (
@@ -62,12 +66,14 @@ export default function Card({ obra, onPress, onLongPress }) {
           </View>
         ) : null}
 
-        <View style={styles.infoRow}>
-          <Ionicons name="square-outline" size={13} color={colors.textSecondary} />
-          <Text style={styles.infoTxt}>
-            {`Total em M²: ${formatAreaValue(obra.totalAreaM2)}`}
-          </Text>
-        </View>
+        {!isWorkshop ? (
+          <View style={styles.infoRow}>
+            <Ionicons name="square-outline" size={13} color={colors.textSecondary} />
+            <Text style={styles.infoTxt}>
+              {`Total em M²: ${formatAreaValue(obra.totalAreaM2)}`}
+            </Text>
+          </View>
+        ) : null}
 
         {/* Rodapé: data + contadores */}
         <View style={styles.footer}>

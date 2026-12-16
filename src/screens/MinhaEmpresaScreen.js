@@ -27,6 +27,7 @@ import { useAuth } from '../context/AuthContext';
 import { useObras } from '../context/ObraContext';
 import { useMaterials } from '../context/MaterialContext';
 import Input from '../components/Input';
+import PhoneInput from '../components/PhoneInput';
 import Button from '../components/Button';
 import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
 import { useTheme } from '../context/ThemeContext';
@@ -35,6 +36,7 @@ import {
   COMPANY_BRANCHES,
   COLOR_PALETTES,
   getBranchLabel,
+  isWorkshopBranch,
   getDefaultBudgetModules,
   getMyCompany,
   createCompany,
@@ -666,7 +668,7 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
       : getDefaultBudgetModules(form.branch)
   )
     .filter(([, enabled]) => enabled)
-    .map(([key]) => MODULE_LABELS[key] || key);
+    .map(([key]) => (key === 'materiais' && isWorkshopBranch(form.branch) ? 'Peças' : MODULE_LABELS[key] || key));
 
   const pendingInvites = invites.filter((invite) => invite.status === 'pending');
 
@@ -857,12 +859,11 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
                 />
               </View>
             </View>
-            <Input
+            <PhoneInput
               label="Telefone / WhatsApp"
               value={form.phone}
               onChangeText={(value) => setField('phone', value)}
               placeholder="Ex.: 912 345 678"
-              keyboardType="phone-pad"
               editable={canEdit && !foundationMissing}
             />
             <Input

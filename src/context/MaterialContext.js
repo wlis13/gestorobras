@@ -9,6 +9,7 @@ import { useAuth } from './AuthContext';
 import { supabase } from '../services/supabase';
 import { CONSUMPTION_UNITS, DIRECT_PURCHASE_TYPE } from '../utils/materials';
 import { materialsCacheKey } from '../services/cacheScope';
+import { isWorkshopBranch } from '../services/companyService';
 
 
 const DEFAULT_UNIT = CONSUMPTION_UNITS[2]; // 'litros (L)'
@@ -175,6 +176,10 @@ export function MaterialProvider({ children }) {
   // fallback legado mostrando o catalogo de outra empresa.
   const scopedCompany = companyStatus === 'ready' ? company : null;
   const companyId = scopedCompany?.id || null;
+  // Oficinas/mecânica: o catálogo é de Peças da própria empresa, sem o
+  // catálogo compartilhado Globalnavy (materiais de construção). Uma
+  // empresa nova desses ramos começa com o catálogo vazio.
+  const isWorkshop = isWorkshopBranch(scopedCompany);
 
   const requireCompany = useCallback(() => {
     if (!user?.id || !scopedCompany?.id) {
@@ -223,11 +228,12 @@ export function MaterialProvider({ children }) {
       if (!isCurrent()) return;
 
       if (!error) {
-        const mapped = mergeGlobalNavyMaterials(
-          (data ?? [])
-            .map(mapSupabaseRow)
-            .filter((material) => material.companyId === companyId)
-        );
+        const ownMaterials = (data ?? [])
+          .map(mapSupabaseRow)
+          .filter((material) => material.companyId === companyId);
+        const mapped = isWorkshop
+          ? ownMaterials
+          : mergeGlobalNavyMaterials(ownMaterials);
         // Cache isolado por usuario+empresa (cacheScope).
         const key = materialsCacheKey();
         if (key) {
@@ -246,7 +252,7 @@ export function MaterialProvider({ children }) {
         local.filter(
           (material) =>
             material.companyId === companyId ||
-            material.source === GLOBAL_NAVY_SOURCE
+            (!isWorkshop && material.source === GLOBAL_NAVY_SOURCE)
         )
       );
     } catch (err) {
@@ -255,7 +261,7 @@ export function MaterialProvider({ children }) {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [user?.id, companyId]);
+  }, [user?.id, companyId, isWorkshop]);
 
   useEffect(() => {
     loadMaterials();

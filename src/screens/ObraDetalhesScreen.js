@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { colors } from '../styles/globalStyles';
 import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
 import { getServicesProgress, normalizeServiceItems } from '../utils/services';
+import { getBranchTerms } from '../services/companyService';
 
 const TABS = [
   { key: 'info',       label: 'Info',       iconName: 'information-circle-outline' },
@@ -34,7 +35,9 @@ const formatAreaValue = (value) => {
 export default function ObraDetalhesScreen({ route, navigation }) {
   const { obraId } = route.params;
   const { getObra, removeObra } = useObras();
-  const { user } = useAuth();
+  const { user, company } = useAuth();
+  const terms = getBranchTerms(company);
+  const isWorkshop = terms.isWorkshop;
   const isAdmin = user?.role === 'admin';
   const [activeTab, setActiveTab] = useState('info');
   const [statusPillSize, setStatusPillSize] = useState({ width: 0, height: 0 });
@@ -50,8 +53,8 @@ export default function ObraDetalhesScreen({ route, navigation }) {
 
   const handleDelete = () => {
     Alert.alert(
-      'Excluir Obra',
-      'Tem certeza que deseja excluir esta obra?\nEsta ação não pode ser desfeita.',
+      `Excluir ${terms.work}`,
+      `Tem certeza que deseja excluir ${isWorkshop ? 'este serviço' : 'esta obra'}?\nEsta ação não pode ser desfeita.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -69,7 +72,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
   if (!obra) {
     return (
       <View style={styles.notFound}>
-        <Text style={styles.notFoundText}>Obra não encontrada.</Text>
+        <Text style={styles.notFoundText}>{terms.work} não encontrad{isWorkshop ? 'o' : 'a'}.</Text>
       </View>
     );
   }
@@ -151,12 +154,14 @@ export default function ObraDetalhesScreen({ route, navigation }) {
           </View>
         ) : null}
 
-        <View style={styles.headerInfoRow}>
-          <Ionicons name="square-outline" size={13} color={colors.textSecondary} />
-          <Text style={styles.addressTxt}>
-            {`Total em M²: ${formatAreaValue(obra.totalAreaM2)}`}
-          </Text>
-        </View>
+        {!isWorkshop ? (
+          <View style={styles.headerInfoRow}>
+            <Ionicons name="square-outline" size={13} color={colors.textSecondary} />
+            <Text style={styles.addressTxt}>
+              {`Total em M²: ${formatAreaValue(obra.totalAreaM2)}`}
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.headerInfoRow}>
           <Ionicons name="calendar-outline" size={12} color={colors.textSecondary} />
@@ -188,7 +193,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
                 color={isActive ? colors.secondary : colors.textSecondary}
               />
               <Text style={[styles.tabTxt, isActive && styles.tabTxtActive]}>
-                {tab.label}
+                {tab.key === 'materiais' ? terms.materials : tab.label}
               </Text>
             </TouchableOpacity>
           );
@@ -205,8 +210,8 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         {activeTab === 'materiais' && (
           <NavigateTab
             iconName="cube-outline"
-            label="Materiais utilizados e planeados para a obra"
-            btnLabel="Abrir Materiais"
+            label={isWorkshop ? 'Peças utilizadas e planeadas para o serviço' : 'Materiais utilizados e planeados para a obra'}
+            btnLabel={`Abrir ${terms.materials}`}
             onPress={() => navigation.push('Materiais', { obraId })}
             count={obra.materials?.length}
           />
@@ -214,7 +219,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         {activeTab === 'atividades' && (
           <NavigateTab
             iconName="flash-outline"
-            label="Registar e ver atividades da obra"
+            label={isWorkshop ? 'Registar e ver atividades do serviço' : 'Registar e ver atividades da obra'}
             btnLabel="Abrir Atividades"
             onPress={() => navigation.push('Atividades', { obraId })}
             count={obra.activities?.length}

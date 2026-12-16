@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
 import { colors } from '../../styles/globalStyles';
+import { getBranchTerms } from '../../services/companyService';
 import {
   CONSUMPTION_UNITS,
   formatNumberForInput,
@@ -71,8 +72,14 @@ function UnitSelector({ label, value, options, onSelect, error = null }) {
 export default function CreateMaterialScreen({ navigation, route }) {
   const { materialId } = route.params ?? {};
   const { addMaterial, updateMaterial, getMaterial } = useMaterials();
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { user, company } = useAuth();
+  const terms = getBranchTerms(company);
+  const isWorkshop = terms.isWorkshop;
+  // Dono/admin da própria empresa também gerencia o catálogo (peças).
+  const isAdmin =
+    user?.role === 'admin' ||
+    company?.company_role === 'owner' ||
+    company?.company_role === 'admin';
   const material = getMaterial(materialId);
   const isEditing = Boolean(materialId);
 
@@ -146,14 +153,17 @@ export default function CreateMaterialScreen({ navigation, route }) {
     const nextErrors = {};
 
     if (!form.name.trim()) nextErrors.name = 'O nome e obrigatorio';
-    if (parseNumericInput(form.densityKgPerLiter) <= 0) {
-      nextErrors.densityKgPerLiter = 'Informe uma densidade maior que zero';
-    }
-    if (parseNumericInput(form.consumptionPerSquareMeter) <= 0) {
-      nextErrors.consumptionPerSquareMeter = 'Informe um consumo maior que zero';
-    }
-    if (!form.consumptionUnit) {
-      nextErrors.consumptionUnit = 'Selecione a unidade de consumo';
+    // Peças de oficina não têm densidade/consumo por m².
+    if (!isWorkshop) {
+      if (parseNumericInput(form.densityKgPerLiter) <= 0) {
+        nextErrors.densityKgPerLiter = 'Informe uma densidade maior que zero';
+      }
+      if (parseNumericInput(form.consumptionPerSquareMeter) <= 0) {
+        nextErrors.consumptionPerSquareMeter = 'Informe um consumo maior que zero';
+      }
+      if (!form.consumptionUnit) {
+        nextErrors.consumptionUnit = 'Selecione a unidade de consumo';
+      }
     }
 
     setErrors(nextErrors);
@@ -167,8 +177,10 @@ export default function CreateMaterialScreen({ navigation, route }) {
     try {
       const payload = {
         name: form.name.trim(),
-        densityKgPerLiter: parseNumericInput(form.densityKgPerLiter),
-        consumptionPerSquareMeter: parseNumericInput(form.consumptionPerSquareMeter),
+        densityKgPerLiter: parseNumericInput(form.densityKgPerLiter) || 1,
+        consumptionPerSquareMeter: isWorkshop
+          ? parseNumericInput(form.consumptionPerSquareMeter) || 1
+          : parseNumericInput(form.consumptionPerSquareMeter),
         consumptionUnit: form.consumptionUnit,
         image: form.image ?? null,
         technicalSheetFile: form.technicalSheetFile ?? null,
@@ -192,8 +204,8 @@ export default function CreateMaterialScreen({ navigation, route }) {
         'Erro',
         error?.message || (
           isEditing
-            ? 'Nao foi possivel atualizar o material. Tente novamente.'
-            : 'Nao foi possivel salvar o material. Tente novamente.'
+            ? `Nao foi possivel atualizar ${isWorkshop ? 'a peca' : 'o material'}. Tente novamente.`
+            : `Nao foi possivel salvar ${isWorkshop ? 'a peca' : 'o material'}. Tente novamente.`
         )
       );
     } finally {
@@ -204,7 +216,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
   if (isEditing && !material) {
     return (
       <View style={styles.notFound}>
-        <Text style={styles.notFoundText}>Material nao encontrado.</Text>
+        <Text style={styles.notFoundText}>{terms.material} nao encontrad{isWorkshop ? 'a' : 'o'}.</Text>
       </View>
     );
   }
@@ -233,19 +245,20 @@ export default function CreateMaterialScreen({ navigation, route }) {
             <View style={styles.sectionHeader}>
               <Ionicons name="cube-outline" size={16} color={colors.text} />
               <Text style={styles.sectionTitle}>
-                {isEditing ? 'Editar Material' : 'Novo Material'}
+                {isEditing ? `Editar ${terms.material}` : isWorkshop ? 'Nova Peça' : 'Novo Material'}
               </Text>
             </View>
 
             <Input
-              label="Nome do material"
+              label={isWorkshop ? 'Nome da peça' : 'Nome do material'}
               value={form.name}
               onChangeText={(value) => setField('name', value)}
-              placeholder="Ex: Resina epoxi"
+              placeholder={isWorkshop ? 'Ex: Pastilha de freio dianteira' : 'Ex: Resina epoxi'}
               required
               error={errors.name}
             />
 
+            {!isWorkshop ? (
             <Input
               label="Densidade (kg/L)"
               value={form.densityKgPerLiter}
@@ -255,8 +268,10 @@ export default function CreateMaterialScreen({ navigation, route }) {
               required
               error={errors.densityKgPerLiter}
             />
+            ) : null}
           </View>
 
+          {!isWorkshop ? (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="flask-outline" size={16} color={colors.text} />
@@ -285,6 +300,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
               Este valor sera usado como padrao ao adicionar o material a uma obra.
             </Text>
           </View>
+          ) : null}
 
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -337,7 +353,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="image-outline" size={16} color={colors.text} />
-              <Text style={styles.sectionTitle}>Foto do Material</Text>
+              <Text style={styles.sectionTitle}>Foto {isWorkshop ? 'da Peça' : 'do Material'}</Text>
               <Text style={styles.optionalLabel}>(opcional)</Text>
             </View>
 
@@ -369,7 +385,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
           <View style={styles.btnGroup}>
             {isAdmin && (
               <Button
-                title={isEditing ? 'Salvar Alteracoes' : 'Salvar Material'}
+                title={isEditing ? 'Salvar Alteracoes' : isWorkshop ? 'Salvar Peça' : 'Salvar Material'}
                 onPress={handleSave}
                 loading={loading}
                 icon={

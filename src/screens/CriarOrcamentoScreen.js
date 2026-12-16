@@ -11,7 +11,7 @@ import { colors } from '../styles/globalStyles';
 import { BUDGET_LAYOUTS, generateBudgetPdfForLayout } from '../budgetLayouts';
 import { useObras } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
-import { getMyCompany, DEFAULT_BUDGET_MODULES } from '../services/companyService';
+import { getMyCompany, DEFAULT_BUDGET_MODULES, getBranchTerms } from '../services/companyService';
 import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
 import { useTheme } from '../context/ThemeContext';
 
@@ -278,7 +278,7 @@ const buildAddress = ({ rua, numero, localidade }) =>
 export default function CriarOrcamentoScreen({ navigation }) {
   const { colors: themeColors, applyCompanyPalette } = useTheme();
   const { obras } = useObras();
-  const { user } = useAuth();
+  const { user, company: authCompany } = useAuth();
   const [company, setCompany] = useState(null);
   const [budgetHistory, setBudgetHistory] = useState([]);
   const [historyModalVisible, setHistoryModalVisible] = useState(false);
@@ -315,12 +315,14 @@ export default function CriarOrcamentoScreen({ navigation }) {
     '50% na adjudicação da proposta e 50% no final dos trabalhos.'
   );
   const [notas, setNotas] = useState(
-    'O presente orçamento inclui todos os materiais e mão de obra necessários para a execução dos trabalhos descritos.\n' +
+    'O presente orçamento inclui todas as peças/materiais e mão de obra necessários para a execução dos trabalhos descritos.\n' +
     'Qualquer trabalho adicional será previamente orçamentado e aprovado pelo cliente.\n' +
     'Este orçamento é válido por 30 dias.'
   );
 
   const budgetModules = useMemo(() => resolveBudgetModules(company), [company]);
+  const terms = getBranchTerms(company || authCompany);
+  const isWorkshop = terms.isWorkshop;
   const showAreaM2 = budgetModules.area_m2 !== false;
   const showMaterials = budgetModules.materiais !== false || budgetModules.produtos === true;
   const showLabor = budgetModules.mao_de_obra !== false;
@@ -683,8 +685,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
     if (incompleteManualMaterial) {
       Alert.alert(
-        'Material incompleto',
-        'Preencha a descrição, a quantidade e o valor unitário de cada material adicionado.'
+        `${terms.material} incomplet${isWorkshop ? 'a' : 'o'}`,
+        `Preencha a descrição, a quantidade e o valor unitário de cada ${terms.materialLower} adicionad${isWorkshop ? 'a' : 'o'}.`
       );
       return;
     }
@@ -705,7 +707,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
     try {
       const valueBreakdownLines = [
         obraMaterialsTotalCents > 0 && {
-          label: 'Materiais',
+          label: terms.materials,
           detail: selectedObra ? selectedObra.name : '',
           total: formatMoneyCents(obraMaterialsTotalCents),
         },
@@ -765,7 +767,9 @@ export default function CriarOrcamentoScreen({ navigation }) {
         clienteEndereco,
         clientePostal,
         trabalhos,
-        ferramentas,
+        ferramentas: isWorkshop ? [] : ferramentas,
+        hideTools: isWorkshop,
+        materialsLabel: terms.materials,
         valueBreakdownLines,
         valorTotal,
         totalLabel,
@@ -797,7 +801,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         totalLabel,
         itens: trabalhos.map((item) => clean(item.descricao)).filter(Boolean),
         trabalhos: trabalhos.map((item) => clean(item.descricao)),
-        ferramentas: ferramentas.map((item) => clean(item.descricao)),
+        ferramentas: isWorkshop ? [] : ferramentas.map((item) => clean(item.descricao)),
         materiaisManuais: validManualMaterials.map((item) => ({
           descricao: clean(item.descricao),
           quantidade: clean(item.quantidade),
@@ -943,7 +947,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
         <ScrollView style={s.scroll} contentContainerStyle={s.layoutContent}>
           <Text style={s.layoutTitle}>Escolha o layout do orçamento</Text>
           <Text style={s.layoutSubtitle}>
-            Selecione o modelo que melhor combina com este cliente e tipo de obra.
+            Selecione o modelo que melhor combina com este cliente e tipo de {terms.workLower}.
           </Text>
 
           <View style={s.layoutGrid}>
@@ -1165,6 +1169,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
           )}
         </View>
 
+        {!isWorkshop ? (
         <View style={s.section}>
           <View style={s.sectionHeader}>
             <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Ferramentas</Text>
@@ -1204,19 +1209,20 @@ export default function CriarOrcamentoScreen({ navigation }) {
             </TouchableOpacity>
           )}
         </View>
+        ) : null}
 
         <View style={s.section}>
           <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Valores</Text>
           {showMaterials ? (
           <View style={s.squareMeterBlock}>
             <View style={s.sectionHeader}>
-              <Text style={[s.sectionTitle, { color: themeColors.primary }]}>{budgetModules.produtos === true && budgetModules.materiais === false ? 'Produtos' : 'Materiais'}</Text>
+              <Text style={[s.sectionTitle, { color: themeColors.primary }]}>{isWorkshop ? 'Peças' : budgetModules.produtos === true && budgetModules.materiais === false ? 'Produtos' : 'Materiais'}</Text>
               <Text style={s.sectionCount}>{manualMaterials.length}/12</Text>
             </View>
 
             {selectedObra ? (
               <View style={s.field}>
-                <Text style={s.label}>Materiais da obra {selectedObra.name}</Text>
+                <Text style={s.label}>{terms.materials} {isWorkshop ? 'do serviço' : 'da obra'} {selectedObra.name}</Text>
                 <View style={s.currencyRow}>
                   <View style={[s.input, s.readOnlyMoneyInput]}>
                     <Text style={s.readOnlyMoneyText}>{formatMoneyCents(obraMaterialsTotalCents)}</Text>
@@ -1231,7 +1237,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
               return (
                 <View key={item.id} style={s.squareMeterCard}>
                   <View style={s.squareMeterHeader}>
-                    <Text style={s.squareMeterTitle}>Material {index + 1}</Text>
+                    <Text style={s.squareMeterTitle}>{terms.material} {index + 1}</Text>
                     <TouchableOpacity
                       onPress={() => removeManualMaterial(item.id)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -1244,7 +1250,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                     style={[s.input, s.squareMeterDescription]}
                     value={item.descricao}
                     onChangeText={(value) => updateManualMaterial(item.id, 'descricao', value)}
-                    placeholder="Ex.: Resina epóxi 20 kg"
+                    placeholder={isWorkshop ? 'Ex.: Pastilha de freio dianteira' : 'Ex.: Resina epóxi 20 kg'}
                     placeholderTextColor={PLACEHOLDER_COLOR}
                     maxLength={60}
                   />
@@ -1306,12 +1312,12 @@ export default function CriarOrcamentoScreen({ navigation }) {
             {manualMaterials.length < 12 && (
               <TouchableOpacity style={s.addBtn} onPress={addManualMaterial} activeOpacity={0.7}>
                 <Ionicons name="add-circle-outline" size={18} color={themeColors.primary} />
-                <Text style={[s.addBtnText, { color: themeColors.primary }]}>Adicionar material</Text>
+                <Text style={[s.addBtnText, { color: themeColors.primary }]}>Adicionar {terms.materialLower}</Text>
               </TouchableOpacity>
             )}
 
             <View style={s.field}>
-              <Text style={s.label}>Total de materiais</Text>
+              <Text style={s.label}>Total de {terms.materialsLower}</Text>
               <View style={s.currencyRow}>
                 <View style={[s.input, s.readOnlyMoneyInput]}>
                   <Text style={s.readOnlyMoneyText}>{formatMoneyCents(materialsTotalCents)}</Text>

@@ -10,8 +10,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../styles/globalStyles';
 import { generateId } from '../utils/helpers';
 import { getServicesProgress } from '../utils/services';
+import { useAuth } from '../context/AuthContext';
+import { isWorkshopBranch } from '../services/companyService';
 
 export default function ServiceListEditor({ services, onChange }) {
+  const { company } = useAuth();
+  const isWorkshop = isWorkshopBranch(company);
   const [draft, setDraft] = useState('');
   const progress = useMemo(() => getServicesProgress(services), [services]);
 
@@ -78,7 +82,7 @@ export default function ServiceListEditor({ services, onChange }) {
         {services.length === 0 ? (
           <View style={styles.emptyState}>
             <Ionicons name="list-outline" size={22} color={colors.textSecondary} />
-            <Text style={styles.emptyText}>Adicione os serviços desta obra em itens separados.</Text>
+            <Text style={styles.emptyText}>{isWorkshop ? 'Adicione os itens deste serviço em itens separados.' : 'Adicione os serviços desta obra em itens separados.'}</Text>
           </View>
         ) : (
           services.map((service, index) => (

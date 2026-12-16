@@ -18,6 +18,8 @@ import { parseNumericInput } from '../utils/materials';
 import { normalizeServiceItems, servicesToDescription } from '../utils/services';
 import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
+import { getBranchTerms } from '../services/companyService';
 
 const initialForm = {
   name: '',
@@ -103,6 +105,9 @@ function DateField({ label, optional, value, onOpen, onClear, iosTitle, showPick
 // ─── Tela principal ───────────────────────────────────────────────────────────
 export default function NovaObraScreen({ navigation }) {
   const { colors: themeColors } = useTheme();
+  const { company } = useAuth();
+  const terms = getBranchTerms(company);
+  const isWorkshop = terms.isWorkshop;
   const { addObra } = useObras();
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
@@ -142,9 +147,12 @@ export default function NovaObraScreen({ navigation }) {
     const e = {};
     if (!form.name.trim()) e.name = 'Nome é obrigatório';
     if (!form.client.trim()) e.client = 'Cliente é obrigatório';
-    if (!form.totalAreaM2.trim()) e.totalAreaM2 = 'Total em M² é obrigatório';
-    else if (parseNumericInput(form.totalAreaM2) <= 0) {
-      e.totalAreaM2 = 'Total em M² deve ser maior que zero';
+    // Oficinas/mecânica: serviço não tem área em m².
+    if (!isWorkshop) {
+      if (!form.totalAreaM2.trim()) e.totalAreaM2 = 'Total em M² é obrigatório';
+      else if (parseNumericInput(form.totalAreaM2) <= 0) {
+        e.totalAreaM2 = 'Total em M² deve ser maior que zero';
+      }
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -158,7 +166,7 @@ export default function NovaObraScreen({ navigation }) {
         ...form,
         services: normalizeServiceItems(form.services),
         description: servicesToDescription(form.services),
-        totalAreaM2: parseNumericInput(form.totalAreaM2),
+        totalAreaM2: isWorkshop ? 0 : parseNumericInput(form.totalAreaM2),
         manualStatus: form.manualStatus,
         startDate: form.startDate
           ? new Date(form.startDate + 'T00:00:00').toISOString()
@@ -167,16 +175,16 @@ export default function NovaObraScreen({ navigation }) {
           ? new Date(form.endDate + 'T00:00:00').toISOString()
           : null,
       });
-      Alert.alert('Obra criada!', `"${form.name}" foi adicionada com sucesso.`, [
+      Alert.alert(isWorkshop ? 'Serviço criado!' : 'Obra criada!', `"${form.name}" foi adicionad${isWorkshop ? 'o' : 'a'} com sucesso.`, [
         {
-          text: 'Abrir Obra',
+          text: isWorkshop ? 'Abrir Serviço' : 'Abrir Obra',
           onPress: () =>
             navigation.replace('ObraDetalhes', { obraId: obra.id, obraName: obra.name }),
         },
         { text: 'Voltar', onPress: () => navigation.goBack() },
       ]);
     } catch {
-      Alert.alert('Erro', 'Não foi possível criar a obra. Tente novamente.');
+      Alert.alert('Erro', `Não foi possível criar ${isWorkshop ? 'o serviço' : 'a obra'}. Tente novamente.`);
     } finally {
       setLoading(false);
     }
@@ -195,10 +203,10 @@ export default function NovaObraScreen({ navigation }) {
               <Text style={styles.sectionTitle}>Informações Básicas</Text>
             </View>
             <Input
-              label="Nome da Obra"
+              label={isWorkshop ? 'Nome do Serviço' : 'Nome da Obra'}
               value={form.name}
               onChangeText={(v) => set('name', v)}
-              placeholder="Ex: Revestimento Epóxi Galpão Norte"
+              placeholder={isWorkshop ? 'Ex: Revisão completa — Gol 1.6 2019' : 'Ex: Revestimento Epóxi Galpão Norte'}
               required
               error={errors.name}
             />
@@ -218,8 +226,9 @@ export default function NovaObraScreen({ navigation }) {
               label="Endereço"
               value={form.address}
               onChangeText={(v) => set('address', v)}
-              placeholder="Rua, número, cidade, estado"
+              placeholder={isWorkshop ? 'Local do serviço (opcional)' : 'Rua, número, cidade, estado'}
             />
+            {!isWorkshop ? (
             <Input
               label="Total em M²"
               value={form.totalAreaM2}
@@ -229,6 +238,7 @@ export default function NovaObraScreen({ navigation }) {
               required
               error={errors.totalAreaM2}
             />
+            ) : null}
           </View>
 
           {/* Seção: Status */}
@@ -278,7 +288,7 @@ export default function NovaObraScreen({ navigation }) {
           {/* Botões */}
           <View style={styles.btnGroup}>
             <Button
-              title="Criar Obra"
+              title={isWorkshop ? 'Criar Serviço' : 'Criar Obra'}
               onPress={handleSubmit}
               loading={loading}
               icon={<Ionicons name="checkmark-circle-outline" size={20} color="#fff" />}

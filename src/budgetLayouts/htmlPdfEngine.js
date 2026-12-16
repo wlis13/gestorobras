@@ -9,7 +9,7 @@ import {
   nl2br,
   todayPT,
 } from './utils';
-import { getPalette } from '../services/companyService';
+import { getPalette, isWorkshopBranch } from '../services/companyService';
 
 // Empresa padrão (fallback). Quando form.company é informado, cada campo
 // presente substitui o correspondente abaixo; campos ausentes/vazios usam
@@ -515,6 +515,15 @@ const prepareHtmlForPdf = async (html, palette) =>
     palette
   );
 
+// Oficinas/mecânica não têm seção Ferramentas no orçamento: remove a
+// <section> inteira que contém {{TOOLS}} do template (todos os layouts
+// usam uma section sem aninhamento para isso).
+const stripToolsSection = (html) =>
+  html.replace(
+    /<section\b[^>]*>(?:(?!<section\b)[\s\S])*?\{\{TOOLS\}\}[\s\S]*?<\/section>/,
+    ''
+  );
+
 export async function generateHtmlPdfFromLayout(form, layout) {
   const template = await loadTextAsset(layout.template);
 
@@ -523,7 +532,9 @@ export async function generateHtmlPdfFromLayout(form, layout) {
   const budgetNumber = formatBudgetNumber(form.numero, form.ano);
   const company = resolveCompany(form);
   const companyLogo = await resolveCompanyLogo(company, layout, template);
-  const html = removeEmptyLogoImages(replacePlaceholders(removeDynamicImageSections(template), {
+  const hideTools = form.hideTools === true || isWorkshopBranch(form.company);
+  const baseTemplate = hideTools ? stripToolsSection(template) : template;
+  const html = removeEmptyLogoImages(replacePlaceholders(removeDynamicImageSections(baseTemplate), {
     LAYOUT_NAME: escapeHtml(layout.title),
     DOCUMENT_TITLE: escapeHtml(company.documentTitle),
     BUDGET_NUMBER: escapeHtml(budgetNumber),

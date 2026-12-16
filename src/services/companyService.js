@@ -33,6 +33,53 @@ export function getBranchLabel(branchId) {
   return COMPANY_BRANCHES.find((branch) => branch.id === branchId)?.label || 'Outro ramo';
 }
 
+// Ramos de oficina/mecânica: a linguagem do app muda (obra -> serviço,
+// materiais -> peças, sem ferramentas no orçamento).
+export const WORKSHOP_BRANCH_IDS = ['mecanica-autos', 'mecanica-diesel', 'oficina-motos'];
+
+export function isWorkshopBranch(branchOrCompany) {
+  const branchId =
+    typeof branchOrCompany === 'string'
+      ? branchOrCompany
+      : branchOrCompany?.branch;
+  return WORKSHOP_BRANCH_IDS.includes(branchId);
+}
+
+// Termos de exibição por ramo. As chaves de dados (obras, materiais)
+// não mudam; só os rótulos mostrados ao usuário.
+export function getBranchTerms(branchOrCompany) {
+  if (isWorkshopBranch(branchOrCompany)) {
+    return {
+      isWorkshop: true,
+      work: 'Serviço',
+      works: 'Serviços',
+      workLower: 'serviço',
+      worksLower: 'serviços',
+      newWork: 'Novo Serviço',
+      editWork: 'Editar Serviço',
+      catalog: 'Catálogo de Peças',
+      material: 'Peça',
+      materials: 'Peças',
+      materialLower: 'peça',
+      materialsLower: 'peças',
+    };
+  }
+  return {
+    isWorkshop: false,
+    work: 'Obra',
+    works: 'Obras',
+    workLower: 'obra',
+    worksLower: 'obras',
+    newWork: 'Nova Obra',
+    editWork: 'Editar Obra',
+    catalog: 'Catálogo de Materiais',
+    material: 'Material',
+    materials: 'Materiais',
+    materialLower: 'material',
+    materialsLower: 'materiais',
+  };
+}
+
 // ─── Paletas de cores ────────────────────────────────────────────────────────
 // 'azul-industrial' usa as cores atuais do app (src/styles/globalStyles.js),
 // para a BSS manter a identidade visual de hoje.

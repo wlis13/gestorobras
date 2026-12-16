@@ -18,7 +18,7 @@ import { colors } from '../../styles/globalStyles';
 import { formatDate } from '../../utils/helpers';
 import { openPdfExternally } from '../../utils/openPdfExternally';
 import { formatNumber, getUnitShortLabel, parseNumericInput } from '../../utils/materials';
-import { getMyCompany } from '../../services/companyService';
+import { getMyCompany, getBranchTerms } from '../../services/companyService';
 
 const normalizeLinkUrl = (value) => {
   const trimmed = (value ?? '').trim();
@@ -46,7 +46,9 @@ const compareMaterialNames = (a, b) =>
 
 export default function MaterialsListScreen({ navigation }) {
   const { materials, deleteMaterial } = useMaterials();
-  const { user } = useAuth();
+  const { user, company } = useAuth();
+  const terms = getBranchTerms(company);
+  const isWorkshop = terms.isWorkshop;
   // Admin global (legado) ou owner/admin da propria empresa podem gerenciar
   // o catalogo de materiais da empresa.
   const [isCompanyManager, setIsCompanyManager] = useState(false);
@@ -78,7 +80,7 @@ export default function MaterialsListScreen({ navigation }) {
 
   const confirmDelete = (material) => {
     Alert.alert(
-      'Apagar Material',
+      `Apagar ${terms.material}`,
       `Deseja apagar "${material.name}"?\nEsta acao nao pode ser desfeita.`,
       [
         { text: 'Cancelar', style: 'cancel' },
@@ -133,7 +135,7 @@ export default function MaterialsListScreen({ navigation }) {
             style={styles.searchInput}
             value={search}
             onChangeText={setSearch}
-            placeholder="Buscar material por nome"
+            placeholder={isWorkshop ? 'Buscar peça por nome' : 'Buscar material por nome'}
             placeholderTextColor={colors.textSecondary}
             autoCapitalize="none"
             autoCorrect={false}
@@ -154,10 +156,16 @@ export default function MaterialsListScreen({ navigation }) {
           <View style={styles.empty}>
             <Ionicons name="cube-outline" size={56} color={colors.border} />
             <Text style={styles.emptyTitle}>
-              {(materials ?? []).length === 0 ? 'Nenhum material ainda' : 'Nenhum material encontrado'}
+              {(materials ?? []).length === 0
+                ? isWorkshop ? 'Nenhuma peça cadastrada ainda' : 'Nenhum material ainda'
+                : isWorkshop ? 'Nenhuma peça encontrada' : 'Nenhum material encontrado'}
             </Text>
             <Text style={styles.emptyHint}>
-              {(materials ?? []).length === 0 ? 'Toque em + para adicionar o primeiro' : 'Tente outro nome na busca'}
+              {(materials ?? []).length === 0
+                ? isWorkshop
+                  ? 'O Catálogo de Peças começa vazio. Toque em + para cadastrar a primeira peça.'
+                  : 'Toque em + para adicionar o primeiro'
+                : 'Tente outro nome na busca'}
             </Text>
           </View>
         )}
@@ -179,9 +187,9 @@ export default function MaterialsListScreen({ navigation }) {
               <View style={styles.info}>
                 <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.helper}>
-                  {item.description || 'Configuracao comercial definida dentro de cada obra.'}
+                  {item.description || (isWorkshop ? 'Peça do catálogo da sua empresa.' : 'Configuracao comercial definida dentro de cada obra.')}
                 </Text>
-                {parseNumericInput(item.consumptionPerSquareMeter) > 0 ? (
+                {!isWorkshop && parseNumericInput(item.consumptionPerSquareMeter) > 0 ? (
                   <Text style={styles.consumptionLine}>
                     {`Consumo padrao: ${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/m2`}
                   </Text>
