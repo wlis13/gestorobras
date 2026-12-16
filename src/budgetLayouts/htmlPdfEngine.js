@@ -9,6 +9,7 @@ import {
   nl2br,
   todayPT,
 } from './utils';
+import { getPalette } from '../services/companyService';
 
 // Empresa padrão (fallback). Quando form.company é informado, cada campo
 // presente substitui o correspondente abaixo; campos ausentes/vazios usam
@@ -469,9 +470,49 @@ const inlineLocalImages = async (html) => {
   return processedHtml;
 };
 
-const prepareHtmlForPdf = async (html) =>
-  inlineLocalImages(
-    injectPdfLayoutCss(stripRemoteFontImports(inlineLucideIcons(html)))
+
+// Paleta da empresa aplicada aos templates: sobrescreve as variaveis
+// CSS de cor de cada layout (nomes variam por template) com as cores
+// escolhidas no app. form.palette (cores atuais do tema) tem prioridade;
+// sem ele, usa companies.color_palette; sem empresa, paleta padrao.
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const safeColor = (value, fallback) =>
+  HEX_COLOR.test(clean(value)) ? clean(value) : fallback;
+
+const resolveBudgetPalette = (form) => {
+  const fromTheme = form?.palette && typeof form.palette === 'object' ? form.palette : {};
+  const fromCompany = getPalette(
+    form?.company?.color_palette || form?.company?.colorPalette
+  );
+  return {
+    primary: safeColor(fromTheme.primary, fromCompany.primary),
+    secondary: safeColor(fromTheme.secondary, fromCompany.secondary),
+    accent: safeColor(fromTheme.accent, fromCompany.accent),
+    primarySoft: safeColor(fromTheme.primarySoft, '#EEF2F7'),
+    background: safeColor(fromTheme.background, '#F5F7FA'),
+  };
+};
+
+const injectPaletteCss = (html, palette) => {
+  const css = `<style id="company-palette">:root{` +
+    `--primary:${palette.primary};--primary-light:${palette.secondary};` +
+    `--primary-soft:${palette.primarySoft};--accent:${palette.accent};` +
+    `--accent-dark:${palette.accent};--accent-soft:${palette.primarySoft};` +
+    `--steel:${palette.primary};--steel-2:${palette.secondary};` +
+    `--azul-escuro:${palette.primary};--azul-medio:${palette.secondary};` +
+    `--dourado-escuro:${palette.accent};--dourado-claro:${palette.accent};` +
+    `--bg:${palette.background};}</style>`;
+  return html.includes('</head>')
+    ? html.replace('</head>', `${css}</head>`)
+    : `${css}${html}`;
+};
+
+const prepareHtmlForPdf = async (html, palette) =>
+  injectPaletteCss(
+    await inlineLocalImages(
+      injectPdfLayoutCss(stripRemoteFontImports(inlineLucideIcons(html)))
+    ),
+    palette
   );
 
 export async function generateHtmlPdfFromLayout(form, layout) {
@@ -518,7 +559,7 @@ export async function generateHtmlPdfFromLayout(form, layout) {
     NOTES: renderText(form.notas),
     IMAGES: '',
   }));
-  const pdfHtml = await prepareHtmlForPdf(html);
+  const pdfHtml = await prepareHtmlForPdf(html, resolveBudgetPalette(form));
 
   const result = await generatePDF({
     html: pdfHtml,

@@ -13,14 +13,15 @@
 //   - MinhaEmpresa (menu, ja com empresa): editar dados, gerar/revogar
 //     convites.
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Alert,
-  Modal, Image, ActivityIndicator, Share,
+  Modal, Image, ActivityIndicator, Share, PanResponder,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 
 import { useAuth } from '../context/AuthContext';
 import { useObras } from '../context/ObraContext';
@@ -96,6 +97,242 @@ function formFromCompany(company) {
   };
 }
 
+
+// ─── Recorte da logo ────────────────────────────────────────────────────────
+// Tela propria de recorte (o editor nativo do ImagePicker nao deixava
+// claro como confirmar nem permitia escolher orientacao). O usuario
+// escolhe Livre / Horizontal / Quadrada / Vertical, arrasta a caixa,
+// redimensiona pelo canto inferior direito e confirma no botao OK bem
+// visivel. So depois do OK a parte selecionada vira a logo (logoAsset),
+// usada no cadastro/Minha Empresa e enviada ao salvar.
+const LOGO_CROP_OPTIONS = [
+  { id: 'livre', label: 'Livre', aspect: null },
+  { id: 'horizontal', label: 'Horizontal', aspect: 3 / 2 },
+  { id: 'quadrada', label: 'Quadrada', aspect: 1 },
+  { id: 'vertical', label: 'Vertical', aspect: 2 / 3 },
+];
+const MIN_CROP = 0.12;
+const clamp01 = (value) => Math.min(1, Math.max(0, value));
+
+// Maior caixa centrada com a proporcao pedida dentro da imagem exibida.
+function centeredCropRect(aspect, display) {
+  if (!aspect || !display.width || !display.height) {
+    return { x: 0.05, y: 0.05, w: 0.9, h: 0.9 };
+  }
+  const ratio = aspect * (display.height / display.width); // w/h normalizado
+  let w = 0.92;
+  let h = w / ratio;
+  if (h > 0.92) {
+    h = 0.92;
+    w = h * ratio;
+  }
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+}
+
+function LogoCropModal({ asset, themeColors, onCancel, onConfirm }) {
+  const [optionId, setOptionId] = useState('livre');
+  const [rect, setRect] = useState({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+  const [boxSize, setBoxSize] = useState({ width: 0, height: 0 });
+  const [applying, setApplying] = useState(false);
+  const stateRef = useRef({});
+  stateRef.current = { ...stateRef.current, rect, boxSize, optionId, asset };
+
+  const display = (() => {
+    if (!asset?.width || !asset?.height || !boxSize.width || !boxSize.height) {
+      return { width: boxSize.width, height: boxSize.height, left: 0, top: 0 };
+    }
+    const scale = Math.min(boxSize.width / asset.width, boxSize.height / asset.height);
+    const width = asset.width * scale;
+    const height = asset.height * scale;
+    return {
+      width,
+      height,
+      left: (boxSize.width - width) / 2,
+      top: (boxSize.height - height) / 2,
+    };
+  })();
+  stateRef.current.display = display;
+
+  useEffect(() => {
+    if (asset) {
+      setOptionId('livre');
+      setRect({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+    }
+  }, [asset]);
+
+  const selectOption = (option) => {
+    setOptionId(option.id);
+    setRect(centeredCropRect(option.aspect, display));
+  };
+
+  const makePanResponder = (mode) =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        stateRef.current.startRect = stateRef.current.rect;
+      },
+      onPanResponderMove: (_event, gesture) => {
+        const { startRect, display: disp, optionId: currentOption } = stateRef.current;
+        if (!startRect || !disp.width || !disp.height) return;
+        const dx = gesture.dx / disp.width;
+        const dy = gesture.dy / disp.height;
+        if (mode === 'move') {
+          setRect({
+            ...startRect,
+            x: Math.min(1 - startRect.w, Math.max(0, startRect.x + dx)),
+            y: Math.min(1 - startRect.h, Math.max(0, startRect.y + dy)),
+          });
+          return;
+        }
+        const aspect = LOGO_CROP_OPTIONS.find((o) => o.id === currentOption)?.aspect;
+        let w = clamp01(startRect.w + dx);
+        let h = clamp01(startRect.h + dy);
+        w = Math.max(MIN_CROP, Math.min(w, 1 - startRect.x));
+        h = Math.max(MIN_CROP, Math.min(h, 1 - startRect.y));
+        if (aspect) {
+          const ratio = aspect * (disp.height / disp.width);
+          h = w / ratio;
+          if (startRect.y + h > 1) {
+            h = 1 - startRect.y;
+            w = h * ratio;
+          }
+          if (h < MIN_CROP) {
+            h = MIN_CROP;
+            w = Math.min(1 - startRect.x, h * ratio);
+          }
+        }
+        setRect({ ...startRect, w, h });
+      },
+    });
+
+  const moveResponder = useRef(makePanResponder('move')).current;
+  const resizeResponder = useRef(makePanResponder('resize')).current;
+
+  const handleConfirm = async () => {
+    if (!asset?.uri || applying) return;
+    setApplying(true);
+    try {
+      const originX = Math.round(rect.x * asset.width);
+      const originY = Math.round(rect.y * asset.height);
+      const width = Math.max(1, Math.min(asset.width - originX, Math.round(rect.w * asset.width)));
+      const height = Math.max(1, Math.min(asset.height - originY, Math.round(rect.h * asset.height)));
+      const cropped = await ImageManipulator.manipulateAsync(
+        asset.uri,
+        [{ crop: { originX, originY, width, height } }],
+        { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      onConfirm({
+        ...asset,
+        uri: cropped.uri,
+        width: cropped.width || width,
+        height: cropped.height || height,
+      });
+    } catch (error) {
+      Alert.alert(
+        'Não foi possível recortar',
+        'A foto inteira será usada como logo. Você pode trocar depois.'
+      );
+      onConfirm(asset);
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  if (!asset) return null;
+
+  return (
+    <Modal visible transparent={false} animationType="slide" onRequestClose={onCancel}>
+      <SafeAreaView style={[styles.cropContainer, { backgroundColor: themeColors.background }]}>
+        <Text style={styles.cropTitle}>Recortar logo</Text>
+        <Text style={styles.cropHint}>
+          Escolha a orientação, arraste a caixa sobre a parte da foto que quer usar
+          e toque em OK para confirmar.
+        </Text>
+        <View style={styles.cropOptionsRow}>
+          {LOGO_CROP_OPTIONS.map((option) => {
+            const selected = optionId === option.id;
+            return (
+              <TouchableOpacity
+                key={option.id}
+                style={[
+                  styles.cropOption,
+                  selected && {
+                    backgroundColor: themeColors.primary,
+                    borderColor: themeColors.primary,
+                  },
+                ]}
+                onPress={() => selectOption(option)}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.cropOptionText, selected && styles.cropOptionTextSelected]}>
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <View
+          style={styles.cropBox}
+          onLayout={(event) => setBoxSize(event.nativeEvent.layout)}
+        >
+          <Image
+            source={{ uri: asset.uri }}
+            style={{
+              position: 'absolute',
+              left: display.left,
+              top: display.top,
+              width: display.width,
+              height: display.height,
+            }}
+            resizeMode="stretch"
+          />
+          <View
+            {...moveResponder.panHandlers}
+            style={[
+              styles.cropRect,
+              {
+                left: display.left + rect.x * display.width,
+                top: display.top + rect.y * display.height,
+                width: rect.w * display.width,
+                height: rect.h * display.height,
+                borderColor: themeColors.accent,
+              },
+            ]}
+          >
+            <View
+              {...resizeResponder.panHandlers}
+              style={[styles.cropHandle, { backgroundColor: themeColors.accent }]}
+            >
+              <Ionicons name="resize-outline" size={16} color={themeColors.onAccent} />
+            </View>
+          </View>
+        </View>
+        <View style={styles.cropActions}>
+          <TouchableOpacity style={styles.cropCancelBtn} onPress={onCancel} activeOpacity={0.8}>
+            <Text style={styles.cropCancelText}>Cancelar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.cropOkBtn, { backgroundColor: themeColors.primary }]}
+            onPress={handleConfirm}
+            disabled={applying}
+            activeOpacity={0.85}
+          >
+            {applying ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+                <Text style={styles.cropOkText}>OK — usar esta parte</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
 export default function MinhaEmpresaScreen({ navigation, onboarding = false, onLogout }) {
   const { user, company: authCompany, refreshCompany, logout } = useAuth();
   const { colors: themeColors, applyPalette, applyCompanyPalette } = useTheme();
@@ -110,6 +347,7 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
   const [nameError, setNameError] = useState(null);
   const [branchModalVisible, setBranchModalVisible] = useState(false);
   const [logoAsset, setLogoAsset] = useState(null);
+  const [pendingLogoAsset, setPendingLogoAsset] = useState(null);
 
   // Convites (gerar)
   const [invites, setInvites] = useState([]);
@@ -185,12 +423,14 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
       Alert.alert('Permissão negada', 'Acesso à galeria negado.');
       return;
     }
+    // Sem o editor nativo: o recorte e feito na nossa tela
+    // (LogoCropModal), com orientacao horizontal/vertical e botao OK.
     const result = await ImagePicker.launchImageLibraryAsync({
-      quality: 0.9,
-      allowsEditing: true,
+      quality: 1,
+      allowsEditing: false,
     });
     if (result.canceled || !result.assets?.length) return;
-    setLogoAsset(result.assets[0]);
+    setPendingLogoAsset(result.assets[0]);
   };
 
   const handleSave = async () => {
@@ -527,7 +767,7 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
               required
               value={form.name}
               onChangeText={(value) => setField('name', value)}
-              placeholder="Ex.: GRUPO BSS"
+              placeholder="Ex.: Empresa Exemplo"
               error={nameError}
               editable={canEdit && !foundationMissing}
             />
@@ -535,7 +775,7 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
               label="Razão social"
               value={form.legal_name}
               onChangeText={(value) => setField('legal_name', value)}
-              placeholder="Ex.: Genuíno Chão Lda"
+              placeholder="Ex.: Empresa Exemplo, Lda"
               editable={canEdit && !foundationMissing}
             />
             <Input
@@ -594,25 +834,25 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
               label="Endereço"
               value={form.address}
               onChangeText={(value) => setField('address', value)}
-              placeholder="Rua, número"
+              placeholder="Ex.: Rua das Flores, 123"
               editable={canEdit && !foundationMissing}
             />
             <View style={styles.twoColumns}>
-              <View style={styles.column}>
+              <View style={styles.postalColumn}>
                 <Input
                   label="Código postal / CEP"
                   value={form.postal_code}
                   onChangeText={(value) => setField('postal_code', value)}
-                  placeholder="2970-643"
+                  placeholder="Ex.: 1000-100"
                   editable={canEdit && !foundationMissing}
                 />
               </View>
-              <View style={styles.column}>
+              <View style={styles.cityColumn}>
                 <Input
                   label="Cidade"
                   value={form.city}
                   onChangeText={(value) => setField('city', value)}
-                  placeholder="Sesimbra"
+                  placeholder="Ex.: Cidade Exemplo"
                   editable={canEdit && !foundationMissing}
                 />
               </View>
@@ -621,7 +861,7 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
               label="Telefone / WhatsApp"
               value={form.phone}
               onChangeText={(value) => setField('phone', value)}
-              placeholder="934 654 132"
+              placeholder="Ex.: 912 345 678"
               keyboardType="phone-pad"
               editable={canEdit && !foundationMissing}
             />
@@ -629,7 +869,7 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
               label="E-mail"
               value={form.email}
               onChangeText={(value) => setField('email', value)}
-              placeholder="geral@empresa.pt"
+              placeholder="Ex.: contato@empresa-exemplo.pt"
               keyboardType="email-address"
               autoCapitalize="none"
               editable={canEdit && !foundationMissing}
@@ -638,7 +878,7 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
               label="Site"
               value={form.website}
               onChangeText={(value) => setField('website', value)}
-              placeholder="www.empresa.pt"
+              placeholder="Ex.: www.empresa-exemplo.pt"
               autoCapitalize="none"
               editable={canEdit && !foundationMissing}
             />
@@ -753,6 +993,16 @@ export default function MinhaEmpresaScreen({ navigation, onboarding = false, onL
             </View>
           ) : null}
       </KeyboardAwareScrollView>
+
+      <LogoCropModal
+        asset={pendingLogoAsset}
+        themeColors={themeColors}
+        onCancel={() => setPendingLogoAsset(null)}
+        onConfirm={(croppedAsset) => {
+          setLogoAsset(croppedAsset);
+          setPendingLogoAsset(null);
+        }}
+      />
 
       <Modal
         visible={branchModalVisible}
@@ -950,6 +1200,12 @@ const styles = StyleSheet.create({
   column: {
     flex: 1,
   },
+  postalColumn: {
+    flex: 0.75,
+  },
+  cityColumn: {
+    flex: 1.7,
+  },
   roleRow: {
     flexDirection: 'row',
     gap: 10,
@@ -1024,6 +1280,101 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  cropContainer: {
+    flex: 1,
+    padding: 16,
+  },
+  cropTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  cropHint: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  cropOptionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  cropOption: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+  },
+  cropOptionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  cropOptionTextSelected: {
+    color: '#FFFFFF',
+  },
+  cropBox: {
+    flex: 1,
+    backgroundColor: '#111827',
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 16,
+  },
+  cropRect: {
+    position: 'absolute',
+    borderWidth: 3,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  cropHandle: {
+    position: 'absolute',
+    right: -14,
+    bottom: -14,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  cropActions: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'stretch',
+  },
+  cropCancelBtn: {
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
+  cropCancelText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  cropOkBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 8,
+    borderRadius: 12,
+    paddingVertical: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cropOkText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   branchLabel: {
     flex: 1,

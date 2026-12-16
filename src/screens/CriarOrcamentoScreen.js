@@ -750,6 +750,14 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
       const form = {
         company: companyForPdf || undefined,
+        // Paleta atual do app/empresa: o PDF usa as mesmas cores.
+        palette: {
+          primary: themeColors.primary,
+          secondary: themeColors.secondary,
+          accent: themeColors.accent,
+          primarySoft: themeColors.primarySoft,
+          background: themeColors.background,
+        },
         numero,
         ano,
         data,
@@ -947,16 +955,16 @@ export default function CriarOrcamentoScreen({ navigation }) {
                 activeOpacity={0.82}
               >
                 <View style={s.layoutPreview}>
-                  <View style={[s.previewHeader, { backgroundColor: layout.colors[0] }]} />
+                  <View style={[s.previewHeader, { backgroundColor: themeColors.primary }]} />
                   <View style={s.previewBody}>
-                    <View style={[s.previewLine, { width: '58%', backgroundColor: layout.colors[1] }]} />
+                    <View style={[s.previewLine, { width: '58%', backgroundColor: themeColors.accent }]} />
                     <View style={s.previewSplit}>
                       <View style={s.previewColumn}>
                         <View style={[s.previewLine, { width: '90%' }]} />
                         <View style={[s.previewLine, { width: '76%' }]} />
                         <View style={[s.previewLine, { width: '84%' }]} />
                       </View>
-                      <View style={[s.previewTotal, { backgroundColor: layout.colors[0] }]} />
+                      <View style={[s.previewTotal, { backgroundColor: themeColors.secondary }]} />
                     </View>
                     <View style={[s.previewLine, { width: '96%' }]} />
                     <View style={[s.previewLine, { width: '70%' }]} />
@@ -1125,8 +1133,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
           {trabalhos.map((item, i) => (
             <View key={item.id} style={s.itemRow}>
-              <View style={s.itemNum}>
-                <Text style={s.itemNumText}>{i + 1}</Text>
+              <View style={[s.itemNum, { backgroundColor: themeColors.accent }]}>
+                <Text style={[s.itemNumText, { color: themeColors.onAccent }]}>{i + 1}</Text>
               </View>
               <TextInput
                 style={[s.input, s.itemInput]}
@@ -1165,8 +1173,8 @@ export default function CriarOrcamentoScreen({ navigation }) {
 
           {ferramentas.map((item, i) => (
             <View key={item.id} style={s.itemRow}>
-              <View style={s.itemNum}>
-                <Text style={s.itemNumText}>{i + 1}</Text>
+              <View style={[s.itemNum, { backgroundColor: themeColors.accent }]}>
+                <Text style={[s.itemNumText, { color: themeColors.onAccent }]}>{i + 1}</Text>
               </View>
               <TextInput
                 style={[s.input, s.itemInput]}
@@ -1213,7 +1221,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                   <View style={[s.input, s.readOnlyMoneyInput]}>
                     <Text style={s.readOnlyMoneyText}>{formatMoneyCents(obraMaterialsTotalCents)}</Text>
                   </View>
-                  <Text style={s.currency}>EUR</Text>
+                  <Text style={[s.currency, { color: themeColors.primary }]}>EUR</Text>
                 </View>
               </View>
             ) : null}
@@ -1308,7 +1316,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                 <View style={[s.input, s.readOnlyMoneyInput]}>
                   <Text style={s.readOnlyMoneyText}>{formatMoneyCents(materialsTotalCents)}</Text>
                 </View>
-                <Text style={s.currency}>EUR</Text>
+                <Text style={[s.currency, { color: themeColors.primary }]}>EUR</Text>
               </View>
             </View>
           </View>
@@ -1327,7 +1335,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                 keyboardType="numeric"
                 maxLength={15}
               />
-              <Text style={s.currency}>EUR</Text>
+              <Text style={[s.currency, { color: themeColors.primary }]}>EUR</Text>
             </View>
           </View>
           ) : null}
@@ -1345,7 +1353,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                   keyboardType="numeric"
                   maxLength={15}
                 />
-                <Text style={s.currency}>EUR</Text>
+                <Text style={[s.currency, { color: themeColors.primary }]}>EUR</Text>
               </View>
             </View>
           ) : null}
@@ -1416,7 +1424,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                             keyboardType="numeric"
                             maxLength={9}
                           />
-                          <Text style={s.currency}>m²</Text>
+                          <Text style={[s.currency, { color: themeColors.primary }]}>m²</Text>
                         </View>
                       </View>
                     ) : null}
@@ -1433,7 +1441,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                           keyboardType="numeric"
                           maxLength={12}
                         />
-                        <Text style={s.currency}>EUR</Text>
+                        <Text style={[s.currency, { color: themeColors.primary }]}>EUR</Text>
                       </View>
                     </View>
                   </View>
@@ -1459,7 +1467,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
                 <View style={[s.input, s.readOnlyMoneyInput]}>
                   <Text style={s.readOnlyMoneyText}>{formatMoneyCents(squareMeterValuesTotalCents)}</Text>
                 </View>
-                <Text style={s.currency}>EUR</Text>
+                <Text style={[s.currency, { color: themeColors.primary }]}>EUR</Text>
               </View>
             ) : null}
 
@@ -1503,17 +1511,17 @@ export default function CriarOrcamentoScreen({ navigation }) {
                 keyboardType="numeric"
                 maxLength={6}
               />
-              <Text style={s.currency}>%</Text>
+              <Text style={[s.currency, { color: themeColors.primary }]}>%</Text>
             </View>
           </View>
 
           <View style={s.field}>
             <Text style={s.label}>{totalLabel}</Text>
             <View style={s.currencyRow}>
-              <View style={[s.input, s.readOnlyMoneyInput, s.totalMoneyInput]}>
-                <Text style={s.totalMoneyText}>{valorTotal}</Text>
+              <View style={[s.input, s.readOnlyMoneyInput, s.totalMoneyInput, { borderColor: themeColors.primary, backgroundColor: themeColors.primarySoft }]}>
+                <Text style={[s.totalMoneyText, { color: themeColors.primary }]}>{valorTotal}</Text>
               </View>
-              {totalCurrencyLabel ? <Text style={s.currency}>{totalCurrencyLabel}</Text> : null}
+              {totalCurrencyLabel ? <Text style={[s.currency, { color: themeColors.primary }]}>{totalCurrencyLabel}</Text> : null}
             </View>
           </View>
         </View>

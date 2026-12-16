@@ -45,7 +45,6 @@ const MENU_ITEMS = [
   { id: 'home',      label: 'Tela Principal',          icon: 'home-outline',                screen: 'Home' },
   { id: 'materials', label: 'Catálogo de Materiais', icon: 'cube-outline',               screen: 'MaterialsList' },
   { id: 'cursos',    label: 'Cursos',                  icon: 'school-outline',             screen: 'Cursos' },
-  { id: 'globalnavy-products', label: 'Produtos Globalnavy', icon: 'boat-outline',        screen: 'ProdutosGlobalnavy', adminOnly: true },
   { id: 'budget',    label: 'Criar Orçamento',        icon: 'receipt-outline',            screen: 'CriarOrcamento' },
   { id: 'chat',      label: 'ChatQuestion',            icon: 'help-circle-outline',         screen: 'ChatQuestion' },
   { id: 'minha-empresa', label: 'Minha Empresa',       icon: 'business-outline',           screen: 'MinhaEmpresa' },
@@ -254,7 +253,7 @@ function AppStack({ onLogout }) {
   };
 
   const handleMenuItemPress = (screen) => {
-    const navigableScreens = ['Home', 'MaterialsList', 'Cursos', 'ProdutosGlobalnavy', 'CriarOrcamento', 'ChatQuestion', 'MinhaEmpresa'];
+    const navigableScreens = ['Home', 'MaterialsList', 'Cursos', 'CriarOrcamento', 'ChatQuestion', 'MinhaEmpresa'];
     if (navigableScreens.includes(screen) && navRef.current) {
       if (screen === 'Home') {
         if (navRef.current.canGoBack?.()) {
@@ -425,12 +424,6 @@ function AppStack({ onLogout }) {
           component={ProdutosGlobalnavyScreen}
           options={{ title: 'Cursos' }}
           initialParams={{ access: 'cursos', initialMode: 'academy' }}
-        />
-        <Stack.Screen
-          name="ProdutosGlobalnavy"
-          component={ProdutosGlobalnavyScreen}
-          options={{ title: 'Produtos Globalnavy' }}
-          initialParams={{ access: 'catalogo', initialMode: 'explore' }}
         />
         <Stack.Screen
           name="MinhaEmpresa"
