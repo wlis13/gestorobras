@@ -7,9 +7,11 @@
   <title>Orçamento {{BUDGET_NUMBER}}</title>
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
+    /* Margens reais da pagina: o conteudo nunca encosta nas bordas
+       nem fica por baixo de decoracao, em nenhuma pagina. */
     @page {
       size: A4;
-      margin: 0;
+      margin: 12mm 0;
     }
 
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
@@ -51,52 +53,50 @@
       max-width: 210mm;
       margin: 0 auto;
       background: var(--white);
-      position: relative;
-      overflow: hidden;
-      padding-bottom: 19.015%;
     }
 
-    /* Margem superior */
-    .top-margin {
-      width: 100%;
-      display: block;
-      height: 0;
-      line-height: 0;
-      margin: 0;
-      overflow: hidden;
-      padding-top: 7.581%;
-      position: relative;
+    /* Faixas decorativas em CSS, no fluxo normal do documento:
+       ocupam o seu proprio espaco e nunca cobrem texto ou tabelas. */
+    .page-accent {
+      height: 8px;
+      background: linear-gradient(90deg, var(--primary) 0%, var(--primary-light) 70%, var(--accent) 100%);
     }
 
-    .top-margin img {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: auto;
-      display: block;
-      transform: translateY(-34.239%);
+    .page-accent-bottom {
+      background: linear-gradient(90deg, var(--accent) 0%, var(--primary-light) 30%, var(--primary) 100%);
+    }
+
+    /* A discriminacao de valores respeita a mesma margem lateral
+       das restantes secoes (40px). */
+    .document > .value-breakdown {
+      width: auto;
+      margin: 14px 40px 18px;
     }
 
     /* Header */
     .header {
-      padding: 30px 40px 20px;
+      padding: 28px 40px 18px;
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      position: relative;
+      align-items: center;
+      gap: 24px;
     }
 
     .logo-container {
       display: flex;
+      align-items: center;
       gap: 16px;
+      min-height: 56px;
     }
 
+    /* Logo no fluxo normal, com tamanho maximo: nao sobrepoe
+       o numero do orcamento nem o titulo. */
     .logo-container img {
-      position: absolute;
-      width: 250px;
-      top: -30px;
-      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
+      display: block;
+      width: 220px;
+      height: 72px;
+      object-fit: contain;
+      object-position: left center;
     }
 
     .brand {
@@ -121,7 +121,6 @@
       flex-direction: column;
       gap: 6px;
       align-items: flex-end;
-      margin-top: -65px;
     }
 
     .doc-meta strong {
@@ -235,19 +234,6 @@
       justify-content: space-between;
       align-items: center;
       box-shadow: var(--shadow);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .total-band::before {
-      content: '';
-      position: absolute;
-      top: -50%;
-      right: -5%;
-      width: 200px;
-      height: 200px;
-      background: rgba(248, 216, 103, 0.08);
-      border-radius: 50%;
     }
 
     .total-band span {
@@ -458,35 +444,6 @@
       gap: 6px;
     }
 
-    /* Margem inferior */
-    .bottom-margin {
-      width: 100%;
-      max-width: 210mm;
-      display: block;
-      height: 0;
-      line-height: 0;
-      margin: 0;
-      overflow: hidden;
-      padding-top: 19.015%;
-      position: fixed;
-      left: 50%;
-      right: auto;
-      bottom: 0;
-      transform: translateX(-50%);
-      z-index: 10;
-      pointer-events: none;
-    }
-
-    .bottom-margin img {
-      position: absolute;
-      left: 0;
-      bottom: 0;
-      width: 100%;
-      height: auto;
-      display: block;
-      transform: translateY(21.547%);
-    }
-
     /* Print */
     @media print {
       body {
@@ -498,16 +455,27 @@
         box-shadow: none;
         max-width: 100%;
       }
+
+      /* Quebras de pagina limpas em orcamentos longos: titulos
+         nao ficam orfaos no fim da pagina e blocos finais nao
+         se partem a meio. */
+      .section h2 {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      .signatures,
+      footer {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
     }
   </style>
 </head>
 
 <body>
   <main class="document">
-    <!-- Margem Superior -->
-    <div class="top-margin">
-      <img src="../image/top-margin.png" alt="">
-    </div>
+    <div class="page-accent"></div>
 
     <header class="header">
       <div class="logo-container">
@@ -663,10 +631,7 @@
       </span>
     </footer>
 
-    <!-- Margem Inferior -->
-    <div class="bottom-margin">
-      <img src="../image/botton-margin.png" alt="">
-    </div>
+    <div class="page-accent page-accent-bottom"></div>
   </main>
 
   <script>
