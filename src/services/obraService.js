@@ -22,6 +22,10 @@ import {
 } from '../utils/materials';
 import { normalizeServiceItems, servicesToDescription } from '../utils/services';
 import { normalizeToolItems } from '../utils/tools';
+import {
+  calculateConsumption,
+  normalizeConsumptionProfile,
+} from '../utils/materialConsumption';
 
 const normalizeText = (value) => (value ?? '').toString().trim().toLowerCase();
 
@@ -98,7 +102,53 @@ const normalizeObraMaterialShape = (material) => ({
     }
     : null,
   technicalSheetLink: material?.technicalSheetLink?.trim() || '',
+  consumptionProfile: material?.consumptionProfile || material?.consumptionType
+    ? normalizeConsumptionProfile(material)
+    : null,
+  consumptionType: material?.consumptionProfile || material?.consumptionType
+    ? normalizeConsumptionProfile(material).type
+    : null,
+  consumptionConfig: material?.consumptionProfile || material?.consumptionType
+    ? normalizeConsumptionProfile(material).config
+    : null,
+  serviceInput: material?.serviceInput && typeof material.serviceInput === 'object'
+    ? material.serviceInput
+    : null,
+  calculationExplanation: material?.calculationExplanation || '',
+  purchaseUnitLabel: material?.purchaseUnitLabel || '',
+  requiredUnitLabel: material?.requiredUnitLabel || '',
 });
+
+// Material com perfil de consumo: a conta segue o tipo (placa, granel,
+// embalagem, comprimento ou revestimento), não a fórmula antiga por m².
+const buildTypedConsumptionMetrics = (material, calculationAreaM2, purchasePrice) => {
+  if (!material?.consumptionProfile && !material?.consumptionType) return null;
+  const serviceInput = material.serviceInput || {};
+  const input = {
+    areaM2: serviceInput.areaM2 ?? calculationAreaM2,
+    serviceVolumeM3: serviceInput.serviceVolumeM3
+      ?? (material.applicationAreaUnit === 'm3' ? calculationAreaM2 : 0),
+    thicknessCm: serviceInput.thicknessCm ?? 0,
+    serviceLengthM: serviceInput.serviceLengthM
+      ?? (material.applicationAreaUnit === 'ml' ? calculationAreaM2 : 0),
+  };
+  const result = calculateConsumption({
+    material,
+    input,
+    purchasePrice: purchasePrice ?? material.purchasePrice,
+  });
+  return {
+    result,
+    requiredQuantity: result.requiredQuantity,
+    requiredQuantityInPurchaseUnit: result.purchaseQuantity,
+    purchaseUnitsNeeded: result.countablePurchase ? result.purchaseQuantity : null,
+    totalCost: result.totalCost,
+    calculationExplanation: result.explanation,
+    purchaseUnitLabel: result.purchaseUnitLabel,
+    requiredUnitLabel: result.requiredUnitLabel,
+    serviceInput: input,
+  };
+};
 
 const matchCatalogMaterial = (obraMaterial, catalogMaterials) => {
   if (obraMaterial?.materialId) {
@@ -180,7 +230,17 @@ const syncObraMaterialWithCatalog = (
   const requiredQuantity = shouldUseCalculatedRequiredQuantity
     ? calculateMaterialQuantity(calculationAreaM2, normalizedConsumption)
     : normalizedRequiredQuantity;
-  const metrics = calculatePurchaseMetrics(buildPurchaseMetricsInputForCalculation({
+  const typedMaterial = currentMaterial.consumptionProfile
+    ? currentMaterial
+    : catalogMaterial?.consumptionProfile
+      ? { ...currentMaterial, consumptionProfile: catalogMaterial.consumptionProfile }
+      : currentMaterial;
+  const typedMetrics = buildTypedConsumptionMetrics(
+    typedMaterial,
+    calculationAreaM2,
+    resolvedPurchasePrice
+  );
+  const metrics = typedMetrics || calculatePurchaseMetrics(buildPurchaseMetricsInputForCalculation({
     totalAreaM2: calculationAreaM2,
     consumptionPerSquareMeter: normalizedConsumption,
     consumptionUnit: normalizedConsumptionUnit,
@@ -211,10 +271,27 @@ const syncObraMaterialWithCatalog = (
     image: catalogMaterial.image ?? null,
     technicalSheetFile: catalogMaterial.technicalSheetFile ?? null,
     technicalSheetLink: catalogMaterial.technicalSheetLink ?? '',
-    requiredQuantity,
+    requiredQuantity: typedMetrics ? typedMetrics.requiredQuantity : requiredQuantity,
     requiredQuantityInPurchaseUnit: metrics.requiredQuantityInPurchaseUnit,
     purchaseUnitsNeeded: metrics.purchaseUnitsNeeded,
     totalCost: metrics.totalCost,
+    consumptionProfile: typedMaterial.consumptionProfile || null,
+    consumptionType: typedMaterial.consumptionProfile
+      ? normalizeConsumptionProfile(typedMaterial).type
+      : null,
+    consumptionConfig: typedMaterial.consumptionProfile
+      ? normalizeConsumptionProfile(typedMaterial).config
+      : null,
+    serviceInput: typedMetrics ? typedMetrics.serviceInput : currentMaterial.serviceInput,
+    calculationExplanation: typedMetrics
+      ? typedMetrics.calculationExplanation
+      : currentMaterial.calculationExplanation,
+    purchaseUnitLabel: typedMetrics
+      ? typedMetrics.purchaseUnitLabel
+      : currentMaterial.purchaseUnitLabel,
+    requiredUnitLabel: typedMetrics
+      ? typedMetrics.requiredUnitLabel
+      : currentMaterial.requiredUnitLabel,
     calculatedAreaM2: calculationAreaM2,
     quantityDisplayUnit: resolveQuantityDisplayUnit(
       normalizedConsumptionUnit,
@@ -247,7 +324,11 @@ const hasMaterialSnapshotChanged = (currentMaterial, syncedMaterial) => (
   (currentMaterial.image ?? null) !== (syncedMaterial.image ?? null) ||
   (currentMaterial.technicalSheetFile?.uri ?? null) !== (syncedMaterial.technicalSheetFile?.uri ?? null) ||
   (currentMaterial.technicalSheetFile?.name ?? '') !== (syncedMaterial.technicalSheetFile?.name ?? '') ||
-  (currentMaterial.technicalSheetLink ?? '') !== (syncedMaterial.technicalSheetLink ?? '')
+  (currentMaterial.technicalSheetLink ?? '') !== (syncedMaterial.technicalSheetLink ?? '') ||
+  JSON.stringify(currentMaterial.consumptionProfile ?? null)
+    !== JSON.stringify(syncedMaterial.consumptionProfile ?? null) ||
+  (currentMaterial.calculationExplanation ?? '')
+    !== (syncedMaterial.calculationExplanation ?? '')
 );
 
 const normalizeObra = (obra, catalogMaterials) => {
@@ -581,7 +662,11 @@ export const obraService = {
               const requiredQuantityOverride = hasValue(material.requiredQuantity) || hasValue(material.quantity)
                 ? (material.requiredQuantity ?? material.quantity)
                 : null;
-              const metrics = calculatePurchaseMetrics(buildPurchaseMetricsInputForCalculation({
+              const metrics = buildTypedConsumptionMetrics(
+                fallbackMaterial,
+                calculationAreaM2,
+                fallbackMaterial.purchasePrice
+              ) || calculatePurchaseMetrics(buildPurchaseMetricsInputForCalculation({
                 totalAreaM2: calculationAreaM2,
                 consumptionPerSquareMeter: fallbackMaterial.consumptionPerSquareMeter,
                 consumptionUnit: fallbackMaterial.consumptionUnit,
@@ -646,7 +731,11 @@ export const obraService = {
                   const requiredQuantityOverride = hasValue(updates.requiredQuantity) || hasValue(updates.quantity)
                     ? (updates.requiredQuantity ?? updates.quantity)
                     : mergedMaterial.requiredQuantity;
-                  const metrics = calculatePurchaseMetrics(buildPurchaseMetricsInputForCalculation({
+                  const metrics = buildTypedConsumptionMetrics(
+                    mergedMaterial,
+                    calculationAreaM2,
+                    mergedMaterial.purchasePrice
+                  ) || calculatePurchaseMetrics(buildPurchaseMetricsInputForCalculation({
                     totalAreaM2: calculationAreaM2,
                     consumptionPerSquareMeter: mergedMaterial.consumptionPerSquareMeter,
                     consumptionUnit: mergedMaterial.consumptionUnit,

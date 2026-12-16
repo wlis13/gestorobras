@@ -54,6 +54,13 @@ import {
   resolveQuantityDisplayUnit,
 } from '../utils/materials';
 import { openPdfExternally } from '../utils/openPdfExternally';
+import {
+  CONSUMPTION_TYPES,
+  calculateConsumption,
+  describeConsumptionProfile,
+  getConsumptionTypeLabel,
+  normalizeConsumptionProfile,
+} from '../utils/materialConsumption';
 
 const formatEur = (value) => {
   const number = parseFloat(value) || 0;
@@ -563,7 +570,180 @@ function DensityPromptModal({
   );
 }
 
+
+// Formulário adaptado ao tipo de consumo salvo no cadastro do material.
+// O usuário informa só a medida do serviço; a conta aparece explicada.
+function TypedConsumptionForm({ material, serviceInput, onChangeInput, price, onChangePrice }) {
+  const profile = normalizeConsumptionProfile(material);
+  const { type } = profile;
+  const result = calculateConsumption({
+    material,
+    input: {
+      areaM2: parseNumericInput(serviceInput.areaM2),
+      serviceVolumeM3: parseNumericInput(serviceInput.serviceVolumeM3),
+      thicknessCm: parseNumericInput(serviceInput.thicknessCm),
+      serviceLengthM: parseNumericInput(serviceInput.serviceLengthM),
+    },
+    purchasePrice: parseNumericInput(price),
+  });
+  const set = (field) => (value) => onChangeInput({ ...serviceInput, [field]: value });
+  const bulkByThickness = serviceInput.bulkMode === 'thickness';
+
+  return (
+    <>
+      <SectionGroupHeader
+        iconName="calculator-outline"
+        title={getConsumptionTypeLabel(type)}
+        subtitle={describeConsumptionProfile(material)}
+      />
+      <View style={styles.sectionCard}>
+        {[CONSUMPTION_TYPES.AREA_COATING, CONSUMPTION_TYPES.SHEET_PIECE, CONSUMPTION_TYPES.PACKAGE_YIELD].includes(type) ? (
+          <QuantityField
+            label="Área do serviço"
+            value={serviceInput.areaM2}
+            onChangeText={set('areaM2')}
+            unitLabel="m²"
+            canConvert={false}
+            placeholder="Ex: 30"
+            popupKeyboard
+          />
+        ) : null}
+
+        {type === CONSUMPTION_TYPES.BULK ? (
+          <>
+            <ChoiceSelector
+              label="Como informar o serviço?"
+              value={bulkByThickness ? 'thickness' : 'volume'}
+              options={[
+                { value: 'volume', label: 'Volume (m³)' },
+                { value: 'thickness', label: 'Área + espessura' },
+              ]}
+              onSelect={(value) => onChangeInput({ ...serviceInput, bulkMode: value })}
+            />
+            {bulkByThickness ? (
+              <>
+                <QuantityField
+                  label="Área do serviço"
+                  value={serviceInput.areaM2}
+                  onChangeText={set('areaM2')}
+                  unitLabel="m²"
+                  canConvert={false}
+                  placeholder="Ex: 20"
+                  popupKeyboard
+                />
+                <QuantityField
+                  label="Espessura da camada"
+                  value={serviceInput.thicknessCm}
+                  onChangeText={set('thicknessCm')}
+                  unitLabel="cm"
+                  canConvert={false}
+                  placeholder="Ex: 10"
+                  popupKeyboard
+                />
+              </>
+            ) : (
+              <QuantityField
+                label="Volume do serviço"
+                value={serviceInput.serviceVolumeM3}
+                onChangeText={set('serviceVolumeM3')}
+                unitLabel="m³"
+                canConvert={false}
+                placeholder="Ex: 2"
+                popupKeyboard
+              />
+            )}
+          </>
+        ) : null}
+
+        {type === CONSUMPTION_TYPES.LINEAR ? (
+          <QuantityField
+            label="Comprimento do serviço"
+            value={serviceInput.serviceLengthM}
+            onChangeText={set('serviceLengthM')}
+            unitLabel="m"
+            canConvert={false}
+            placeholder="Ex: 20"
+            popupKeyboard
+          />
+        ) : null}
+
+        <QuantityField
+          label={`Preço por ${result.purchaseUnitLabel}`}
+          value={price}
+          onChangeText={onChangePrice}
+          unitLabel="EUR"
+          canConvert={false}
+          placeholder="Ex: 25,00"
+        />
+
+        <Text style={styles.calculationHint}>{result.explanation}</Text>
+        <Text style={styles.secondaryLineStrong}>
+          {`Comprar: ${formatNumber(result.purchaseQuantity, result.countablePurchase ? 0 : 3)} ${result.purchaseUnitLabel} · Custo total: ${formatEur(result.totalCost)}`}
+        </Text>
+      </View>
+    </>
+  );
+}
+
+const buildTypedObraItem = (material, serviceInput, price) => {
+  const input = {
+    areaM2: parseNumericInput(serviceInput.areaM2),
+    serviceVolumeM3: serviceInput.bulkMode === 'thickness'
+      ? 0
+      : parseNumericInput(serviceInput.serviceVolumeM3),
+    thicknessCm: parseNumericInput(serviceInput.thicknessCm),
+    serviceLengthM: parseNumericInput(serviceInput.serviceLengthM),
+  };
+  const result = calculateConsumption({
+    material,
+    input,
+    purchasePrice: parseNumericInput(price),
+  });
+  const profile = normalizeConsumptionProfile(material);
+  const areaUnit = result.type === CONSUMPTION_TYPES.BULK
+    ? 'm3'
+    : result.type === CONSUMPTION_TYPES.LINEAR
+      ? 'ml'
+      : 'm2';
+
+  return {
+    result,
+    fields: {
+      consumptionProfile: profile,
+      consumptionType: profile.type,
+      consumptionConfig: profile.config,
+      serviceInput: input,
+      calculationExplanation: result.explanation,
+      purchaseUnitLabel: result.purchaseUnitLabel,
+      requiredUnitLabel: result.requiredUnitLabel,
+      applicationAreaM2: result.serviceQuantity,
+      applicationAreaUnit: areaUnit,
+      consumptionPerSquareMeter: parseNumericInput(material.consumptionPerSquareMeter),
+      consumptionUnit: material.consumptionUnit,
+      densityKgPerLiter: parseNumericInput(material.densityKgPerLiter) || 1,
+      purchaseType: result.countablePurchase ? PACKAGE_PURCHASE_TYPE : 'direct_measure',
+      purchaseUnitQuantity: profile.config.purchaseContentQuantity || 1,
+      purchaseUnitKgQuantity: null,
+      purchaseUnitLinearMeterQuantity: null,
+      purchaseUnit: result.countablePurchase ? 'UN' : material.consumptionUnit,
+      purchasePrice: parseNumericInput(price),
+      requiredQuantity: result.requiredQuantity,
+      quantityDisplayUnit: material.consumptionUnit,
+    },
+  };
+};
+
 const getDisplayData = (material) => {
+  if (material?.consumptionProfile) {
+    return {
+      displayUnit: material.purchaseUnitLabel || 'UN',
+      displayUnitShort: material.purchaseUnitLabel || 'UN',
+      displayQuantity: parseNumericInput(
+        material.purchaseUnitsNeeded ?? material.requiredQuantityInPurchaseUnit
+      ),
+    };
+  }
+
   if (!isDirectMaterial(material)) {
     return {
       displayUnit: 'UN',
@@ -650,6 +830,8 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   const [pickedPurchasePrice, setPickedPurchasePrice] = useState('');
   const [pickedDisplayUnit, setPickedDisplayUnit] = useState('');
   const [pickedDensityKgPerLiter, setPickedDensityKgPerLiter] = useState('');
+  const [pickedServiceInput, setPickedServiceInput] = useState({});
+  const [editServiceInput, setEditServiceInput] = useState({});
   const [editModal, setEditModal] = useState(null);
   const [editQty, setEditQty] = useState('');
   const [editRequiredQuantity, setEditRequiredQuantity] = useState(0);
@@ -941,6 +1123,13 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     const initialDensity = getInitialDensityInput(item);
 
     setPickedItem(item);
+    setPickedServiceInput({
+      areaM2: initialApplicationArea > 0 ? formatNumberForInput(initialApplicationArea, 4) : '',
+      serviceVolumeM3: '',
+      thicknessCm: '',
+      serviceLengthM: '',
+      bulkMode: 'volume',
+    });
     setPickedAreaUnit(item.applicationAreaUnit || 'm2');
     setPickedConsumption(initialConsumption > 0 ? formatNumberForInput(initialConsumption, 4) : '');
     setPickedConsumptionUnit(initialConsumptionUnit);
@@ -1132,6 +1321,37 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   };
 
   const confirmAdd = async () => {
+    if (pickedItem?.consumptionProfile) {
+      const { result, fields } = buildTypedObraItem(
+        pickedItem,
+        pickedServiceInput,
+        pickedPurchasePrice
+      );
+      if (result.serviceQuantity <= 0 || result.purchaseQuantity <= 0) {
+        Alert.alert('Medida inválida', 'Informe a medida do serviço para calcular a quantidade.');
+        return;
+      }
+      if (parseNumericInput(pickedPurchasePrice) <= 0) {
+        Alert.alert('Preço inválido', 'Informe o preço de compra.');
+        return;
+      }
+      setLoading(true);
+      try {
+        await addMaterialToObra(obraId, {
+          materialId: pickedItem.id,
+          name: pickedItem.name,
+          ...fields,
+          image: pickedItem.image ?? null,
+        });
+        setPickModal(false);
+      } catch {
+        Alert.alert('Erro', 'Não foi possível adicionar o material.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     const applicationAreaM2 = parseNumericInput(pickedApplicationArea);
     const consumptionPerSquareMeter = parseNumericInput(pickedConsumption);
     const requiredQuantity = parseNumericInput(pickedRequiredQuantity);
@@ -1240,6 +1460,23 @@ export default function ObraMateriaisScreen({ route, navigation }) {
     setMenuMaterial(null);
     setUnitSelectorTarget(null);
     setEditModal(material);
+    setEditServiceInput({
+      areaM2: material.serviceInput?.areaM2
+        ? formatNumberForInput(material.serviceInput.areaM2, 4)
+        : initialApplicationArea > 0
+          ? formatNumberForInput(initialApplicationArea, 4)
+          : '',
+      serviceVolumeM3: material.serviceInput?.serviceVolumeM3
+        ? formatNumberForInput(material.serviceInput.serviceVolumeM3, 4)
+        : '',
+      thicknessCm: material.serviceInput?.thicknessCm
+        ? formatNumberForInput(material.serviceInput.thicknessCm, 4)
+        : '',
+      serviceLengthM: material.serviceInput?.serviceLengthM
+        ? formatNumberForInput(material.serviceInput.serviceLengthM, 4)
+        : '',
+      bulkMode: material.serviceInput?.thicknessCm ? 'thickness' : 'volume',
+    });
     setEditAreaUnit(material.applicationAreaUnit || 'm2');
     setEditConsumption(
       parseNumericInput(material.consumptionPerSquareMeter) > 0
@@ -1406,6 +1643,32 @@ export default function ObraMateriaisScreen({ route, navigation }) {
   };
 
   const confirmEdit = async () => {
+    if (editModal?.consumptionProfile) {
+      const { result, fields } = buildTypedObraItem(
+        editModal,
+        editServiceInput,
+        editPurchasePrice
+      );
+      if (result.serviceQuantity <= 0 || result.purchaseQuantity <= 0) {
+        Alert.alert('Medida inválida', 'Informe a medida do serviço para calcular a quantidade.');
+        return;
+      }
+      if (parseNumericInput(editPurchasePrice) <= 0) {
+        Alert.alert('Preço inválido', 'Informe o preço de compra.');
+        return;
+      }
+      setLoading(true);
+      try {
+        await updateMaterialInObra(obraId, editModal.id, fields);
+        setEditModal(null);
+      } catch {
+        Alert.alert('Erro', 'Não foi possível salvar as alterações.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     const applicationAreaM2 = parseNumericInput(editApplicationArea);
     const consumptionPerSquareMeter = parseNumericInput(editConsumption);
     const requiredQuantity = parseNumericInput(editRequiredQuantity);
@@ -1589,7 +1852,9 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 <View style={styles.metaRow}>
                   <View style={styles.pill}>
                     <Text style={styles.pillTxt}>
-                      {`${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/${getApplicationAreaUnitLabel(item.applicationAreaUnit)}`}
+                      {item.consumptionProfile
+                        ? describeConsumptionProfile(item)
+                        : `${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/${getApplicationAreaUnitLabel(item.applicationAreaUnit)}`}
                     </Text>
                   </View>
                   <Text style={styles.unitPrice}>{getPriceLabel(item)}</Text>
@@ -1603,8 +1868,13 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 ) : null}
 
                 <Text style={styles.primaryLine}>
-                  {`Quantidade necessaria: ${formatNumber(displayQuantity)} ${displayUnitShort}`}
+                  {item.consumptionProfile
+                    ? `Comprar: ${formatNumber(displayQuantity, 3)} ${displayUnitShort}`
+                    : `Quantidade necessaria: ${formatNumber(displayQuantity)} ${displayUnitShort}`}
                 </Text>
+                {item.consumptionProfile && item.calculationExplanation ? (
+                  <Text style={styles.secondaryLine}>{item.calculationExplanation}</Text>
+                ) : null}
                 <Text style={styles.secondaryLine}>
                   {`Medida aplicada: ${formatNumber(
                     getMaterialApplicationArea(item, obraArea),
@@ -1754,7 +2024,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                       <View style={styles.info}>
                         <Text style={styles.name}>{item.name}</Text>
                         <Text style={styles.secondaryLine}>
-                          {item.description || 'Defina tipo de compra e preco para esta obra.'}
+                          {item.consumptionProfile ? describeConsumptionProfile(item) : item.description || 'Defina tipo de compra e preco para esta obra.'}
                         </Text>
                       </View>
                       <Ionicons name="chevron-forward" size={18} color={colors.border} />
@@ -1783,6 +2053,16 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </View>
               </View>
 
+              {pickedItem.consumptionProfile ? (
+                <TypedConsumptionForm
+                  material={pickedItem}
+                  serviceInput={pickedServiceInput}
+                  onChangeInput={setPickedServiceInput}
+                  price={pickedPurchasePrice}
+                  onChangePrice={setPickedPurchasePrice}
+                />
+              ) : (
+              <>
               <SectionGroupHeader
                 iconName="cash-outline"
                 title="Compra e custo"
@@ -2039,6 +2319,9 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 )}
               </View>
 
+              </>
+              )}
+
               <Button
                 title="Adicionar a Obra"
                 onPress={confirmAdd}
@@ -2072,6 +2355,16 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               </View>
             )}
 
+            {editModal?.consumptionProfile ? (
+              <TypedConsumptionForm
+                material={editModal}
+                serviceInput={editServiceInput}
+                onChangeInput={setEditServiceInput}
+                price={editPurchasePrice}
+                onChangePrice={setEditPurchasePrice}
+              />
+            ) : (
+            <>
             <SectionGroupHeader
               iconName="cash-outline"
               title="Compra e custo"
@@ -2327,6 +2620,9 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 </>
               )}
             </View>
+
+            </>
+            )}
 
             <Button
               title="Salvar"

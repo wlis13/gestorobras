@@ -16,6 +16,7 @@ import {
   parseNumericInput,
 } from '../utils/materials';
 import { GLOBAL_NAVY_SOURCE, mergeGlobalNavyMaterials } from './globalNavyMaterials';
+import { normalizeConsumptionProfile } from '../utils/materialConsumption';
 
 
 const normalizeStoredMaterial = (material) => {
@@ -56,6 +57,15 @@ const normalizeStoredMaterial = (material) => {
     purchasePrice: parseNumericInput(
       material?.purchasePrice ?? material?.price
     ),
+    consumptionProfile: material?.consumptionProfile || material?.consumptionType
+      ? normalizeConsumptionProfile(material)
+      : null,
+    consumptionType: material?.consumptionProfile || material?.consumptionType
+      ? normalizeConsumptionProfile(material).type
+      : null,
+    consumptionConfig: material?.consumptionProfile || material?.consumptionType
+      ? normalizeConsumptionProfile(material).config
+      : null,
     image: material?.image ?? null,
     technicalSheetFile,
     technicalSheetLink: material?.technicalSheetLink?.trim() || '',

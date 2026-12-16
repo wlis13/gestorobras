@@ -24,18 +24,65 @@ import {
   getUnitShortLabel,
   parseNumericInput,
 } from '../../utils/materials';
+import {
+  CONSUMPTION_TYPES,
+  CONSUMPTION_TYPE_OPTIONS,
+  buildConsumptionProfile,
+  describeConsumptionProfile,
+  getDefaultConsumptionTypeForBranch,
+  normalizeConsumptionProfile,
+} from '../../utils/materialConsumption';
 
-const createInitialState = (material) => ({
-  name: material?.name ?? '',
-  densityKgPerLiter: formatNumberForInput(material?.densityKgPerLiter ?? 1, 4),
-  consumptionPerSquareMeter: parseNumericInput(material?.consumptionPerSquareMeter) > 0
-    ? formatNumberForInput(material.consumptionPerSquareMeter, 4)
-    : '',
-  consumptionUnit: material?.consumptionUnit || CONSUMPTION_UNITS[0],
-  image: material?.image ?? null,
-  technicalSheetFile: material?.technicalSheetFile ?? null,
-  technicalSheetLink: material?.technicalSheetLink ?? '',
-});
+const fmt = (value) => (
+  parseNumericInput(value) > 0 ? formatNumberForInput(value, 4) : ''
+);
+
+const createInitialState = (material, branchId) => {
+  const profile = normalizeConsumptionProfile(material);
+  const config = profile.config;
+  // Material novo: tipo pré-selecionado pelo ramo. Material antigo sem
+  // perfil salvo entra como revestimento por área, sem perder os dados.
+  const consumptionType = material?.consumptionProfile || material?.consumptionType
+    ? profile.type
+    : material
+      ? CONSUMPTION_TYPES.AREA_COATING
+      : getDefaultConsumptionTypeForBranch(branchId);
+
+  return {
+    name: material?.name ?? '',
+    consumptionType,
+    densityKgPerLiter: formatNumberForInput(config.densityKgPerLiter ?? material?.densityKgPerLiter ?? 1, 4),
+    consumptionPerSquareMeter: fmt(config.consumptionPerSquareMeter ?? material?.consumptionPerSquareMeter),
+    consumptionUnit: config.consumptionUnit || material?.consumptionUnit || CONSUMPTION_UNITS[0],
+    coats: fmt(config.coats) || '1',
+    wastePercent: fmt(config.wastePercent),
+    pieceLengthM: fmt(config.pieceLengthM),
+    pieceWidthM: fmt(config.pieceWidthM),
+    consumptionPerServiceVolume: fmt(config.consumptionPerServiceVolume),
+    volumePerBagM3: fmt(config.volumePerBagM3),
+    densityKgPerM3: fmt(config.densityKgPerM3),
+    yieldM2PerPackage: fmt(config.yieldM2PerPackage),
+    packageLabel: config.packageLabel || 'rolo',
+    metersPerServiceMeter: fmt(config.metersPerServiceMeter) || '1',
+    barLengthM: fmt(config.barLengthM),
+    purchaseUnit: config.purchaseUnit || material?.purchaseUnit || '',
+    purchaseContentQuantity: fmt(config.purchaseContentQuantity),
+    purchasePrice: fmt(material?.purchasePrice ?? material?.price),
+    image: material?.image ?? null,
+    technicalSheetFile: material?.technicalSheetFile ?? null,
+    technicalSheetLink: material?.technicalSheetLink ?? '',
+  };
+};
+
+const PURCHASE_UNIT_OPTIONS = {
+  [CONSUMPTION_TYPES.AREA_COATING]: ['kg', 'L', 'lata', 'balde', 'UN'],
+  [CONSUMPTION_TYPES.SHEET_PIECE]: ['placa', 'peça', 'caixa', 'UN'],
+  [CONSUMPTION_TYPES.BULK]: ['m3', 'saco', 'tonelada'],
+  [CONSUMPTION_TYPES.PACKAGE_YIELD]: ['rolo', 'caixa', 'lata', 'UN'],
+  [CONSUMPTION_TYPES.LINEAR]: ['barra', 'm', 'rolo'],
+};
+
+const PURCHASE_UNIT_LABELS = { m3: 'm³', m: 'metro (m)' };
 
 function UnitSelector({ label, value, options, onSelect, error = null }) {
   return (
@@ -56,7 +103,7 @@ function UnitSelector({ label, value, options, onSelect, error = null }) {
               activeOpacity={0.7}
             >
               <Text style={[styles.unitChoiceText, active && styles.unitChoiceTextActive]}>
-                {getUnitShortLabel(unit)}
+                {PURCHASE_UNIT_LABELS[unit] || getUnitShortLabel(unit)}
               </Text>
             </TouchableOpacity>
           );
@@ -81,13 +128,13 @@ export default function CreateMaterialScreen({ navigation, route }) {
   const material = getMaterial(materialId);
   const isEditing = Boolean(materialId);
 
-  const [form, setForm] = useState(() => createInitialState(material));
+  const [form, setForm] = useState(() => createInitialState(material, company?.branch));
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    setForm(createInitialState(material));
-  }, [material]);
+    setForm(createInitialState(material, company?.branch));
+  }, [material, company?.branch]);
 
   const clearError = (...fields) => {
     setErrors((prev) => {
@@ -149,18 +196,39 @@ export default function CreateMaterialScreen({ navigation, route }) {
 
   const validate = () => {
     const nextErrors = {};
+    const positive = (field, message) => {
+      if (parseNumericInput(form[field]) <= 0) nextErrors[field] = message;
+    };
 
-    if (!form.name.trim()) nextErrors.name = 'O nome e obrigatorio';
-    // Peças de oficina não têm densidade/consumo por m².
+    if (!form.name.trim()) nextErrors.name = 'O nome é obrigatório';
+    // Peças de oficina não têm consumo técnico.
     if (!isWorkshop) {
-      if (parseNumericInput(form.densityKgPerLiter) <= 0) {
-        nextErrors.densityKgPerLiter = 'Informe uma densidade maior que zero';
+      if (form.consumptionType === CONSUMPTION_TYPES.AREA_COATING) {
+        positive('densityKgPerLiter', 'Informe uma densidade maior que zero');
+        positive('consumptionPerSquareMeter', 'Informe um consumo maior que zero');
+        if (!form.consumptionUnit) nextErrors.consumptionUnit = 'Selecione a unidade de consumo';
       }
-      if (parseNumericInput(form.consumptionPerSquareMeter) <= 0) {
-        nextErrors.consumptionPerSquareMeter = 'Informe um consumo maior que zero';
+      if (form.consumptionType === CONSUMPTION_TYPES.SHEET_PIECE) {
+        positive('pieceLengthM', 'Informe o comprimento da peça');
+        positive('pieceWidthM', 'Informe a largura da peça');
       }
-      if (!form.consumptionUnit) {
-        nextErrors.consumptionUnit = 'Selecione a unidade de consumo';
+      if (form.consumptionType === CONSUMPTION_TYPES.BULK) {
+        positive('consumptionPerServiceVolume', 'Informe quantos m³ vão por m³ de serviço');
+        if (form.purchaseUnit === 'saco') {
+          positive('volumePerBagM3', 'Informe quantos m³ tem cada saco');
+        }
+        if (form.purchaseUnit === 'tonelada') {
+          positive('densityKgPerM3', 'Informe a densidade em kg/m³');
+        }
+      }
+      if (form.consumptionType === CONSUMPTION_TYPES.PACKAGE_YIELD) {
+        positive('yieldM2PerPackage', 'Informe quantos m² rende cada embalagem');
+      }
+      if (form.consumptionType === CONSUMPTION_TYPES.LINEAR) {
+        positive('metersPerServiceMeter', 'Informe os metros por metro de serviço');
+        if (form.purchaseUnit === 'barra') {
+          positive('barLengthM', 'Informe o tamanho da barra');
+        }
       }
     }
 
@@ -173,20 +241,65 @@ export default function CreateMaterialScreen({ navigation, route }) {
 
     setLoading(true);
     try {
+      const config = {
+        consumptionPerSquareMeter: parseNumericInput(form.consumptionPerSquareMeter),
+        consumptionUnit: form.consumptionUnit,
+        densityKgPerLiter: parseNumericInput(form.densityKgPerLiter) || 1,
+        coats: parseNumericInput(form.coats) || 1,
+        wastePercent: parseNumericInput(form.wastePercent),
+        pieceLengthM: parseNumericInput(form.pieceLengthM),
+        pieceWidthM: parseNumericInput(form.pieceWidthM),
+        consumptionPerServiceVolume: parseNumericInput(form.consumptionPerServiceVolume),
+        volumePerBagM3: parseNumericInput(form.volumePerBagM3),
+        densityKgPerM3: parseNumericInput(form.densityKgPerM3),
+        yieldM2PerPackage: parseNumericInput(form.yieldM2PerPackage),
+        packageLabel: form.packageLabel || form.purchaseUnit || 'unidade',
+        metersPerServiceMeter: parseNumericInput(form.metersPerServiceMeter) || 1,
+        barLengthM: parseNumericInput(form.barLengthM),
+        purchaseUnit: form.purchaseUnit || '',
+        purchaseContentQuantity: parseNumericInput(form.purchaseContentQuantity),
+      };
+      const profile = isWorkshop
+        ? null
+        : buildConsumptionProfile(form.consumptionType, config);
+      const pieceArea = config.pieceLengthM * config.pieceWidthM;
+      // Campos antigos preenchidos a partir do perfil, para telas e
+      // orçamentos que ainda leem consumo por m² continuarem certos.
+      const legacyConsumption = {
+        [CONSUMPTION_TYPES.AREA_COATING]: config.consumptionPerSquareMeter,
+        [CONSUMPTION_TYPES.SHEET_PIECE]: pieceArea > 0 ? 1 / pieceArea : 0,
+        [CONSUMPTION_TYPES.BULK]: config.consumptionPerServiceVolume,
+        [CONSUMPTION_TYPES.PACKAGE_YIELD]: config.yieldM2PerPackage > 0 ? 1 / config.yieldM2PerPackage : 0,
+        [CONSUMPTION_TYPES.LINEAR]: config.metersPerServiceMeter,
+      }[form.consumptionType] ?? config.consumptionPerSquareMeter;
+      const legacyUnit = {
+        [CONSUMPTION_TYPES.AREA_COATING]: form.consumptionUnit,
+        [CONSUMPTION_TYPES.SHEET_PIECE]: 'UN',
+        [CONSUMPTION_TYPES.BULK]: 'm3',
+        [CONSUMPTION_TYPES.PACKAGE_YIELD]: 'UN',
+        [CONSUMPTION_TYPES.LINEAR]: 'metros lineares (m)',
+      }[form.consumptionType] || form.consumptionUnit;
+
       const payload = {
         name: form.name.trim(),
-        densityKgPerLiter: parseNumericInput(form.densityKgPerLiter) || 1,
+        consumptionType: isWorkshop ? null : form.consumptionType,
+        consumptionConfig: isWorkshop ? null : profile.config,
+        consumptionProfile: profile,
+        densityKgPerLiter: config.densityKgPerLiter,
         consumptionPerSquareMeter: isWorkshop
           ? parseNumericInput(form.consumptionPerSquareMeter) || 1
-          : parseNumericInput(form.consumptionPerSquareMeter),
-        consumptionUnit: form.consumptionUnit,
+          : legacyConsumption,
+        consumptionUnit: isWorkshop ? form.consumptionUnit : legacyUnit,
         image: form.image ?? null,
         technicalSheetFile: form.technicalSheetFile ?? null,
         technicalSheetLink: form.technicalSheetLink.trim(),
-        purchaseType: '',
-        purchaseUnitQuantity: '',
-        purchaseUnit: '',
-        purchasePrice: '',
+        purchaseType: config.purchaseContentQuantity > 0
+          || [CONSUMPTION_TYPES.SHEET_PIECE, CONSUMPTION_TYPES.PACKAGE_YIELD].includes(form.consumptionType)
+          ? 'package_unit'
+          : 'direct_measure',
+        purchaseUnitQuantity: config.purchaseContentQuantity || 1,
+        purchaseUnit: form.purchaseUnit || legacyUnit,
+        purchasePrice: parseNumericInput(form.purchasePrice),
       };
 
       if (isEditing) {
@@ -251,7 +364,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
               error={errors.name}
             />
 
-            {!isWorkshop ? (
+            {!isWorkshop && form.consumptionType === CONSUMPTION_TYPES.AREA_COATING ? (
             <Input
               label="Densidade (kg/L)"
               value={form.densityKgPerLiter}
@@ -268,29 +381,228 @@ export default function CreateMaterialScreen({ navigation, route }) {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="flask-outline" size={16} color={colors.text} />
-              <Text style={styles.sectionTitle}>Consumo tecnico</Text>
+              <Text style={styles.sectionTitle}>Como esse material é consumido?</Text>
             </View>
 
+            {CONSUMPTION_TYPE_OPTIONS.map((option) => {
+              const active = form.consumptionType === option.value;
+              return (
+                <TouchableOpacity
+                  key={option.value}
+                  style={[styles.typeCard, active && styles.typeCardActive]}
+                  onPress={() => {
+                    setField('consumptionType', option.value);
+                    const units = PURCHASE_UNIT_OPTIONS[option.value] || [];
+                    if (!units.includes(form.purchaseUnit)) {
+                      setField('purchaseUnit', units[0] || '');
+                    }
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons
+                    name={option.icon}
+                    size={22}
+                    color={active ? colors.secondary : colors.textSecondary}
+                  />
+                  <View style={styles.typeCardText}>
+                    <Text style={[styles.typeCardTitle, active && styles.typeCardTitleActive]}>
+                      {option.label}
+                    </Text>
+                    <Text style={styles.typeCardHint}>{option.hint}</Text>
+                  </View>
+                  {active ? (
+                    <Ionicons name="checkmark-circle" size={22} color={colors.secondary} />
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+
+            {form.consumptionType === CONSUMPTION_TYPES.AREA_COATING ? (
+              <>
+                <Input
+                  label="Consumo por m²"
+                  value={form.consumptionPerSquareMeter}
+                  onChangeText={(value) => setField('consumptionPerSquareMeter', value)}
+                  placeholder="Ex: 300"
+                  keyboardType="decimal-pad"
+                  required
+                  error={errors.consumptionPerSquareMeter}
+                />
+                <UnitSelector
+                  label="Unidade de consumo"
+                  value={form.consumptionUnit}
+                  options={CONSUMPTION_UNITS.slice(0, 3)}
+                  onSelect={(value) => setField('consumptionUnit', value)}
+                  error={errors.consumptionUnit}
+                />
+                <Input
+                  label="Número de demãos"
+                  value={form.coats}
+                  onChangeText={(value) => setField('coats', value)}
+                  placeholder="Ex: 2"
+                  keyboardType="decimal-pad"
+                />
+              </>
+            ) : null}
+
+            {form.consumptionType === CONSUMPTION_TYPES.SHEET_PIECE ? (
+              <>
+                <Input
+                  label="Comprimento da peça (m)"
+                  value={form.pieceLengthM}
+                  onChangeText={(value) => setField('pieceLengthM', value)}
+                  placeholder="Ex: 2,50"
+                  keyboardType="decimal-pad"
+                  required
+                  error={errors.pieceLengthM}
+                />
+                <Input
+                  label="Largura da peça (m)"
+                  value={form.pieceWidthM}
+                  onChangeText={(value) => setField('pieceWidthM', value)}
+                  placeholder="Ex: 1,20"
+                  keyboardType="decimal-pad"
+                  required
+                  error={errors.pieceWidthM}
+                />
+                {parseNumericInput(form.pieceLengthM) > 0 && parseNumericInput(form.pieceWidthM) > 0 ? (
+                  <Text style={styles.helperText}>
+                    {`Cada peça cobre ${(parseNumericInput(form.pieceLengthM) * parseNumericInput(form.pieceWidthM)).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} m².`}
+                  </Text>
+                ) : null}
+              </>
+            ) : null}
+
+            {form.consumptionType === CONSUMPTION_TYPES.BULK ? (
+              <>
+                <Input
+                  label="Consumo (m³ por m³ de serviço)"
+                  value={form.consumptionPerServiceVolume}
+                  onChangeText={(value) => setField('consumptionPerServiceVolume', value)}
+                  placeholder="Ex: 0,8 para areia no concreto"
+                  keyboardType="decimal-pad"
+                  required
+                  error={errors.consumptionPerServiceVolume}
+                />
+                {form.purchaseUnit === 'saco' ? (
+                  <Input
+                    label="Volume de cada saco (m³)"
+                    value={form.volumePerBagM3}
+                    onChangeText={(value) => setField('volumePerBagM3', value)}
+                    placeholder="Ex: 0,05"
+                    keyboardType="decimal-pad"
+                    required
+                    error={errors.volumePerBagM3}
+                  />
+                ) : null}
+                {form.purchaseUnit === 'tonelada' ? (
+                  <Input
+                    label="Densidade do material (kg/m³)"
+                    value={form.densityKgPerM3}
+                    onChangeText={(value) => setField('densityKgPerM3', value)}
+                    placeholder="Ex: 1500"
+                    keyboardType="decimal-pad"
+                    required
+                    error={errors.densityKgPerM3}
+                  />
+                ) : null}
+              </>
+            ) : null}
+
+            {form.consumptionType === CONSUMPTION_TYPES.PACKAGE_YIELD ? (
+              <Input
+                label="Rendimento por embalagem (m²)"
+                value={form.yieldM2PerPackage}
+                onChangeText={(value) => setField('yieldM2PerPackage', value)}
+                placeholder="Ex: 10"
+                keyboardType="decimal-pad"
+                required
+                error={errors.yieldM2PerPackage}
+              />
+            ) : null}
+
+            {form.consumptionType === CONSUMPTION_TYPES.LINEAR ? (
+              <>
+                <Input
+                  label="Metros por metro de serviço"
+                  value={form.metersPerServiceMeter}
+                  onChangeText={(value) => setField('metersPerServiceMeter', value)}
+                  placeholder="Ex: 1"
+                  keyboardType="decimal-pad"
+                  required
+                  error={errors.metersPerServiceMeter}
+                />
+                {form.purchaseUnit === 'barra' ? (
+                  <Input
+                    label="Tamanho da barra (m)"
+                    value={form.barLengthM}
+                    onChangeText={(value) => setField('barLengthM', value)}
+                    placeholder="Ex: 3"
+                    keyboardType="decimal-pad"
+                    required
+                    error={errors.barLengthM}
+                  />
+                ) : null}
+              </>
+            ) : null}
+
             <Input
-              label="Consumo por M2"
-              value={form.consumptionPerSquareMeter}
-              onChangeText={(value) => setField('consumptionPerSquareMeter', value)}
-              placeholder="Ex: 1,5"
+              label="Perda (%)"
+              value={form.wastePercent}
+              onChangeText={(value) => setField('wastePercent', value)}
+              placeholder="Ex: 10"
               keyboardType="decimal-pad"
-              required
-              error={errors.consumptionPerSquareMeter}
             />
 
             <UnitSelector
-              label="Unidade de consumo"
-              value={form.consumptionUnit}
-              options={CONSUMPTION_UNITS}
-              onSelect={(value) => setField('consumptionUnit', value)}
-              error={errors.consumptionUnit}
+              label="Unidade de compra"
+              value={form.purchaseUnit}
+              options={PURCHASE_UNIT_OPTIONS[form.consumptionType] || []}
+              onSelect={(value) => {
+                setField('purchaseUnit', value);
+                if (form.consumptionType === CONSUMPTION_TYPES.PACKAGE_YIELD) {
+                  setField('packageLabel', value);
+                }
+              }}
+            />
+
+            {form.consumptionType === CONSUMPTION_TYPES.AREA_COATING
+              && ['lata', 'balde', 'UN'].includes(form.purchaseUnit) ? (
+              <Input
+                label={`Conteúdo de cada ${form.purchaseUnit}`}
+                value={form.purchaseContentQuantity}
+                onChangeText={(value) => setField('purchaseContentQuantity', value)}
+                placeholder="Ex: 5000"
+                keyboardType="decimal-pad"
+              />
+              ) : null}
+
+            <Input
+              label="Preço de compra (opcional)"
+              value={form.purchasePrice}
+              onChangeText={(value) => setField('purchasePrice', value)}
+              placeholder="Ex: 25,00"
+              keyboardType="decimal-pad"
             />
 
             <Text style={styles.helperText}>
-              Este valor sera usado como padrao ao adicionar o material a uma obra.
+              {describeConsumptionProfile({
+                consumptionType: form.consumptionType,
+                consumptionConfig: {
+                  consumptionPerSquareMeter: parseNumericInput(form.consumptionPerSquareMeter),
+                  consumptionUnit: form.consumptionUnit,
+                  coats: parseNumericInput(form.coats),
+                  wastePercent: parseNumericInput(form.wastePercent),
+                  pieceLengthM: parseNumericInput(form.pieceLengthM),
+                  pieceWidthM: parseNumericInput(form.pieceWidthM),
+                  consumptionPerServiceVolume: parseNumericInput(form.consumptionPerServiceVolume),
+                  yieldM2PerPackage: parseNumericInput(form.yieldM2PerPackage),
+                  packageLabel: form.packageLabel,
+                  metersPerServiceMeter: parseNumericInput(form.metersPerServiceMeter),
+                  barLengthM: parseNumericInput(form.barLengthM),
+                },
+              })}
+              {' — ao adicionar na obra, a tela se adapta a esse tipo.'}
             </Text>
           </View>
           ) : null}
@@ -437,6 +749,8 @@ const styles = StyleSheet.create({
   unitChoiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   unitChoiceBtn: {
     minWidth: 62,
+    minHeight: 48,
+    justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingVertical: 9,
@@ -458,6 +772,27 @@ const styles = StyleSheet.create({
     color: colors.secondary,
     fontWeight: '700',
   },
+  typeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 60,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    marginBottom: 10,
+  },
+  typeCardActive: {
+    borderColor: colors.secondary,
+    backgroundColor: colors.secondary + '14',
+  },
+  typeCardText: { flex: 1 },
+  typeCardTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
+  typeCardTitleActive: { color: colors.secondary },
+  typeCardHint: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   fieldError: {
     fontSize: 12,
     color: colors.danger,

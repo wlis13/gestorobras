@@ -19,6 +19,7 @@ import { formatDate } from '../../utils/helpers';
 import { openPdfExternally } from '../../utils/openPdfExternally';
 import { formatNumber, getUnitShortLabel, parseNumericInput } from '../../utils/materials';
 import { getMyCompany, getBranchTerms } from '../../services/companyService';
+import { describeConsumptionProfile } from '../../utils/materialConsumption';
 
 const normalizeLinkUrl = (value) => {
   const trimmed = (value ?? '').trim();
@@ -189,7 +190,11 @@ export default function MaterialsListScreen({ navigation }) {
                 <Text style={styles.helper}>
                   {item.description || (isWorkshop ? 'Peça do catálogo da sua empresa.' : 'Configuracao comercial definida dentro de cada obra.')}
                 </Text>
-                {!isWorkshop && parseNumericInput(item.consumptionPerSquareMeter) > 0 ? (
+                {!isWorkshop && item.consumptionProfile ? (
+                  <Text style={styles.consumptionLine}>
+                    {describeConsumptionProfile(item)}
+                  </Text>
+                ) : !isWorkshop && parseNumericInput(item.consumptionPerSquareMeter) > 0 ? (
                   <Text style={styles.consumptionLine}>
                     {`Consumo padrao: ${formatNumber(item.consumptionPerSquareMeter)} ${getUnitShortLabel(item.consumptionUnit)}/m2`}
                   </Text>

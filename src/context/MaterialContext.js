@@ -10,6 +10,7 @@ import { supabase } from '../services/supabase';
 import { CONSUMPTION_UNITS, DIRECT_PURCHASE_TYPE } from '../utils/materials';
 import { materialsCacheKey } from '../services/cacheScope';
 import { isWorkshopBranch } from '../services/companyService';
+import { normalizeConsumptionProfile } from '../utils/materialConsumption';
 
 
 const DEFAULT_UNIT = CONSUMPTION_UNITS[2]; // 'litros (L)'
@@ -147,10 +148,21 @@ function mapSupabaseRow(row) {
     densityKgPerLiter: row.density_kg_per_liter ?? 1,
     consumptionPerSquareMeter: row.consumption_per_m2 ?? 0,
     consumptionUnit: unit,
-    purchaseType: DIRECT_PURCHASE_TYPE,
-    purchaseUnitQuantity: 1,
-    purchaseUnit: unit,
+    purchaseType: row.consumption_profile?.config?.purchaseContentQuantity > 0
+      ? 'package_unit'
+      : DIRECT_PURCHASE_TYPE,
+    purchaseUnitQuantity: row.consumption_profile?.config?.purchaseContentQuantity || 1,
+    purchaseUnit: row.consumption_profile?.config?.purchaseUnit || unit,
     purchasePrice: row.price ?? 0,
+    consumptionProfile: row.consumption_profile
+      ? normalizeConsumptionProfile({ consumptionProfile: row.consumption_profile })
+      : null,
+    consumptionType: row.consumption_profile
+      ? normalizeConsumptionProfile({ consumptionProfile: row.consumption_profile }).type
+      : null,
+    consumptionConfig: row.consumption_profile
+      ? normalizeConsumptionProfile({ consumptionProfile: row.consumption_profile }).config
+      : null,
     image: row.image || null,
     technicalSheetFile: row.technical_sheet_file
       ? { uri: row.technical_sheet_file, name: 'Ficha tecnica.pdf', mimeType: 'application/pdf' }
@@ -290,6 +302,7 @@ export function MaterialProvider({ children }) {
           ? materialData.densityKgPerLiter
           : null,
         technical_sheet: materialData.technicalSheetLink || null,
+        consumption_profile: materialData.consumptionProfile || null,
       };
 
       baseRow.company_id = company.id;
@@ -300,7 +313,7 @@ export function MaterialProvider({ children }) {
       if (error) {
         // Somente technical_sheet_file pode faltar; company_id nunca
         // e removido (gravar sem empresa recriaria o vazamento).
-        const missingColumns = ['technical_sheet_file']
+        const missingColumns = ['technical_sheet_file', 'consumption_profile']
           .filter((column) => isMissingColumnError(error, column));
         if (missingColumns.length > 0) {
           console.warn('[MaterialContext] Colunas ausentes no Supabase:', missingColumns.join(', '), '- aplique as migracoes em supabase/.');
@@ -348,6 +361,7 @@ export function MaterialProvider({ children }) {
       const baseFields = {
         name: updates.name,
         unit: updates.consumptionUnit,
+        price: typeof updates.purchasePrice === 'number' ? updates.purchasePrice : null,
         image: imageUrl,
         consumption_per_m2: typeof updates.consumptionPerSquareMeter === 'number'
           ? updates.consumptionPerSquareMeter
@@ -356,6 +370,7 @@ export function MaterialProvider({ children }) {
           ? updates.densityKgPerLiter
           : null,
         technical_sheet: updates.technicalSheetLink || null,
+        consumption_profile: updates.consumptionProfile || null,
       };
 
       // Material de outra empresa nunca e editado a partir daqui.
@@ -374,7 +389,7 @@ export function MaterialProvider({ children }) {
         .eq('company_id', company.id);
 
       if (error) {
-        const missingColumns = ['technical_sheet_file']
+        const missingColumns = ['technical_sheet_file', 'consumption_profile']
           .filter((column) => isMissingColumnError(error, column));
         if (missingColumns.length > 0) {
           console.warn('[MaterialContext] Colunas ausentes no Supabase:', missingColumns.join(', '), '- aplique as migracoes em supabase/.');
