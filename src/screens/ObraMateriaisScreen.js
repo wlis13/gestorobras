@@ -8,16 +8,18 @@ import {
   Modal,
   Alert,
   Share,
-  ScrollView,
   Image,
   TextInput,
   Linking,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useObras } from '../context/ObraContext';
 import { useMaterials } from '../context/MaterialContext';
 import Button from '../components/Button';
+import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
 import { colors } from '../styles/globalStyles';
 import {
   buildPurchaseMetricsInputForCalculation,
@@ -521,7 +523,10 @@ function DensityPromptModal({
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.centerOverlay}>
+      <KeyboardAvoidingView
+        style={styles.centerOverlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <View style={styles.densitySheet}>
           <Text style={styles.densityTitle}>Densidade do material</Text>
           <Text style={styles.densitySubtitle}>
@@ -553,7 +558,7 @@ function DensityPromptModal({
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -1761,7 +1766,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
           )}
 
           {!!pickedItem && (
-            <ScrollView style={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+            <KeyboardAwareScrollView contentContainerStyle={{ padding: 20 }} extraBottomPadding={180}>
               <View style={styles.selectedCard}>
                 {hasMaterialImage(pickedItem) ? (
                   <Image source={{ uri: pickedItem.image }} style={styles.catalogImage} resizeMode="cover" />
@@ -2040,7 +2045,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
                 loading={loading}
                 icon={<Ionicons name="add-circle-outline" size={20} color="#fff" />}
               />
-            </ScrollView>
+            </KeyboardAwareScrollView>
           )}
         </SafeAreaView>
       </Modal>
@@ -2054,7 +2059,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView contentContainerStyle={{ padding: 20 }} extraBottomPadding={180}>
             {editModal && (
               <View style={styles.selectedCard}>
                 <View style={styles.catalogIconWrap}>
@@ -2336,7 +2341,7 @@ export default function ObraMateriaisScreen({ route, navigation }) {
               variant="outline"
               disabled={loading}
             />
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </SafeAreaView>
       </Modal>
 

@@ -12,6 +12,7 @@ import * as Sharing from 'expo-sharing';
 import { useObras } from '../context/ObraContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
+import KeyboardAwareScrollView from '../components/KeyboardAwareScrollView';
 import { colors } from '../styles/globalStyles';
 import { formatDate, formatFileSize } from '../utils/helpers';
 import { openDocumentExternally } from '../utils/openDocumentExternally';
@@ -359,7 +360,7 @@ export default function DocumentosScreen({ route, navigation }) {
             <View style={{ width: 24 }} />
           </View>
 
-          <ScrollView style={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView contentContainerStyle={{ padding: 20 }} extraBottomPadding={180}>
             {/* Ficheiro único: nome editável */}
             {isSingle ? (
               <>
@@ -424,7 +425,7 @@ export default function DocumentosScreen({ route, navigation }) {
               loading={loading}
               icon={<Ionicons name="checkmark-circle-outline" size={20} color="#fff" />}
             />
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </SafeAreaView>
       </Modal>
 

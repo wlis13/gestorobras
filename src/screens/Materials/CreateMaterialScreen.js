@@ -2,11 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   StyleSheet,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   TouchableOpacity,
   Image,
 } from 'react-native';
@@ -17,6 +14,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useMaterials } from '../../context/MaterialContext';
 import { useAuth } from '../../context/AuthContext';
 import Input from '../../components/Input';
+import KeyboardAwareScrollView from '../../components/KeyboardAwareScrollView';
 import Button from '../../components/Button';
 import { colors } from '../../styles/globalStyles';
 import { getBranchTerms } from '../../services/companyService';
@@ -232,15 +230,10 @@ export default function CreateMaterialScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Ionicons name="cube-outline" size={16} color={colors.text} />
@@ -404,8 +397,7 @@ export default function CreateMaterialScreen({ navigation, route }) {
               disabled={loading}
             />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, FlatList,
-  StyleSheet, Alert, ActivityIndicator, Platform, Modal, KeyboardAvoidingView,
+  StyleSheet, Alert, ActivityIndicator, Platform, Modal,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -1727,11 +1727,11 @@ export default function CriarOrcamentoScreen({ navigation }) {
         animationType="slide"
         onRequestClose={() => setAddressModalVisible(false)}
       >
-        <KeyboardAvoidingView
-          style={s.modalBackdropTop}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        <KeyboardAwareScrollView
+          containerStyle={s.modalBackdropTop}
+          style={[s.modalCard, { flexGrow: 0, flexShrink: 1 }]}
+          extraBottomPadding={24}
         >
-          <ScrollView style={s.modalCard} keyboardShouldPersistTaps="handled">
             <View style={s.modalHeader}>
               <Text style={[s.modalTitle, { color: themeColors.primary }]}>Endereço</Text>
               <TouchableOpacity onPress={() => setAddressModalVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -1777,8 +1777,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
             <TouchableOpacity style={[s.modalPrimaryBtn, { backgroundColor: themeColors.primary }]} onPress={saveAddress} activeOpacity={0.8}>
               <Text style={s.modalPrimaryBtnText}>Guardar endereço</Text>
             </TouchableOpacity>
-          </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
       </Modal>
 
       <Modal
@@ -1787,11 +1786,11 @@ export default function CriarOrcamentoScreen({ navigation }) {
         animationType="slide"
         onRequestClose={() => setNotesModalVisible(false)}
       >
-        <KeyboardAvoidingView
-          style={s.modalBackdropTop}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        <KeyboardAwareScrollView
+          containerStyle={s.modalBackdropTop}
+          style={[s.modalCard, { flexGrow: 0, flexShrink: 1 }]}
+          extraBottomPadding={24}
         >
-          <ScrollView style={s.modalCard} keyboardShouldPersistTaps="handled">
             <View style={s.modalHeader}>
               <Text style={[s.modalTitle, { color: themeColors.primary }]}>Notas</Text>
               <Text style={[s.sectionCount, notas.length >= NOTAS_MAX && s.sectionCountLimit]}>
@@ -1811,8 +1810,7 @@ export default function CriarOrcamentoScreen({ navigation }) {
             <TouchableOpacity style={[s.modalPrimaryBtn, { backgroundColor: themeColors.primary }]} onPress={() => setNotesModalVisible(false)} activeOpacity={0.8}>
               <Text style={s.modalPrimaryBtnText}>Concluir</Text>
             </TouchableOpacity>
-          </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
       </Modal>
     </SafeAreaView>
   );

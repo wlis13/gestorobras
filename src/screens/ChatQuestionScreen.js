@@ -611,8 +611,8 @@ export default function ChatQuestionScreen({ navigation }) {
     <SafeAreaView style={s.safe} edges={['bottom']}>
       <KeyboardAvoidingView
         style={s.keyboardRoot}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 60}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       >
         <Modal
           visible={conversationsVisible}
