@@ -1,12 +1,13 @@
 // src/screens/ObraDetalhesScreen.js
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator,
+  View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { WebView } from 'react-native-webview';
 import { useObras } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../styles/globalStyles';
@@ -14,6 +15,7 @@ import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers'
 import { getServicesProgress, normalizeServiceItems } from '../utils/services';
 import { normalizeToolItems } from '../utils/tools';
 import { getBranchTerms } from '../services/companyService';
+import { useTheme } from '../context/ThemeContext';
 
 const TABS = [
   { key: 'info',       label: 'Info',       iconName: 'information-circle-outline' },
@@ -207,7 +209,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         contentContainerStyle={styles.tabContent}
         showsVerticalScrollIndicator={false}
       >
-        {activeTab === 'info' && <InfoTab obra={obra} navigation={navigation} isAdmin={isAdmin} />}
+        {activeTab === 'info' && <InfoTab obra={obra} navigation={navigation} isAdmin={isAdmin} terms={terms} />}
         {activeTab === 'materiais' && (
           <NavigateTab
             iconName="cube-outline"
@@ -250,10 +252,13 @@ export default function ObraDetalhesScreen({ route, navigation }) {
 }
 
 // ─── Sub-componente: Aba Info ─────────────────────────────────────────────────
-function InfoTab({ obra, navigation, isAdmin }) {
+function InfoTab({ obra, navigation, isAdmin, terms }) {
   const obraId = obra.id;
   const { updateObra } = useObras();
+  const { colors: themeColors } = useTheme();
   const [generatingPDF, setGeneratingPDF] = useState(false);
+  const [previewVisible, setPreviewVisible] = useState(false);
+  const [previewHtml, setPreviewHtml] = useState('');
   const services = useMemo(
     () => normalizeServiceItems(obra.services, obra.description),
     [obra.services, obra.description]
@@ -273,9 +278,9 @@ function InfoTab({ obra, navigation, isAdmin }) {
     { iconName: 'cube-outline',     label: 'Materiais',  screen: 'Materiais' },
   ];
 
-  const handleCreatePDF = async () => {
-    setGeneratingPDF(true);
-    try {
+  // Monta o HTML do PDF de detalhes sem gerar arquivo nem compartilhar,
+  // para a prévia mostrar exatamente o documento que será gerado.
+  const buildDetailsHtml = () => {
       const fmtDate = (d) => d ? new Date(d).toLocaleDateString('pt-PT') : '—';
       const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const tools = normalizeToolItems(obra.tools);
@@ -287,9 +292,9 @@ function InfoTab({ obra, navigation, isAdmin }) {
 
       const materiaisRows = (obra.materials ?? []).map((m) => `
         <tr>
-          <td>${m.name ?? ''}</td>
-          <td>${m.consumptionPerSquareMeter ?? 0} ${m.consumptionUnit ?? ''}</td>
-          <td>${m.quantityUsed ?? m.quantity ?? '—'}</td>
+          <td>${esc(m.name ?? '')}</td>
+          <td>${m.calculationExplanation ? esc(m.calculationExplanation) : `${m.consumptionPerSquareMeter ?? 0} ${esc(m.consumptionUnit ?? '')}`}</td>
+          <td>${m.purchaseUnitsNeeded ?? m.requiredQuantityInPurchaseUnit ?? m.quantityUsed ?? m.quantity ?? m.requiredQuantity ?? '—'}${m.purchaseUnitLabel ? ` ${esc(m.purchaseUnitLabel)}` : ''}</td>
           <td>R$ ${typeof m.purchasePrice === 'number' ? m.purchasePrice.toFixed(2).replace('.', ',') : '—'}</td>
         </tr>`).join('');
 
@@ -410,6 +415,23 @@ function InfoTab({ obra, navigation, isAdmin }) {
         </html>
       `;
 
+      return html;
+  };
+
+  const handlePreviewPDF = () => {
+    try {
+      setPreviewHtml(buildDetailsHtml());
+      setPreviewVisible(true);
+    } catch (err) {
+      console.error('[PDF prévia]', err);
+      Alert.alert('Erro', 'Não foi possível preparar a prévia. Tente novamente.');
+    }
+  };
+
+  const handleCreatePDF = async () => {
+    setGeneratingPDF(true);
+    try {
+      const html = buildDetailsHtml();
       const { uri } = await Print.printToFileAsync({ html });
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
@@ -541,9 +563,21 @@ function InfoTab({ obra, navigation, isAdmin }) {
         </View>
       </View>
 
+      {/* Ver prévia do PDF de detalhes */}
+      <TouchableOpacity
+        style={[styles.previewBtn, { borderColor: themeColors.primary }, generatingPDF && { opacity: 0.6 }]}
+        onPress={handlePreviewPDF}
+        disabled={generatingPDF}
+        activeOpacity={0.8}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+      >
+        <Ionicons name="eye-outline" size={20} color={themeColors.primary} />
+        <Text style={[styles.previewBtnTxt, { color: themeColors.primary }]}>Ver prévia</Text>
+      </TouchableOpacity>
+
       {/* Criar PDF */}
       <TouchableOpacity
-        style={[styles.pdfBtn, generatingPDF && { opacity: 0.6 }]}
+        style={[styles.pdfBtn, { backgroundColor: themeColors.primary }, generatingPDF && { opacity: 0.6 }]}
         onPress={handleCreatePDF}
         disabled={generatingPDF}
         activeOpacity={0.8}
@@ -554,9 +588,49 @@ function InfoTab({ obra, navigation, isAdmin }) {
           <Ionicons name="document-text-outline" size={20} color="#fff" />
         )}
         <Text style={styles.pdfBtnTxt}>
-          {generatingPDF ? 'A gerar PDF…' : 'Criar PDF da Obra'}
+          {generatingPDF ? 'A gerar PDF…' : `Criar PDF ${terms?.isWorkshop ? 'do Serviço' : 'da Obra'}`}
         </Text>
       </TouchableOpacity>
+
+      {/* Prévia do PDF de detalhes (sem gerar arquivo nem compartilhar) */}
+      <Modal
+        visible={previewVisible}
+        animationType="slide"
+        onRequestClose={() => setPreviewVisible(false)}
+      >
+        <SafeAreaView style={styles.previewContainer} edges={['top', 'bottom']}>
+          <View style={styles.previewHeader}>
+            <View style={styles.previewHeaderText}>
+              <Text style={styles.previewTitle}>
+                {`Prévia do PDF ${terms?.isWorkshop ? 'do serviço' : 'da obra'}`}
+              </Text>
+              <Text style={styles.previewSubtitle} numberOfLines={1}>
+                {obra.name ?? ''}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.previewCloseBtn, { backgroundColor: themeColors.primary }]}
+              onPress={() => setPreviewVisible(false)}
+              activeOpacity={0.8}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Ionicons name="close-outline" size={20} color="#fff" />
+              <Text style={styles.previewCloseTxt}>Fechar</Text>
+            </TouchableOpacity>
+          </View>
+          {previewHtml ? (
+            <WebView
+              originWhitelist={['*']}
+              source={{ html: previewHtml }}
+              style={styles.previewWebView}
+              scalesPageToFit
+              setBuiltInZoomControls
+              setDisplayZoomControls={false}
+              showsVerticalScrollIndicator
+            />
+          ) : null}
+        </SafeAreaView>
+      </Modal>
     </View>
   );
 }
@@ -745,6 +819,27 @@ const styles = StyleSheet.create({
     borderRadius: 12, paddingVertical: 14,
   },
   pdfBtnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  previewBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: '#fff', borderRadius: 12, borderWidth: 1.5,
+    paddingVertical: 15, marginBottom: 6,
+  },
+  previewBtnTxt: { fontSize: 16, fontWeight: '700' },
+  previewContainer: { flex: 1, backgroundColor: '#fff' },
+  previewHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+    paddingHorizontal: 16, paddingVertical: 12,
+    borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: '#fff',
+  },
+  previewHeaderText: { flex: 1 },
+  previewTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
+  previewSubtitle: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  previewCloseBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9,
+  },
+  previewCloseTxt: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  previewWebView: { flex: 1, backgroundColor: '#fff' },
   // Materiais
   materialCard: {
     backgroundColor: colors.surface, borderRadius: 10, padding: 14,
