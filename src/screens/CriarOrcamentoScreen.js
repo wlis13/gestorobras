@@ -303,7 +303,6 @@ export default function CriarOrcamentoScreen({ navigation }) {
   const [clienteEndereco, setClienteEndereco] = useState('');
   const [clientePostal, setClientePostal] = useState('');
   const [trabalhos, setTrabalhos] = useState([newItem('1')]);
-  const [ferramentas, setFerramentas] = useState([newItem('1')]);
   const [selectedObraId, setSelectedObraId] = useState(null);
   const [maoDeObra, setMaoDeObra] = useState('');
   const [manualMaterials, setManualMaterials] = useState([]);
@@ -524,19 +523,6 @@ export default function CriarOrcamentoScreen({ navigation }) {
     setTrabalhos((prev) => prev.map((t) => (t.id === id ? { ...t, descricao: value } : t)));
   };
 
-  const addTool = () => {
-    if (ferramentas.length >= 12) return;
-    setFerramentas((prev) => [...prev, newItem(Date.now().toString())]);
-  };
-
-  const removeTool = (id) => {
-    if (ferramentas.length <= 1) return;
-    setFerramentas((prev) => prev.filter((t) => t.id !== id));
-  };
-
-  const updateTool = (id, value) => {
-    setFerramentas((prev) => prev.map((t) => (t.id === id ? { ...t, descricao: value } : t)));
-  };
 
   const updateBudgetNumber = (value) => {
     setNumero(onlyDigits(value).slice(0, 3));
@@ -634,7 +620,6 @@ export default function CriarOrcamentoScreen({ navigation }) {
     setClienteEndereco(clean(entry.clienteEndereco));
     setClientePostal(clean(entry.clientePostal));
     setTrabalhos(toItems(entry.trabalhos ?? entry.itens));
-    setFerramentas(toItems(entry.ferramentas));
     setSelectedObraId(entry.selectedObraId ?? null);
     setMaoDeObra(clean(entry.maoDeObra));
     setDeslocamento(clean(entry.deslocamento));
@@ -775,8 +760,6 @@ export default function CriarOrcamentoScreen({ navigation }) {
         clienteEndereco,
         clientePostal,
         trabalhos,
-        ferramentas: isWorkshop ? [] : ferramentas,
-        hideTools: isWorkshop,
         materialsLabel: terms.materials,
         valueBreakdownLines,
         valorTotal,
@@ -835,7 +818,6 @@ export default function CriarOrcamentoScreen({ navigation }) {
         totalLabel,
         itens: trabalhos.map((item) => clean(item.descricao)).filter(Boolean),
         trabalhos: trabalhos.map((item) => clean(item.descricao)),
-        ferramentas: isWorkshop ? [] : ferramentas.map((item) => clean(item.descricao)),
         materiaisManuais: validManualMaterials.map((item) => ({
           descricao: clean(item.descricao),
           quantidade: clean(item.quantidade),
@@ -1203,47 +1185,6 @@ export default function CriarOrcamentoScreen({ navigation }) {
           )}
         </View>
 
-        {!isWorkshop ? (
-        <View style={s.section}>
-          <View style={s.sectionHeader}>
-            <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Ferramentas</Text>
-            <Text style={s.sectionCount}>{ferramentas.length}/12</Text>
-          </View>
-
-          {ferramentas.map((item, i) => (
-            <View key={item.id} style={s.itemRow}>
-              <View style={[s.itemNum, { backgroundColor: themeColors.accent }]}>
-                <Text style={[s.itemNumText, { color: themeColors.onAccent }]}>{i + 1}</Text>
-              </View>
-              <TextInput
-                style={[s.input, s.itemInput]}
-                value={item.descricao}
-                onChangeText={(v) => updateTool(item.id, v)}
-                placeholder={`Ferramenta ${i + 1}...`}
-                placeholderTextColor={PLACEHOLDER_COLOR}
-                multiline
-                maxLength={75}
-              />
-              {ferramentas.length > 1 && (
-                <TouchableOpacity
-                  onPress={() => removeTool(item.id)}
-                  style={s.removeBtn}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="close-circle-outline" size={20} color={colors.danger} />
-                </TouchableOpacity>
-              )}
-            </View>
-          ))}
-
-          {ferramentas.length < 12 && (
-            <TouchableOpacity style={s.addBtn} onPress={addTool} activeOpacity={0.7}>
-              <Ionicons name="add-circle-outline" size={18} color={themeColors.primary} />
-              <Text style={[s.addBtnText, { color: themeColors.primary }]}>Adicionar ferramenta</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-        ) : null}
 
         <View style={s.section}>
           <Text style={[s.sectionTitle, { color: themeColors.primary }]}>Valores</Text>

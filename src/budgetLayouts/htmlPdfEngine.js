@@ -9,7 +9,7 @@ import {
   nl2br,
   todayPT,
 } from './utils';
-import { getPalette, isWorkshopBranch } from '../services/companyService';
+import { getPalette } from '../services/companyService';
 
 // Empresa padrão (fallback). Quando form.company é informado, cada campo
 // presente substitui o correspondente abaixo; campos ausentes/vazios usam
@@ -515,14 +515,6 @@ const prepareHtmlForPdf = async (html, palette) =>
     palette
   );
 
-// Oficinas/mecânica não têm seção Ferramentas no orçamento: remove a
-// <section> inteira que contém {{TOOLS}} do template (todos os layouts
-// usam uma section sem aninhamento para isso).
-const stripToolsSection = (html) =>
-  html.replace(
-    /<section\b[^>]*>(?:(?!<section\b)[\s\S])*?\{\{TOOLS\}\}[\s\S]*?<\/section>/,
-    ''
-  );
 
 // Monta o HTML final do documento (mesmo conteudo usado no PDF).
 // Separado da geracao para a previa mostrar exatamente o mesmo documento
@@ -535,9 +527,7 @@ export async function buildBudgetHtmlFromLayout(form, layout) {
   const budgetNumber = formatBudgetNumber(form.numero, form.ano);
   const company = resolveCompany(form);
   const companyLogo = await resolveCompanyLogo(company, layout, template);
-  const hideTools = form.hideTools === true || isWorkshopBranch(form.company);
-  const baseTemplate = hideTools ? stripToolsSection(template) : template;
-  const html = removeEmptyLogoImages(replacePlaceholders(removeDynamicImageSections(baseTemplate), {
+  const html = removeEmptyLogoImages(replacePlaceholders(removeDynamicImageSections(template), {
     LAYOUT_NAME: escapeHtml(layout.title),
     DOCUMENT_TITLE: escapeHtml(company.documentTitle),
     BUDGET_NUMBER: escapeHtml(budgetNumber),
@@ -566,7 +556,6 @@ export async function buildBudgetHtmlFromLayout(form, layout) {
     ),
     VALUE_BREAKDOWN: renderValueBreakdown(form.valueBreakdownLines),
     WORK_ITEMS: renderList(form.trabalhos),
-    TOOLS: renderList(form.ferramentas),
     DEADLINE: escapeHtml(form.prazo),
     WARRANTY: escapeHtml(form.garantia),
     PAYMENT: renderText(form.pagamento),

@@ -49,8 +49,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
 .work .item-list li{counter-increment:item;position:relative;padding:9px 12px 9px 44px;font-size:9.5pt;color:var(--text-light);border-bottom:1px solid var(--border);}
 .work .item-list li:last-child{border-bottom:0;}
 .work .item-list li::before{content:counter(item,decimal-leading-zero);position:absolute;left:8px;top:9px;font-size:8.5pt;font-weight:800;color:var(--accent);}
-.tools .item-list{display:flex;flex-wrap:wrap;gap:7px;}
-.tools .item-list li{padding:5px 12px;border:1px solid var(--border);border-radius:20px;font-size:8.5pt;font-weight:600;color:var(--text-light);}
 .empty-value{font-size:9pt;color:var(--text-muted);}
 /* Discriminacao de valores: especificidade .document para vencer o CSS
    generico que o htmlPdfEngine injeta depois deste style. */
@@ -127,14 +125,6 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
       <h2>Descrição dos Trabalhos</h2>
     </div>
     {{WORK_ITEMS}}
-  </section>
-
-  <section class="section tools">
-    <div class="section-head">
-      <span class="icon"><i data-lucide="wrench" style="width:15px;height:15px;"></i></span>
-      <h2>Ferramentas</h2>
-    </div>
-    {{TOOLS}}
   </section>
 
   {{VALUE_BREAKDOWN}}

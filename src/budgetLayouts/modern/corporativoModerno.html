@@ -318,26 +318,6 @@
       background: var(--bg);
     }
 
-    /* Tools */
-    .tools-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 10px;
-      margin-top: 8px;
-    }
-
-    .tool-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
-      background: var(--bg);
-      border-radius: var(--radius-sm);
-      font-size: 0.85rem;
-      color: var(--text-light);
-      border: 1px solid var(--border);
-    }
-
     /* Images */
     .image-grid {
       display: grid;
@@ -547,14 +527,6 @@
         Descrição dos Trabalhos
       </h2>
       {{WORK_ITEMS}}
-    </section>
-
-    <section class="section">
-      <h2>
-        <i data-lucide="wrench" style="width: 18px; height: 18px;"></i>
-        Ferramentas
-      </h2>
-      {{TOOLS}}
     </section>
 
     <section class="section image-section">

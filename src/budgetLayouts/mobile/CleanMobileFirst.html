@@ -314,27 +314,6 @@
       border-bottom: 2px solid var(--primary);
     }
 
-    /* Lista de ferramentas */
-    .tools-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 12px;
-      margin-top: 8px;
-    }
-
-    .tool-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 16px;
-      background: var(--bg);
-      border-radius: var(--radius-sm);
-      font-size: 0.9rem;
-      color: var(--text-light);
-      border: 1px solid var(--border);
-      transition: all 0.2s;
-    }
-
     .tool-item:hover {
       border-color: var(--accent);
       box-shadow: var(--shadow-sm);
@@ -540,14 +519,6 @@
         Descrição dos Trabalhos
       </h2>
       {{WORK_ITEMS}}
-    </section>
-
-    <section class="block">
-      <h2>
-        <i data-lucide="wrench" style="width: 18px; height: 18px;"></i>
-        Ferramentas
-      </h2>
-      {{TOOLS}}
     </section>
 
     <section class="block image-section">
