@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
-  View, Text, TouchableOpacity, ActivityIndicator, Linking,
+  View, Text, TouchableOpacity, Pressable, ActivityIndicator, Linking,
   Animated, StyleSheet, Platform, StatusBar as RNStatusBar, BackHandler,
   useWindowDimensions,
 } from 'react-native';
@@ -270,20 +270,19 @@ function AppStack({ onLogout }) {
     setMenuMounted(true);
     setMenuVisible(true);
     Animated.parallel([
-      Animated.spring(slideAnim, {
+      Animated.timing(slideAnim, {
         toValue: 0,
+        duration: 220,
         useNativeDriver: true,
-        tension: 80,
-        friction: 12,
       }),
       Animated.timing(overlayOpacity, {
         toValue: 1,
-        duration: 300,
+        duration: 220,
         useNativeDriver: true,
       }),
       Animated.timing(iconRotation, {
         toValue: 1,
-        duration: 420,
+        duration: 300,
         useNativeDriver: true,
       }),
     ]).start(({ finished }) => {
@@ -300,9 +299,9 @@ function AppStack({ onLogout }) {
     iconRotation.stopAnimation();
     setMenuVisible(false);
     Animated.parallel([
-      Animated.timing(slideAnim,      { toValue: -MENU_WIDTH, duration: 300, useNativeDriver: true }),
-      Animated.timing(overlayOpacity, { toValue: 0,           duration: 250, useNativeDriver: true }),
-      Animated.timing(iconRotation,   { toValue: 0,           duration: 420, useNativeDriver: true }),
+      Animated.timing(slideAnim,      { toValue: -MENU_WIDTH, duration: 200, useNativeDriver: true }),
+      Animated.timing(overlayOpacity, { toValue: 0,           duration: 180, useNativeDriver: true }),
+      Animated.timing(iconRotation,   { toValue: 0,           duration: 260, useNativeDriver: true }),
     ]).start(({ finished }) => {
       if (!finished || menuTransitionRef.current !== transitionId) return;
       setMenuMounted(false);
@@ -310,20 +309,31 @@ function AppStack({ onLogout }) {
     });
   };
 
+  const dismissMenuImmediately = () => {
+    menuTransitionRef.current += 1;
+    slideAnim.stopAnimation();
+    overlayOpacity.stopAnimation();
+    iconRotation.stopAnimation();
+    setMenuVisible(false);
+    setMenuMounted(false);
+    resetAnimValues();
+  };
+
   const handleMenuItemPress = (screen) => {
     const navigableScreens = ['Home', 'MaterialsList', 'Cursos', 'CriarOrcamento', 'ChatQuestion', 'MinhaEmpresa'];
-    if (navigableScreens.includes(screen) && navRef.current) {
+    const nav = navRef.current;
+    dismissMenuImmediately();
+    if (navigableScreens.includes(screen) && nav) {
       if (screen === 'Home') {
-        if (navRef.current.canGoBack?.()) {
-          navRef.current.popToTop();
+        if (nav.canGoBack?.()) {
+          nav.popToTop();
         } else {
-          navRef.current.navigate('Home');
+          nav.navigate('Home');
         }
       } else {
-        navRef.current.push(screen);
+        nav.push(screen);
       }
     }
-    closeMenu();
   };
 
   useEffect(() => {
@@ -363,14 +373,20 @@ function AppStack({ onLogout }) {
   );
 
   const renderHeaderMenuButton = (nav) => (
-    <TouchableOpacity
+    <Pressable
       onPress={() => menuVisible ? closeMenu() : openMenu(nav)}
-      style={headerStyles.iconButton}
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      style={({ pressed }) => [
+        headerStyles.iconButton,
+        pressed && headerStyles.iconButtonPressed,
+      ]}
+      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      pressRetentionOffset={{ top: 28, bottom: 28, left: 28, right: 28 }}
+      android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: true, radius: 24 }}
+      accessibilityRole="button"
       accessibilityLabel={menuVisible ? 'Fechar menu' : 'Abrir menu'}
     >
       {renderMenuIcon()}
-    </TouchableOpacity>
+    </Pressable>
   );
 
   return (
@@ -389,10 +405,10 @@ function AppStack({ onLogout }) {
             headerTitle: () => {
               const compact = windowWidth < 360;
               // Largura util do titulo: tela menos os dois botoes
-              // laterais (36px cada) e as margens do header. Assim a
+              // laterais (48px cada) e as margens do header. Assim a
               // saudacao + titulo cabem sem apertar nem sobrepor os
               // botoes, e textos longos truncam com reticencias.
-              const titleWidth = Math.max(132, windowWidth - 112);
+              const titleWidth = Math.max(132, windowWidth - 136);
               return (
                 <View
                   style={[headerStyles.titleContainer, { width: titleWidth }]}
@@ -427,7 +443,7 @@ function AppStack({ onLogout }) {
               <TouchableOpacity
                 onPress={onLogout}
                 style={headerStyles.iconButton}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 accessibilityLabel="Sair da conta"
               >
                 <Ionicons name="log-out-outline" size={22} color="#FFFFFF" />
@@ -543,44 +559,60 @@ function AppStack({ onLogout }) {
       {menuMounted && (
         <>
           {/* Dark backdrop */}
-          <TouchableOpacity
+          <Pressable
             style={[menuStyles.backdrop, { top: OVERLAY_TOP }]}
-            activeOpacity={1}
             onPress={closeMenu}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar menu"
           >
             <Animated.View
+              pointerEvents="none"
               style={[StyleSheet.absoluteFill, { opacity: overlayOpacity, backgroundColor: 'rgba(0,0,0,0.55)' }]}
             />
-          </TouchableOpacity>
+          </Pressable>
 
           {/* Sliding panel */}
           <Animated.View
+            pointerEvents="auto"
             style={[menuStyles.panel, { top: OVERLAY_TOP, backgroundColor: themeColors.surface, transform: [{ translateX: slideAnim }] }]}
           >
             <View style={[menuStyles.panelHeader, { backgroundColor: themeColors.primarySoft }]}>
               <Text style={[menuStyles.panelTitle, { color: themeColors.primary }]}>Menu</Text>
-              <TouchableOpacity
-                style={[menuStyles.closeButton, { backgroundColor: themeColors.surface }]}
+              <Pressable
+                style={({ pressed }) => [
+                  menuStyles.closeButton,
+                  { backgroundColor: pressed ? themeColors.primarySoft : themeColors.surface },
+                ]}
                 onPress={closeMenu}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                pressRetentionOffset={{ top: 28, bottom: 28, left: 28, right: 28 }}
+                android_ripple={{ color: themeColors.primarySoft, borderless: true, radius: 24 }}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar menu"
               >
                 <Ionicons name="close-outline" size={24} color={themeColors.primary} />
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
             {MENU_ITEMS.filter((item) => !item.adminOnly || user?.role === 'admin').map((rawItem) => { const item = rawItem.id === 'materials' ? { ...rawItem, label: terms.catalog } : rawItem; return (
-              <TouchableOpacity
+              <Pressable
                 key={item.id}
-                style={menuStyles.item}
+                style={({ pressed }) => [
+                  menuStyles.item,
+                  pressed && { backgroundColor: themeColors.primarySoft, opacity: 0.9 },
+                ]}
                 onPress={() => handleMenuItemPress(item.screen)}
-                activeOpacity={0.7}
+                pressRetentionOffset={{ top: 32, bottom: 32, left: 32, right: 32 }}
+                android_ripple={{ color: themeColors.primarySoft, borderless: false }}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
               >
                 <View style={[menuStyles.itemIconWrap, { backgroundColor: themeColors.primarySoft }]}>
                   <Ionicons name={item.icon} size={22} color={themeColors.primary} />
                 </View>
                 <Text style={[menuStyles.itemLabel, { color: themeColors.text }]}>{item.label}</Text>
                 <Ionicons name="chevron-forward-outline" size={16} color="#BBBBBB" />
-              </TouchableOpacity>
+              </Pressable>
             ); })}
           </Animated.View>
         </>
@@ -594,10 +626,15 @@ const headerStyles = StyleSheet.create({
   // Botoes laterais com tamanho fixo: nao crescem nem sao apertados
   // pelo titulo, em nenhuma largura de tela.
   iconButton: {
-    width: 36,
-    height: 36,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 24,
+  },
+  iconButtonPressed: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    opacity: 0.9,
   },
   titleContainer: {
     flexDirection: 'row',
@@ -643,6 +680,8 @@ const menuStyles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    zIndex: 10,
+    elevation: 10,
   },
   panel: {
     position: 'absolute',
@@ -650,6 +689,7 @@ const menuStyles = StyleSheet.create({
     bottom: 0,
     width: MENU_WIDTH,
     backgroundColor: '#FFFFFF',
+    zIndex: 20,
     elevation: 16,
     shadowColor: '#000',
     shadowOffset: { width: -3, height: 0 },
@@ -671,17 +711,20 @@ const menuStyles = StyleSheet.create({
     color: colors.text ?? '#111111',
   },
   closeButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 20,
+    borderRadius: 24,
     backgroundColor: '#F2F4F7',
   },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 18,
+    alignSelf: 'stretch',
+    width: '100%',
+    minHeight: 72,
+    paddingVertical: 16,
     paddingHorizontal: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#E8E8E8',
