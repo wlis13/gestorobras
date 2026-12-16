@@ -98,6 +98,15 @@ function getFirstName(user) {
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
+// Saudacao conforme o horario local do aparelho:
+// Bom dia 05:00-11:59, Boa tarde 12:00-17:59, Boa noite 18:00-04:59.
+function getGreetingPeriod(date = new Date()) {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return 'Bom dia';
+  if (hour >= 12 && hour < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
 function AuthStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -209,7 +218,19 @@ function AppStack({ onLogout }) {
   const { user, company } = useAuth();
   const { width: windowWidth } = useWindowDimensions();
   const firstName = getFirstName(user);
-  const greeting = firstName ? `Olá, ${firstName}` : 'Olá';
+  const [greetingPeriod, setGreetingPeriod] = useState(() => getGreetingPeriod());
+  // Atualiza a saudacao se o app ficar aberto atravessando a virada
+  // de periodo (checagem leve de minuto em minuto).
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setGreetingPeriod((current) => {
+        const next = getGreetingPeriod();
+        return next === current ? current : next;
+      });
+    }, 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const greeting = firstName ? `${greetingPeriod}, ${firstName}` : greetingPeriod;
   const terms = getBranchTerms(company);
   const { colors: themeColors, applyCompanyPalette } = useTheme();
 
