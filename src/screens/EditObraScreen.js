@@ -11,6 +11,8 @@ import Input from '../components/Input';
 import Button from '../components/Button';
 import StatusSelector from '../components/StatusSelector';
 import ServiceListEditor from '../components/ServiceListEditor';
+import ToolListEditor from '../components/ToolListEditor';
+import { normalizeToolItems } from '../utils/tools';
 import { colors } from '../styles/globalStyles';
 import { resolveAutomaticStatus, resolveStatus } from '../utils/helpers';
 import { formatNumberForInput, parseNumericInput } from '../utils/materials';
@@ -36,6 +38,7 @@ function createFormFromObra(obra) {
     name: obra?.name || '',
     client: obra?.client || '',
     services: normalizeServiceItems(obra?.services, obra?.description),
+    tools: normalizeToolItems(obra?.tools),
     address: obra?.address || '',
     totalAreaM2: obra ? formatNumberForInput(obra.totalAreaM2, 2) : '',
     startDate: isoToInputDate(obra?.startDate) || new Date().toISOString().split('T')[0],
@@ -62,6 +65,7 @@ function buildObraUpdates(form, fallbackStartDate) {
     name: form.name.trim(),
     client: form.client.trim(),
     services: normalizeServiceItems(form.services),
+    tools: normalizeToolItems(form.tools),
     description: servicesToDescription(form.services),
     address: form.address.trim(),
     totalAreaM2: parseNumericInput(form.totalAreaM2),
@@ -298,6 +302,10 @@ export default function EditObraScreen({ route, navigation }) {
             <ServiceListEditor
               services={form.services}
               onChange={(items) => set('services', items)}
+            />
+            <ToolListEditor
+              tools={form.tools}
+              onChange={(items) => set('tools', items)}
             />
             <Input
               label="Endereço"

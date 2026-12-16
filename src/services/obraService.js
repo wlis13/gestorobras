@@ -21,6 +21,7 @@ import {
   resolveQuantityDisplayUnit,
 } from '../utils/materials';
 import { normalizeServiceItems, servicesToDescription } from '../utils/services';
+import { normalizeToolItems } from '../utils/tools';
 
 const normalizeText = (value) => (value ?? '').toString().trim().toLowerCase();
 
@@ -254,6 +255,7 @@ const normalizeObra = (obra, catalogMaterials) => {
   const activities = ensureArray(obra.activities);
   const photos = ensureArray(obra.photos);
   const services = normalizeServiceItems(obra.services, obra.description);
+  const tools = normalizeToolItems(obra.tools);
   const originalMaterials = ensureArray(obra.materials);
   const totalAreaM2 = normalizeAreaValue(obra.totalAreaM2);
   const manualStatus = resolveLegacyManualStatus(
@@ -287,6 +289,8 @@ const normalizeObra = (obra, catalogMaterials) => {
     activities !== obra.activities ||
     photos !== obra.photos ||
     haveServicesChanged(obra.services, services) ||
+    JSON.stringify(tools) !== JSON.stringify(normalizeToolItems(obra.tools)) ||
+    !Array.isArray(obra.tools) ||
     servicesToDescription(services) !== (obra.description ?? '') ||
     totalAreaM2 !== obra.totalAreaM2 ||
     materialsChanged ||
@@ -306,6 +310,7 @@ const normalizeObra = (obra, catalogMaterials) => {
     activities,
     photos,
     services,
+    tools,
     description: servicesToDescription(services),
     materials,
     updatedAt: new Date().toISOString(),
@@ -346,6 +351,7 @@ export const obraService = {
     const endDate = obraData.endDate || null;
     const manualStatus = normalizeStatus(obraData.manualStatus);
     const services = normalizeServiceItems(obraData.services, obraData.description);
+    const tools = normalizeToolItems(obraData.tools);
     const newObra = {
       id: generateId(),
       // Empresa dona da obra (multi-empresa); null = comportamento legado.
@@ -355,6 +361,7 @@ export const obraService = {
       client: obraData.client?.trim() || '',
       description: servicesToDescription(services),
       services,
+      tools,
       address: obraData.address?.trim() || '',
       totalAreaM2: normalizeAreaValue(obraData.totalAreaM2),
       manualStatus,

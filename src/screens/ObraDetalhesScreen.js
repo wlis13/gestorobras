@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { colors } from '../styles/globalStyles';
 import { formatDate, getStatusColor, getStatusIconName } from '../utils/helpers';
 import { getServicesProgress, normalizeServiceItems } from '../utils/services';
+import { normalizeToolItems } from '../utils/tools';
 import { getBranchTerms } from '../services/companyService';
 
 const TABS = [
@@ -276,6 +277,13 @@ function InfoTab({ obra, navigation, isAdmin }) {
     setGeneratingPDF(true);
     try {
       const fmtDate = (d) => d ? new Date(d).toLocaleDateString('pt-PT') : '—';
+      const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const tools = normalizeToolItems(obra.tools);
+      const ferramentasRows = tools.map((tool) => `
+        <tr>
+          <td>${esc(tool.name)}</td>
+          <td>${tool.quantity}</td>
+        </tr>`).join('');
 
       const materiaisRows = (obra.materials ?? []).map((m) => `
         <tr>
@@ -387,6 +395,15 @@ function InfoTab({ obra, navigation, isAdmin }) {
             <table>
               <thead><tr><th>Nome</th><th>Consumo/m²</th><th>Qtd. usada</th><th>Preço unit.</th></tr></thead>
               <tbody>${materiaisRows}</tbody>
+            </table>
+          </div>` : ''}
+
+          ${tools.length > 0 ? `
+          <div class="section">
+            <div class="section-title">Ferramentas (uso interno)</div>
+            <table>
+              <thead><tr><th>Ferramenta</th><th>Quantidade</th></tr></thead>
+              <tbody>${ferramentasRows}</tbody>
             </table>
           </div>` : ''}
         </body>

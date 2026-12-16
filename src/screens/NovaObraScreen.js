@@ -12,6 +12,8 @@ import Input from '../components/Input';
 import Button from '../components/Button';
 import StatusSelector from '../components/StatusSelector';
 import ServiceListEditor from '../components/ServiceListEditor';
+import ToolListEditor from '../components/ToolListEditor';
+import { normalizeToolItems } from '../utils/tools';
 import { colors } from '../styles/globalStyles';
 import { resolveAutomaticStatus, resolveStatus } from '../utils/helpers';
 import { parseNumericInput } from '../utils/materials';
@@ -25,6 +27,7 @@ const initialForm = {
   name: '',
   client: '',
   services: [],
+  tools: [],
   address: '',
   totalAreaM2: '',
   startDate: new Date().toISOString().split('T')[0],
@@ -165,6 +168,7 @@ export default function NovaObraScreen({ navigation }) {
       const obra = await addObra({
         ...form,
         services: normalizeServiceItems(form.services),
+        tools: normalizeToolItems(form.tools),
         description: servicesToDescription(form.services),
         totalAreaM2: isWorkshop ? 0 : parseNumericInput(form.totalAreaM2),
         manualStatus: form.manualStatus,
@@ -221,6 +225,10 @@ export default function NovaObraScreen({ navigation }) {
             <ServiceListEditor
               services={form.services}
               onChange={(items) => set('services', items)}
+            />
+            <ToolListEditor
+              tools={form.tools}
+              onChange={(items) => set('tools', items)}
             />
             <Input
               label="Endereço"

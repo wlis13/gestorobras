@@ -101,6 +101,7 @@ function toSupabaseRow(obra, userId, companyId = null) {
     start_date: obra.startDate,
     end_date: obra.endDate || null,
     services: obra.services ?? [],
+    tools: obra.tools ?? [],
     activities: obra.activities ?? [],
     photos: obra.photos ?? [],
     documents: obra.documents ?? [],
@@ -147,9 +148,25 @@ function isMissingServicesColumnError(error) {
 // nao foi aplicada. company_id NUNCA e removido: gravar obra sem empresa
 // recriaria o vazamento entre contas; se a coluna faltar, a operacao
 // falha e o gate de onboarding/bloqueio trata o estado.
+function isMissingToolsColumnError(error) {
+  const message = `${error?.message ?? ''} ${error?.details ?? ''}`;
+  return message.includes('tools') && (
+    message.includes('column') ||
+    message.includes('schema cache') ||
+    message.includes('Could not find')
+  );
+}
+
+// Remove do payload apenas a coluna tools, se a migracao dela ainda nao
+// foi aplicada (supabase/obra_tools.sql). As ferramentas ficam no cache
+// local ate a coluna existir; company_id nunca e removido.
 function stripMissingColumns(row, error) {
   let nextRow = row;
   if (isMissingServicesColumnError(error)) nextRow = withoutServicesColumn(nextRow);
+  if (isMissingToolsColumnError(error)) {
+    const { tools: _tools, ...rest } = nextRow;
+    nextRow = rest;
+  }
   return nextRow;
 }
 
@@ -167,6 +184,7 @@ function fromSupabaseRow(row) {
     startDate: row.start_date,
     endDate: row.end_date || null,
     services: row.services ?? [],
+    tools: row.tools ?? [],
     activities: row.activities ?? [],
     photos: row.photos ?? [],
     documents: row.documents ?? [],
