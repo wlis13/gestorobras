@@ -3,7 +3,7 @@
 // Módulo Finanças: gestão financeira total da empresa E obra por obra
 // (serviço por serviço nas oficinas). Só para owner/admin — member
 // não vê o menu e, se chegar aqui, vê bloqueio; o banco também barra
-// via RLS. Exporta planilha CSV (Google Sheets/Excel) com resumo
+// via RLS. Exporta planilha XLSX formatada (Google Sheets/Excel) com resumo
 // total, resultado por obra/serviço e lançamentos.
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -37,7 +37,7 @@ import {
 import {
   PAYMENT_METHODS,
   averageDurationDays,
-  buildFinanceCsv,
+  buildFinanceXlsxBase64,
   filterEntries,
   financeCategoriesFor,
   formatMoney,
@@ -273,7 +273,7 @@ export default function FinancasScreen({ route }) {
   const exportSpreadsheet = async (onlyFiltered) => {
     setExporting(true);
     try {
-      const csv = buildFinanceCsv({
+      const xlsxBase64 = buildFinanceXlsxBase64({
         companyName: company?.name,
         periodLabel: onlyFiltered && obraFilter
           ? `${periodLabel} — ${obraById.get(obraFilter)?.name || terms.work}`
@@ -286,16 +286,18 @@ export default function FinancasScreen({ route }) {
           : obras,
         range,
         terms,
+        colors,
       });
-      const uri = `${FileSystem.cacheDirectory}financas-gestor-obras.csv`;
-      await FileSystem.writeAsStringAsync(uri, csv, {
-        encoding: FileSystem.EncodingType.UTF8,
+      const uri = `${FileSystem.cacheDirectory}financas-gestor-obras.xlsx`;
+      await FileSystem.writeAsStringAsync(uri, xlsxBase64, {
+        encoding: FileSystem.EncodingType.Base64,
       });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
-          mimeType: 'text/csv',
+          mimeType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           dialogTitle: 'Planilha de finanças',
-          UTI: 'public.comma-separated-values-text',
+          UTI: 'org.openxmlformats.spreadsheetml.sheet',
         });
       } else {
         Alert.alert('Planilha gerada', 'O compartilhamento não está disponível neste aparelho.');
