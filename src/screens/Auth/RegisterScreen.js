@@ -55,7 +55,7 @@ export default function RegisterScreen({ navigation }) {
       <KeyboardAwareScrollView contentContainerStyle={styles.inner} extraBottomPadding={96}>
         <View style={styles.logoArea}>
           <Ionicons name="construct-outline" size={56} color={themeColors.primary} />
-          <Text style={styles.title}>Gestor de Obras</Text>
+          <Text style={styles.title}>Gestor Obras</Text>
           <Text style={styles.subtitle}>Crie sua conta</Text>
         </View>
 

@@ -412,7 +412,7 @@ function AppStack({ onLogout }) {
               return (
                 <View
                   style={[headerStyles.titleContainer, { width: titleWidth }]}
-                  accessibilityLabel={`${greeting}. ${terms.isWorkshop ? 'Gestor de Serviços' : 'Gestor de Obras'}`}
+                  accessibilityLabel={`${greeting}. ${terms.isWorkshop ? 'Gestor de Serviços' : 'Gestor Obras'}`}
                 >
                   <Ionicons
                     name="construct-outline"
@@ -433,7 +433,7 @@ function AppStack({ onLogout }) {
                       ellipsizeMode="tail"
                       style={[headerStyles.title, compact && headerStyles.titleCompact]}
                     >
-                      {terms.isWorkshop ? 'Gestor de Serviços' : 'Gestor de Obras'}
+                      {terms.isWorkshop ? 'Gestor de Serviços' : 'Gestor Obras'}
                     </Text>
                   </View>
                 </View>
