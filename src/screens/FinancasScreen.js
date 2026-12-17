@@ -533,54 +533,118 @@ export default function FinancasScreen({ route }) {
             Nenhum lançamento ou {terms.workLower} neste período ainda.
           </Text>
         ) : (
-          ranking.map((row) => (
-            <Pressable
-              key={row.obraId || 'geral'}
-              onPress={() =>
-                setObraFilter(obraFilter === row.obraId ? null : row.obraId)
-              }
-              style={[
-                styles.rowCard,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor:
-                    obraFilter === row.obraId ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.rowTitle, { color: colors.text }]}>
-                  {row.name}
-                </Text>
-                <Text style={{ color: colors.textSecondary }}>
-                  {[
-                    row.client,
-                    row.status,
-                    row.durationDays != null
+          <View style={styles.resultGrid}>
+            {ranking.map((row) => {
+              const selected = obraFilter === row.obraId;
+              return (
+                <Pressable
+                  key={row.obraId || 'geral'}
+                  onPress={() =>
+                    setObraFilter(selected ? null : row.obraId)
+                  }
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={({ pressed }) => [
+                    styles.resultCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: selected ? colors.primary : colors.border,
+                      borderWidth: selected ? 2 : 1,
+                      opacity: pressed ? 0.85 : 1,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.resultStatus,
+                      { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    <Text style={styles.resultStatusText} numberOfLines={1}>
+                      {row.status || 'Sem estado'}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[styles.resultTitle, { color: colors.text }]}
+                    numberOfLines={2}
+                  >
+                    {row.name}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.resultClient,
+                      { color: colors.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {row.client || 'Sem cliente'}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.resultProfitLabel,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    Lucro
+                  </Text>
+                  <Text
+                    style={[
+                      styles.resultProfit,
+                      { color: row.lucro >= 0 ? '#1E8E4F' : '#C0392B' },
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {formatMoney(row.lucro)}
+                  </Text>
+                  <View
+                    style={[
+                      styles.resultDivider,
+                      { backgroundColor: colors.border },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.resultDetail,
+                      { color: colors.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    Entrou {formatMoney(row.entradas)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.resultDetail,
+                      { color: colors.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    Saiu {formatMoney(row.saidas)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.resultDetail,
+                      { color: colors.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    A receber {formatMoney(row.aReceber)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.resultDetail,
+                      { color: colors.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {row.durationDays != null
                       ? `${row.durationDays} dias${row.finished ? '' : ' (em andamento)'}`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-                <Text style={{ color: colors.textSecondary }}>
-                  Entrou {formatMoney(row.entradas)} · Saiu{' '}
-                  {formatMoney(row.saidas)}
-                  {row.aReceber > 0
-                    ? ` · A receber ${formatMoney(row.aReceber)}`
-                    : ''}
-                </Text>
-              </View>
-              <Text
-                style={{
-                  fontWeight: '800',
-                  color: row.lucro >= 0 ? '#1E8E4F' : '#C0392B',
-                }}
-              >
-                {formatMoney(row.lucro)}
-              </Text>
-            </Pressable>
-          ))
+                      : 'Duração —'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         )}
         {obraFilter ? (
           <Pressable onPress={() => setObraFilter(null)}>
@@ -916,6 +980,28 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   rowTitle: { fontSize: 15, fontWeight: '700' },
+  resultGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  resultCard: {
+    width: '48%',
+    minHeight: 218,
+    borderRadius: 14,
+    padding: 12,
+  },
+  resultStatus: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginBottom: 8,
+  },
+  resultStatusText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  resultTitle: { fontSize: 15, fontWeight: '800', lineHeight: 19, minHeight: 38 },
+  resultClient: { fontSize: 13, marginTop: 2, minHeight: 17 },
+  resultProfitLabel: { fontSize: 12, fontWeight: '700', marginTop: 8 },
+  resultProfit: { fontSize: 19, fontWeight: '900', marginTop: 1 },
+  resultDivider: { height: 1, marginVertical: 8 },
+  resultDetail: { fontSize: 12.5, lineHeight: 17 },
   listHeader: {
     flexDirection: 'row',
     alignItems: 'center',
