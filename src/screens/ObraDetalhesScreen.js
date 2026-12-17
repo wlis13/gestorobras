@@ -16,6 +16,8 @@ import { getServicesProgress, normalizeServiceItems } from '../utils/services';
 import { normalizeToolItems } from '../utils/tools';
 import { getBranchTerms } from '../services/companyService';
 import { useTheme } from '../context/ThemeContext';
+import { canAccessFinances, listFinancialEntries } from '../services/financeService';
+import { formatMoney, summarizeEntries, workDurationDays } from '../utils/finance';
 
 const TABS = [
   { key: 'info',       label: 'Info',       iconName: 'information-circle-outline' },
@@ -23,6 +25,7 @@ const TABS = [
   { key: 'atividades', label: 'Atividades', iconName: 'flash-outline' },
   { key: 'fotos',      label: 'Fotos',      iconName: 'camera-outline' },
   { key: 'documentos', label: 'Docs',       iconName: 'document-outline' },
+  { key: 'financas',   label: 'Finanças',   iconName: 'wallet-outline' },
 ];
 
 const formatAreaValue = (value) => {
@@ -38,7 +41,8 @@ const formatAreaValue = (value) => {
 export default function ObraDetalhesScreen({ route, navigation }) {
   const { obraId } = route.params;
   const { getObra, removeObra } = useObras();
-  const { user, company } = useAuth();
+  const { user, company, companyId } = useAuth();
+  const showFinances = canAccessFinances(user);
   const terms = getBranchTerms(company);
   const isWorkshop = terms.isWorkshop;
   const isAdmin = user?.role === 'admin';
@@ -182,7 +186,7 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         style={styles.tabBar}
         contentContainerStyle={styles.tabBarContent}
       >
-        {TABS.map((tab) => {
+        {TABS.filter((tab) => tab.key !== 'financas' || showFinances).map((tab) => {
           const isActive = activeTab === tab.key;
           return (
             <TouchableOpacity
@@ -237,6 +241,9 @@ export default function ObraDetalhesScreen({ route, navigation }) {
             count={obra.photos?.length}
           />
         )}
+        {activeTab === 'financas' && showFinances && (
+          <FinancasTab obra={obra} companyId={companyId} navigation={navigation} terms={terms} />
+        )}
         {activeTab === 'documentos' && (
           <NavigateTab
             iconName="document-outline"
@@ -248,6 +255,58 @@ export default function ObraDetalhesScreen({ route, navigation }) {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+// ─── Sub-componente: Aba Finanças (só owner/admin) ───────────────────────────
+function FinancasTab({ obra, companyId, navigation, terms }) {
+  const { colors: themeColors } = useTheme();
+  const [summary, setSummary] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+    listFinancialEntries(companyId).then(({ data }) => {
+      if (!mounted) return;
+      setSummary(
+        summarizeEntries((data || []).filter((e) => e.obra_id === obra.id))
+      );
+    });
+    return () => { mounted = false; };
+  }, [companyId, obra.id]);
+
+  const duration = workDurationDays(obra);
+  return (
+    <View style={styles.infoCard}>
+      <Text style={styles.cardTitle}>
+        Resultado financeiro {terms.isWorkshop ? 'do serviço' : 'da obra'}
+      </Text>
+      {summary ? (
+        <>
+          <Text style={styles.cardBody}>Entradas: {formatMoney(summary.entradas)}</Text>
+          <Text style={styles.cardBody}>Saídas: {formatMoney(summary.saidas)}</Text>
+          <Text style={[styles.cardBody, { fontWeight: '800', color: summary.lucro >= 0 ? '#1E8E4F' : '#C0392B' }]}>
+            Lucro: {formatMoney(summary.lucro)}
+          </Text>
+          {summary.aReceber > 0 && (
+            <Text style={styles.cardBody}>A receber: {formatMoney(summary.aReceber)}</Text>
+          )}
+          {summary.aPagar > 0 && (
+            <Text style={styles.cardBody}>A pagar: {formatMoney(summary.aPagar)}</Text>
+          )}
+          {duration != null && (
+            <Text style={styles.cardBody}>Duração: {duration} dias</Text>
+          )}
+        </>
+      ) : (
+        <ActivityIndicator color={themeColors.primary} />
+      )}
+      <TouchableOpacity
+        style={[styles.navigateBtn, { backgroundColor: themeColors.primary, marginTop: 12 }]}
+        onPress={() => navigation.push('Financas', { obraId: obra.id })}
+      >
+        <Text style={styles.navigateBtnTxt}>Abrir Finanças</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -708,6 +767,10 @@ const styles = StyleSheet.create({
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
   cardTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
   cardBody: { fontSize: 14, color: colors.textSecondary, lineHeight: 21 },
+  navigateBtn: {
+    minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+  },
+  navigateBtnTxt: { color: '#fff', fontWeight: '800' },
   serviceHeader: {
     flexDirection: 'row',
     alignItems: 'center',

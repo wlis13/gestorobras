@@ -25,8 +25,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const OBRAS_CACHE_PREFIX = '@gestor_obras:obras';
 export const MATERIALS_CACHE_PREFIX = '@gestor_obras:materials';
+export const FINANCES_CACHE_PREFIX = '@gestor_obras:finances';
 
-const CACHE_PREFIXES = [OBRAS_CACHE_PREFIX, MATERIALS_CACHE_PREFIX];
+const CACHE_PREFIXES = [OBRAS_CACHE_PREFIX, MATERIALS_CACHE_PREFIX, FINANCES_CACHE_PREFIX];
 
 let activeScope = { userId: null, companyId: null };
 
@@ -67,6 +68,10 @@ export function materialsCacheKey() {
   return scopedKey(MATERIALS_CACHE_PREFIX);
 }
 
+export function financesCacheKey() {
+  return scopedKey(FINANCES_CACHE_PREFIX);
+}
+
 function isCompanyCacheKey(key) {
   return CACHE_PREFIXES.some(
     (prefix) => key === prefix || key.startsWith(`${prefix}:`)
@@ -98,7 +103,9 @@ export async function clearAllCompanyCaches() {
  */
 export async function purgeForeignCompanyCaches() {
   try {
-    const keep = new Set([obrasCacheKey(), materialsCacheKey()].filter(Boolean));
+    const keep = new Set(
+      [obrasCacheKey(), materialsCacheKey(), financesCacheKey()].filter(Boolean)
+    );
     const keys = await AsyncStorage.getAllKeys();
     const staleKeys = keys.filter(
       (key) => isCompanyCacheKey(key) && !keep.has(key)
