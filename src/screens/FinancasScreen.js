@@ -134,6 +134,13 @@ function DatePickerField({ label, value, placeholder, colors, onPress, style }) 
   );
 }
 
+const descriptionWithLegacyNotes = (entry) => {
+  const description = (entry.description || '').trim();
+  const notes = (entry.notes || '').trim();
+  if (!notes || description.includes(notes)) return description;
+  return description ? `${description} — ${notes}` : notes;
+};
+
 const emptyForm = () => ({
   id: null,
   type: 'entrada',
@@ -144,7 +151,6 @@ const emptyForm = () => ({
   obraId: null,
   paymentMethod: 'Transferência',
   status: 'pago',
-  notes: '',
 });
 
 export default function FinancasScreen({ route }) {
@@ -292,14 +298,13 @@ export default function FinancasScreen({ route }) {
     setForm({
       id: entry.id,
       type: entry.type,
-      description: entry.description || '',
+      description: descriptionWithLegacyNotes(entry),
       category: entry.category || 'Outros',
       amount: String(entry.amount ?? '').replace('.', ','),
       date: dateLabel(entry.entry_date),
       obraId: entry.obra_id || null,
       paymentMethod: entry.payment_method || 'Transferência',
       status: entry.status || 'pago',
-      notes: entry.notes || '',
     });
     setFormVisible(true);
   };
@@ -329,7 +334,7 @@ export default function FinancasScreen({ route }) {
       obraId: form.obraId,
       paymentMethod: form.paymentMethod,
       status: form.status,
-      notes: form.notes,
+      notes: '',
     };
     const { error } = form.id
       ? await updateFinancialEntry(form.id, payload, companyId, user?.id)
@@ -748,18 +753,6 @@ export default function FinancasScreen({ route }) {
                 )
               )}
             </View>
-
-            <Text style={[styles.label, { color: colors.text }]}>
-              Observações
-            </Text>
-            <TextInput
-              style={[styles.input, { borderColor: colors.border, color: colors.text }]}
-              placeholder="preencher"
-              placeholderTextColor={colors.textSecondary}
-              value={form.notes}
-              onChangeText={(v) => setForm((f) => ({ ...f, notes: v }))}
-              multiline
-            />
 
             <Pressable
               onPress={save}
