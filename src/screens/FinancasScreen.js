@@ -15,6 +15,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -173,6 +174,7 @@ export default function FinancasScreen({ route }) {
   const [datePickerField, setDatePickerField] = useState(null);
   const [pickerDate, setPickerDate] = useState(() => new Date());
   const [exporting, setExporting] = useState(false);
+  const [selectedWork, setSelectedWork] = useState(null);
 
   const load = useCallback(async () => {
     if (!allowed || !companyId) {
@@ -231,6 +233,14 @@ export default function FinancasScreen({ route }) {
     () => new Map((obras || []).map((o) => [o.id, o])),
     [obras]
   );
+  const selectedWorkEntries = useMemo(() => {
+    if (!selectedWork) return [];
+    return filterEntries(entries, { range }).filter((entry) =>
+      selectedWork.obraId
+        ? entry.obra_id === selectedWork.obraId || entry.obraId === selectedWork.obraId
+        : !entry.obra_id && !entry.obraId
+    );
+  }, [entries, range, selectedWork]);
 
   if (!allowed) {
     return (
@@ -370,19 +380,19 @@ export default function FinancasScreen({ route }) {
     );
   };
 
-  const exportSpreadsheet = async (onlyFiltered) => {
+  const exportSpreadsheet = async (onlyFiltered, targetObraId = obraFilter) => {
     setExporting(true);
     try {
       const xlsxBase64 = buildFinanceXlsxBase64({
         companyName: company?.name,
-        periodLabel: onlyFiltered && obraFilter
-          ? `${periodLabel} — ${obraById.get(obraFilter)?.name || terms.work}`
+        periodLabel: onlyFiltered && targetObraId
+          ? `${periodLabel} — ${obraById.get(targetObraId)?.name || terms.work}`
           : periodLabel,
-        entries: onlyFiltered && obraFilter
-          ? entries.filter((e) => e.obra_id === obraFilter)
+        entries: onlyFiltered && targetObraId
+          ? entries.filter((e) => e.obra_id === targetObraId || e.obraId === targetObraId)
           : entries,
-        obras: onlyFiltered && obraFilter
-          ? (obras || []).filter((o) => o.id === obraFilter)
+        obras: onlyFiltered && targetObraId
+          ? (obras || []).filter((o) => o.id === targetObraId)
           : obras,
         range,
         terms,
@@ -539,9 +549,10 @@ export default function FinancasScreen({ route }) {
               return (
                 <Pressable
                   key={row.obraId || 'geral'}
-                  onPress={() =>
-                    setObraFilter(selected ? null : row.obraId)
-                  }
+                  onPress={() => {
+                    setObraFilter(row.obraId || null);
+                    setSelectedWork(row);
+                  }}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   style={({ pressed }) => [
@@ -728,6 +739,156 @@ export default function FinancasScreen({ route }) {
           só o administrador vê.
         </Text>
       </KeyboardAwareScrollView>
+
+
+      <Modal
+        visible={!!selectedWork}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedWork(null)}
+      >
+        <Pressable
+          style={styles.workOverlay}
+          onPress={() => setSelectedWork(null)}
+          accessibilityLabel="Fechar lançamentos"
+        >
+          <Pressable
+            style={[styles.workSheet, { backgroundColor: colors.background }]}
+            onPress={() => {}}
+          >
+            {selectedWork ? (
+              <>
+                <View style={styles.workHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[styles.workTitle, { color: colors.text }]}
+                      numberOfLines={2}
+                    >
+                      {selectedWork.name}
+                    </Text>
+                    <Text style={{ color: colors.textSecondary }} numberOfLines={1}>
+                      {[selectedWork.client || 'Sem cliente', selectedWork.status]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => setSelectedWork(null)}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel="Fechar"
+                    style={[
+                      styles.workClose,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Ionicons name="close" size={24} color={colors.text} />
+                  </Pressable>
+                </View>
+
+                <View style={styles.summaryGrid}>
+                  {summaryCard('Entrou', formatMoney(selectedWork.entradas), '#1E8E4F')}
+                  {summaryCard('Saiu', formatMoney(selectedWork.saidas), '#C0392B')}
+                  {summaryCard(
+                    'Lucro',
+                    formatMoney(selectedWork.lucro),
+                    selectedWork.lucro >= 0 ? '#1E8E4F' : '#C0392B'
+                  )}
+                  {summaryCard('A receber', formatMoney(selectedWork.aReceber))}
+                  {summaryCard('A pagar', formatMoney(selectedWork.aPagar))}
+                  {summaryCard(
+                    'Duração',
+                    selectedWork.durationDays != null
+                      ? `${selectedWork.durationDays} dias${selectedWork.finished ? '' : ' (em andamento)'}`
+                      : '—'
+                  )}
+                </View>
+
+                <Pressable
+                  onPress={() =>
+                    exportSpreadsheet(true, selectedWork.obraId || null)
+                  }
+                  disabled={exporting || !selectedWork.obraId}
+                  style={[
+                    styles.exportButton,
+                    {
+                      backgroundColor: colors.primary,
+                      opacity: exporting || !selectedWork.obraId ? 0.55 : 1,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Enviar planilha desta ${terms.workLower}`}
+                >
+                  <Ionicons name="share-outline" size={20} color="#fff" />
+                  <Text style={styles.exportText}>
+                    {exporting
+                      ? 'Gerando planilha…'
+                      : `Enviar planilha desta ${terms.workLower}`}
+                  </Text>
+                </Pressable>
+
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                  Lançamentos ({selectedWorkEntries.length})
+                </Text>
+                <ScrollView
+                  style={styles.workEntries}
+                  contentContainerStyle={styles.workEntriesContent}
+                  showsVerticalScrollIndicator
+                >
+                  {selectedWorkEntries.length === 0 ? (
+                    <Text style={{ color: colors.textSecondary }}>
+                      Nenhum lançamento desta {terms.workLower} neste período.
+                    </Text>
+                  ) : (
+                    selectedWorkEntries.map((entry) => {
+                      const isIn = entry.type === 'entrada';
+                      return (
+                        <View
+                          key={entry.id}
+                          style={[
+                            styles.rowCard,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.rowTitle, { color: colors.text }]}>
+                              {descriptionWithLegacyNotes(entry)}
+                            </Text>
+                            <Text style={{ color: colors.textSecondary }}>
+                              {[
+                                dateLabel(entry.entry_date),
+                                entry.category,
+                                entry.status === 'pendente'
+                                  ? isIn
+                                    ? 'A receber'
+                                    : 'A pagar'
+                                  : 'Pago',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </Text>
+                          </View>
+                          <Text
+                            style={{
+                              fontWeight: '800',
+                              color: isIn ? '#1E8E4F' : '#C0392B',
+                            }}
+                          >
+                            {isIn ? '+' : '-'} {formatMoney(entry.amount)}
+                          </Text>
+                        </View>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              </>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       <Modal visible={formVisible} animationType="slide" onRequestClose={() => setFormVisible(false)}>
         <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -1016,5 +1177,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   hint: { fontSize: 13, lineHeight: 18 },
+  workOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  workSheet: {
+    maxHeight: '88%',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 16,
+    paddingBottom: 24,
+    gap: 12,
+  },
+  workHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  workTitle: { fontSize: 20, fontWeight: '900', lineHeight: 24 },
+  workClose: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  workEntries: { flexGrow: 0 },
+  workEntriesContent: { gap: 10, paddingBottom: 4 },
   cancel: { alignItems: 'center', padding: 14 },
 });
