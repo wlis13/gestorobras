@@ -213,6 +213,17 @@ function MessageItem({ item }) {
   );
 }
 
+// Quanto do teclado ainda cobre a tela depois do ajuste do sistema.
+// No Android com "resize" a janela já encolhe (resizedBy = altura do
+// teclado) e a compensação é zero; em aparelhos/modos em que a janela
+// não encolhe (ex.: edge-to-edge), compensamos só a parte que falta,
+// sem encolher a área útil duas vezes.
+const computeKeyboardOverlap = (keyboardHeight, fullRootHeight, currentRootHeight) => {
+  if (!keyboardHeight || !fullRootHeight || !currentRootHeight) return 0;
+  const resizedBy = Math.max(0, fullRootHeight - currentRootHeight);
+  return Math.max(0, keyboardHeight - resizedBy);
+};
+
 export default function ChatQuestionScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -223,15 +234,36 @@ export default function ChatQuestionScreen({ navigation }) {
   const [sending, setSending] = useState(false);
   const [loadingConversations, setLoadingConversations] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
-  const [composerHeight, setComposerHeight] = useState(84);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [conversationsVisible, setConversationsVisible] = useState(false);
   const [personalizationVisible, setPersonalizationVisible] = useState(false);
   const [personalizationText, setPersonalizationText] = useState('');
   const [savingPersonalization, setSavingPersonalization] = useState(false);
   const [attachments, setAttachments] = useState([]);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [keyboardOverlap, setKeyboardOverlap] = useState(0);
 
   const listRef = useRef(null);
+  const keyboardHeightRef = useRef(0);
+  const fullRootHeightRef = useRef(0);
+  const currentRootHeightRef = useRef(0);
+
+  const updateKeyboardOverlap = useCallback(() => {
+    setKeyboardOverlap(computeKeyboardOverlap(
+      keyboardHeightRef.current,
+      fullRootHeightRef.current,
+      currentRootHeightRef.current,
+    ));
+  }, []);
+
+  const handleRootLayout = useCallback((event) => {
+    const { height } = event.nativeEvent.layout;
+    currentRootHeightRef.current = height;
+    if (!keyboardHeightRef.current) {
+      fullRootHeightRef.current = height;
+    }
+    updateKeyboardOverlap();
+  }, [updateKeyboardOverlap]);
 
   useEffect(() => {
     navigation.setOptions({
@@ -288,22 +320,35 @@ export default function ChatQuestionScreen({ navigation }) {
   }, [messages, sending]);
 
   useEffect(() => {
+    const scrollToLatest = () => {
+      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+      // Depois que a janela terminar de encolher/compensar, garante
+      // a última mensagem visível acima da barra de digitar.
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 350);
+    };
+
     const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
       Keyboard.scheduleLayoutAnimation?.(event);
-      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+      const height = event?.endCoordinates?.height || 0;
+      keyboardHeightRef.current = height;
+      setKeyboardHeight(height);
+      updateKeyboardOverlap();
+      scrollToLatest();
     });
 
     const hideSub = Keyboard.addListener('keyboardDidHide', (event) => {
       Keyboard.scheduleLayoutAnimation?.(event);
-      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+      keyboardHeightRef.current = 0;
+      setKeyboardHeight(0);
+      setKeyboardOverlap(0);
+      scrollToLatest();
     });
 
     return () => {
       showSub.remove();
       hideSub.remove();
     };
-
-  }, []);
+  }, [updateKeyboardOverlap]);
 
   const openConversation = async (conversationId) => {
     setConversationsVisible(false);
@@ -610,9 +655,16 @@ export default function ChatQuestionScreen({ navigation }) {
   return (
     <SafeAreaView style={s.safe} edges={['bottom']}>
       <KeyboardAvoidingView
-        style={s.keyboardRoot}
+        style={[
+          s.keyboardRoot,
+          // Android: compensa só o que o "resize" não encolheu, para a
+          // barra de digitar ficar sempre acima do teclado. iOS já usa
+          // behavior="padding", sem compensação extra.
+          Platform.OS === 'android' ? { paddingBottom: keyboardOverlap } : null,
+        ]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
+        onLayout={handleRootLayout}
       >
         <Modal
           visible={conversationsVisible}
@@ -741,7 +793,10 @@ export default function ChatQuestionScreen({ navigation }) {
           onRequestClose={() => setPersonalizationVisible(false)}
         >
           <KeyboardAvoidingView
-            style={s.modalRoot}
+            style={[
+              s.modalRoot,
+              Platform.OS === 'android' ? { paddingBottom: keyboardOverlap } : null,
+            ]}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
             <Pressable style={s.modalBackdrop} onPress={() => setPersonalizationVisible(false)}>
@@ -812,7 +867,9 @@ export default function ChatQuestionScreen({ navigation }) {
           contentContainerStyle={[
             s.list,
             {
-              paddingBottom: composerHeight + 20,
+              // A barra de digitar fica no fluxo, logo abaixo da lista;
+              // basta um respiro para a última mensagem não colar nela.
+              paddingBottom: 20,
             },
           ]}
           keyboardShouldPersistTaps="handled"
@@ -836,10 +893,11 @@ export default function ChatQuestionScreen({ navigation }) {
           style={[
             s.composerDock,
             {
-              paddingBottom: Math.max(insets.bottom, 10),
+              // Com o teclado aberto, a barra encosta nele com respiro
+              // curto; fechado, respeita a área segura inferior.
+              paddingBottom: keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 10),
             },
           ]}
-          onLayout={(event) => setComposerHeight(event.nativeEvent.layout.height)}
         >
           {attachments.length > 0 ? (
             <View style={s.attachmentsRow}>
