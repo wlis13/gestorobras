@@ -9,7 +9,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#1E3A5F"
+      "backgroundColor": "#152347"
     },
     "ios": {
       "supportsTablet": false,
@@ -30,11 +30,15 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1E3A5F"
+        "backgroundColor": "#152347"
       },
       "package": "com.wlissesdevjr.gestorobras"
     },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
     "plugins": [
+      "./plugins/withAppIcon",
       [
         "expo-image-picker",
         {
