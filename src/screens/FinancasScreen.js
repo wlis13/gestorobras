@@ -10,7 +10,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -19,6 +21,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
@@ -83,6 +86,54 @@ function parseDateInput(text) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function dateFromLabel(text) {
+  const key = parseDateInput(text);
+  if (!key) return new Date();
+  const [yyyy, mm, dd] = key.split('-').map(Number);
+  // Meio-dia evita a data mudar por fuso horário.
+  return new Date(yyyy, mm - 1, dd, 12);
+}
+
+function labelFromDate(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+// Campo de data tocável: mostra dd/mm/aaaa e abre o calendário nativo.
+// Cancelar não altera o valor nem o restante do formulário.
+function DatePickerField({ label, value, placeholder, colors, onPress, style }) {
+  return (
+    <View style={style}>
+      {label ? (
+        <Text style={[styles.dateFieldLabel, { color: colors.text }]}>{label}</Text>
+      ) : null}
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${label || 'Data'}: ${value || placeholder || 'selecionar data'}`}
+        style={({ pressed }) => [
+          styles.dateButton,
+          {
+            backgroundColor: colors.surface,
+            borderColor: pressed ? colors.primary : colors.border,
+          },
+        ]}
+      >
+        <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+        <Text
+          style={[
+            styles.dateButtonText,
+            { color: value ? colors.text : colors.textSecondary },
+          ]}
+        >
+          {value || placeholder || 'Selecionar data'}
+        </Text>
+        <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
+      </Pressable>
+    </View>
+  );
+}
+
 const emptyForm = () => ({
   id: null,
   type: 'entrada',
@@ -113,6 +164,8 @@ export default function FinancasScreen({ route }) {
   const [formVisible, setFormVisible] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [datePickerField, setDatePickerField] = useState(null);
+  const [pickerDate, setPickerDate] = useState(() => new Date());
   const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
@@ -188,6 +241,48 @@ export default function FinancasScreen({ route }) {
     );
   }
 
+  const openDatePicker = (field, currentValue) => {
+    Keyboard.dismiss();
+    setPickerDate(dateFromLabel(currentValue));
+    setDatePickerField(field);
+  };
+
+  const closeDatePicker = () => setDatePickerField(null);
+
+  const applyPickerDate = (selectedDate) => {
+    const label = labelFromDate(selectedDate);
+    if (datePickerField === 'entry') {
+      setForm((f) => ({ ...f, date: label }));
+    } else if (datePickerField === 'customStart') {
+      setCustomStart(label);
+    } else if (datePickerField === 'customEnd') {
+      setCustomEnd(label);
+    }
+  };
+
+  const onDatePickerChange = (event, selectedDate) => {
+    if (Platform.OS === 'android') {
+      closeDatePicker();
+      if (event.type !== 'dismissed' && selectedDate) {
+        applyPickerDate(selectedDate);
+      }
+      return;
+    }
+    if (selectedDate) setPickerDate(selectedDate);
+  };
+
+  const confirmDatePicker = () => {
+    applyPickerDate(pickerDate);
+    closeDatePicker();
+  };
+
+  const datePickerTitle =
+    datePickerField === 'customStart'
+      ? 'Data de início'
+      : datePickerField === 'customEnd'
+        ? 'Data de fim'
+        : 'Data do lançamento';
+
   const openNew = () => {
     setForm({ ...emptyForm(), obraId: obraFilter || null });
     setFormVisible(true);
@@ -221,7 +316,7 @@ export default function FinancasScreen({ route }) {
       return;
     }
     if (!entryDate) {
-      Alert.alert('Data inválida', 'Use o formato dia/mês/ano, ex.: 17/12/2026.');
+      Alert.alert('Data inválida', 'Selecione a data pelo calendário.');
       return;
     }
     setSaving(true);
@@ -363,21 +458,21 @@ export default function FinancasScreen({ route }) {
         </View>
         {period === 'personalizado' && (
           <View style={styles.dateRow}>
-            <TextInput
-              style={[styles.input, styles.dateInput, { borderColor: colors.border, color: colors.text }]}
-              placeholder="Início dd/mm/aaaa"
-              placeholderTextColor={colors.textSecondary}
+            <DatePickerField
+              label="Início"
               value={customStart}
-              onChangeText={setCustomStart}
-              keyboardType="numeric"
+              placeholder="Selecionar"
+              colors={colors}
+              style={styles.dateInput}
+              onPress={() => openDatePicker('customStart', customStart)}
             />
-            <TextInput
-              style={[styles.input, styles.dateInput, { borderColor: colors.border, color: colors.text }]}
-              placeholder="Fim dd/mm/aaaa"
-              placeholderTextColor={colors.textSecondary}
+            <DatePickerField
+              label="Fim"
               value={customEnd}
-              onChangeText={setCustomEnd}
-              keyboardType="numeric"
+              placeholder="Selecionar"
+              colors={colors}
+              style={styles.dateInput}
+              onPress={() => openDatePicker('customEnd', customEnd)}
             />
           </View>
         )}
@@ -609,14 +704,12 @@ export default function FinancasScreen({ route }) {
               onChangeText={(v) => setForm((f) => ({ ...f, amount: v }))}
               keyboardType="decimal-pad"
             />
-            <Text style={[styles.label, { color: colors.text }]}>Data</Text>
-            <TextInput
-              style={[styles.input, { borderColor: colors.border, color: colors.text }]}
-              placeholder="dd/mm/aaaa"
-              placeholderTextColor={colors.textSecondary}
+            <DatePickerField
+              label="Data"
               value={form.date}
-              onChangeText={(v) => setForm((f) => ({ ...f, date: v }))}
-              keyboardType="numeric"
+              placeholder="Selecionar data"
+              colors={colors}
+              onPress={() => openDatePicker('entry', form.date)}
             />
 
             <Text style={[styles.label, { color: colors.text }]}>Categoria</Text>
@@ -685,6 +778,59 @@ export default function FinancasScreen({ route }) {
           </KeyboardAwareScrollView>
         </View>
       </Modal>
+
+      {datePickerField && Platform.OS === 'android' ? (
+        <DateTimePicker
+          value={pickerDate}
+          mode="date"
+          display="default"
+          locale="pt-BR"
+          onChange={onDatePickerChange}
+        />
+      ) : null}
+
+      {Platform.OS === 'ios' ? (
+        <Modal
+          visible={!!datePickerField}
+          transparent
+          animationType="slide"
+          onRequestClose={closeDatePicker}
+        >
+          <View style={styles.pickerOverlay}>
+            <View
+              style={[
+                styles.pickerContainer,
+                { backgroundColor: colors.surface },
+              ]}
+            >
+              <View style={styles.pickerHeader}>
+                <Pressable onPress={closeDatePicker} hitSlop={10}>
+                  <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>
+                    Cancelar
+                  </Text>
+                </Pressable>
+                <Text style={[styles.pickerTitle, { color: colors.text }]}>
+                  {datePickerTitle}
+                </Text>
+                <Pressable onPress={confirmDatePicker} hitSlop={10}>
+                  <Text style={{ color: colors.primary, fontWeight: '800' }}>
+                    Confirmar
+                  </Text>
+                </Pressable>
+              </View>
+              <DateTimePicker
+                value={pickerDate}
+                mode="date"
+                display="spinner"
+                locale="pt-BR"
+                accentColor={colors.primary}
+                textColor={colors.text}
+                onChange={onDatePickerChange}
+              />
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -711,6 +857,35 @@ const styles = StyleSheet.create({
   },
   dateRow: { flexDirection: 'row', gap: 10 },
   dateInput: { flex: 1 },
+  dateFieldLabel: { fontWeight: '700', marginTop: 6, marginBottom: 6 },
+  dateButton: {
+    minHeight: 52,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dateButtonText: { flex: 1, fontSize: 16, fontWeight: '600' },
+  pickerOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  pickerContainer: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 16,
+    paddingBottom: 28,
+  },
+  pickerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  pickerTitle: { fontSize: 16, fontWeight: '800' },
   input: {
     minHeight: 48,
     borderWidth: 1,
