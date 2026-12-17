@@ -1,6 +1,7 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useRef, useState,
 } from 'react'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { supabase } from '../services/supabase'
 import { signUp, signIn, signOut, signInWithGoogle } from '../services/authService'
 import {
@@ -280,6 +281,8 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let mounted = true
+    let authEventReceived = false
+    let restoreTimeout = null
 
     async function init() {
       const currentSession = supabase.auth.session()
@@ -287,15 +290,46 @@ export function AuthProvider({ children }) {
       setSession(currentSession)
       if (currentSession?.user) {
         await resolveCompany(currentSession.user)
-      } else {
-        await applySignedOut()
+        return
       }
-    }
 
-    init()
+      // A restauracao da sessao salva no AsyncStorage e assincrona no
+      // supabase-js v1: auth.session() ainda pode vir null na abertura
+      // e o SIGNED_IN chega logo depois pelo onAuthStateChange (com
+      // refresh automatico se o token expirou). Se existe sessao
+      // salva, mantem o splash (loading) aguardando esse evento em
+      // vez de cair na tela de login; so desloga se nada chegar.
+      let storedSession = null
+      try {
+        storedSession = await AsyncStorage.getItem('supabase.auth.token')
+      } catch {
+        storedSession = null
+      }
+      if (!mounted || authEventReceived) return
+      const restoredSession = supabase.auth.session()
+      if (restoredSession?.user) {
+        setSession(restoredSession)
+        await resolveCompany(restoredSession.user)
+        return
+      }
+      if (!storedSession) {
+        await applySignedOut()
+        return
+      }
+      restoreTimeout = setTimeout(() => {
+        if (mounted && !authEventReceived && !authUserRef.current) {
+          applySignedOut()
+        }
+      }, 10000)
+    }
 
     const subscription = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
       if (!mounted) return
+      authEventReceived = true
+      if (restoreTimeout) {
+        clearTimeout(restoreTimeout)
+        restoreTimeout = null
+      }
       setSession(nextSession)
 
       if (!nextSession?.user) {
@@ -317,8 +351,11 @@ export function AuthProvider({ children }) {
       await resolveCompany(nextSession.user)
     })
 
+    init()
+
     return () => {
       mounted = false
+      if (restoreTimeout) clearTimeout(restoreTimeout)
       subscription.unsubscribe()
     }
   }, [resolveCompany, applySignedOut])
