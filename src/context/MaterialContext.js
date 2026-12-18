@@ -2,14 +2,18 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { materialService } from '../services/materialService';
-import { GLOBAL_NAVY_SOURCE, mergeGlobalNavyMaterials } from '../services/globalNavyMaterials';
+import {
+  GLOBAL_NAVY_SOURCE,
+  getGlobalNavyMaterials,
+  mergeGlobalNavyMaterials,
+} from '../services/globalNavyMaterials';
 import { useObras } from './ObraContext';
 import { useAuth } from './AuthContext';
 
 import { supabase } from '../services/supabase';
 import { CONSUMPTION_UNITS, DIRECT_PURCHASE_TYPE } from '../utils/materials';
 import { materialsCacheKey } from '../services/cacheScope';
-import { isWorkshopBranch } from '../services/companyService';
+import { canSeeGlobalNavyCatalog } from '../services/companyService';
 import { normalizeConsumptionProfile } from '../utils/materialConsumption';
 
 
@@ -188,10 +192,10 @@ export function MaterialProvider({ children }) {
   // fallback legado mostrando o catalogo de outra empresa.
   const scopedCompany = companyStatus === 'ready' ? company : null;
   const companyId = scopedCompany?.id || null;
-  // Oficinas/mecânica: o catálogo é de Peças da própria empresa, sem o
-  // catálogo compartilhado Globalnavy (materiais de construção). Uma
-  // empresa nova desses ramos começa com o catálogo vazio.
-  const isWorkshop = isWorkshopBranch(scopedCompany);
+  // Catálogo padrão Globalnavy: somente revestimento epóxi/industrial
+  // (decisão de Wlisses em 2026-12-18). Remodelações, vendas, oficinas
+  // e outro ramo veem só os materiais próprios da empresa.
+  const showGlobalNavy = canSeeGlobalNavyCatalog(scopedCompany);
 
   const requireCompany = useCallback(() => {
     if (!user?.id || !scopedCompany?.id) {
@@ -243,9 +247,9 @@ export function MaterialProvider({ children }) {
         const ownMaterials = (data ?? [])
           .map(mapSupabaseRow)
           .filter((material) => material.companyId === companyId);
-        const mapped = isWorkshop
-          ? ownMaterials
-          : mergeGlobalNavyMaterials(ownMaterials);
+        const mapped = showGlobalNavy
+          ? mergeGlobalNavyMaterials(ownMaterials)
+          : ownMaterials;
         // Cache isolado por usuario+empresa (cacheScope).
         const key = materialsCacheKey();
         if (key) {
@@ -258,22 +262,30 @@ export function MaterialProvider({ children }) {
       // Inclui coluna company_id ausente: sem filtro nao ha busca.
       // Cai para o cache isolado desta empresa (offline).
       console.warn('[MaterialContext] Supabase indisponível, usando cache da empresa:', error.message);
-      const local = await materialService.getMaterials();
+      const local = await materialService.getMaterials({
+        includeGlobalNavy: showGlobalNavy,
+      });
       if (!isCurrent()) return;
-      setMaterials(
-        local.filter(
-          (material) =>
-            material.companyId === companyId ||
-            (!isWorkshop && material.source === GLOBAL_NAVY_SOURCE)
-        )
+      // Filtra também o cache antigo: empresa de outro ramo pode ter
+      // os 110 Globalnavy gravados de antes da restrição por ramo.
+      const filtered = local.filter(
+        (material) =>
+          material.companyId === companyId ||
+          (showGlobalNavy && material.source === GLOBAL_NAVY_SOURCE)
       );
+      // Regrava o cache já filtrado para o Globalnavy não voltar offline.
+      const key = materialsCacheKey();
+      if (key && filtered.length !== local.length) {
+        await AsyncStorage.setItem(key, JSON.stringify(filtered));
+      }
+      if (isCurrent()) setMaterials(filtered);
     } catch (err) {
       console.error('[MaterialContext] Erro ao carregar materiais:', err);
       if (isCurrent()) setMaterials([]);
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [user?.id, companyId, isWorkshop]);
+  }, [user?.id, companyId, showGlobalNavy]);
 
   useEffect(() => {
     loadMaterials();
@@ -444,15 +456,23 @@ export function MaterialProvider({ children }) {
   };
 
   const getMaterial = useCallback(
-    (id) =>
-      companyId
-        ? materials.find(
-            (material) =>
-              material.id === id &&
-              (material.companyId === companyId ||
-                material.source === GLOBAL_NAVY_SOURCE)
-          ) || null
-        : null,
+    (id) => {
+      if (!companyId) return null;
+      const found = materials.find(
+        (material) =>
+          material.id === id &&
+          (material.companyId === companyId ||
+            material.source === GLOBAL_NAVY_SOURCE)
+      );
+      if (found) return found;
+      // Obras/orçamentos antigos podem referenciar itens Globalnavy
+      // mesmo em empresa de outro ramo: a resolução continua
+      // funcionando, só a listagem do catálogo é restrita por ramo.
+      if (typeof id === 'string' && id.startsWith(`${GLOBAL_NAVY_SOURCE}-`)) {
+        return getGlobalNavyMaterials().find((material) => material.id === id) || null;
+      }
+      return null;
+    },
     [materials, companyId]
   );
 

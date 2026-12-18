@@ -76,15 +76,23 @@ const normalizeStoredMaterial = (material) => {
 };
 
 export const materialService = {
-  getMaterials: async () => {
+  // includeGlobalNavy=false: empresa de ramo sem o catálogo padrão
+  // (só revestimento epóxi/industrial o vê). Nesse caso os itens
+  // Globalnavy são removidos também do cache gravado, para não
+  // voltarem pelo cache antigo. O padrão (true) mantém a resolução
+  // interna de itens já usados em obras antigas.
+  getMaterials: async ({ includeGlobalNavy = true } = {}) => {
     const key = materialsCacheKey();
     if (!key) return [];
     try {
       const data = await AsyncStorage.getItem(key);
       const materials = data ? JSON.parse(data) : [];
-      const normalizedMaterials = mergeGlobalNavyMaterials(
-        materials.map(normalizeStoredMaterial)
-      );
+      const normalized = materials.map(normalizeStoredMaterial);
+      const normalizedMaterials = includeGlobalNavy
+        ? mergeGlobalNavyMaterials(normalized)
+        : normalized.filter(
+            (material) => material.source !== GLOBAL_NAVY_SOURCE
+          );
 
       if (JSON.stringify(materials) !== JSON.stringify(normalizedMaterials)) {
         await AsyncStorage.setItem(key, JSON.stringify(normalizedMaterials));

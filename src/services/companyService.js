@@ -45,6 +45,23 @@ export function isWorkshopBranch(branchOrCompany) {
   return WORKSHOP_BRANCH_IDS.includes(branchId);
 }
 
+// Catálogo padrão Globalnavy: somente para revestimento epóxi/industrial
+// (decisão de Wlisses em 2026-12-18). O ramo é um só no cadastro:
+// 'revestimento-epoxi', com rótulo "Revestimento Epóxi e Industrial".
+// Outros ramos e empresa sem ramo definido veem só os materiais próprios.
+// Isto restringe a LISTAGEM/seleção no catálogo; a resolução de itens
+// Globalnavy já usados em obras/orçamentos antigos continua funcionando
+// (ver getMaterial no MaterialContext).
+export const GLOBALNAVY_BRANCH_IDS = ['revestimento-epoxi'];
+
+export function canSeeGlobalNavyCatalog(branchOrCompany) {
+  const branchId =
+    typeof branchOrCompany === 'string'
+      ? branchOrCompany
+      : branchOrCompany?.branch;
+  return GLOBALNAVY_BRANCH_IDS.includes(branchId);
+}
+
 // Termos de exibição por ramo. As chaves de dados (obras, materiais)
 // não mudam; só os rótulos mostrados ao usuário.
 export function getBranchTerms(branchOrCompany) {
