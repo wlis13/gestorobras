@@ -15,9 +15,14 @@ const toIsoDate = (value) => {
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
 };
 
+// 104 produtos nao tem foto propria no catalogo: o campo image_url traz
+// apenas o logo generico da Globalnavy repetido. Nesses casos devolvemos
+// null para a tela mostrar o icone padrao de material em vez do logo.
+const GENERIC_LOGO_PATTERN = /globalnavy-novologo/i;
+
 const normalizeDriveImageUrl = (url) => {
   const text = clean(url);
-  if (!text) return null;
+  if (!text || GENERIC_LOGO_PATTERN.test(text)) return null;
 
   const match = text.match(/drive\.google\.com\/file\/d\/([^/]+)/i);
   if (!match?.[1]) return text;

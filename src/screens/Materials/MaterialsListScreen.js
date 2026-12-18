@@ -201,7 +201,13 @@ export default function MaterialsListScreen({ navigation }) {
                 ) : null}
 
                 <View style={styles.sheetBlock}>
-                  <Text style={styles.sheetTitle}>Ficha tecnica</Text>
+                  <Text style={styles.sheetTitle}>Ficha técnica</Text>
+
+                  {!hasPdf && item.source === 'globalnavy' ? (
+                    <Text style={styles.sheetEmpty}>
+                      Sem ficha técnica em PDF no site da Globalnavy.
+                    </Text>
+                  ) : null}
 
                   {hasPdf || hasLink ? (
                     <View style={styles.sheetActions}>
@@ -211,7 +217,7 @@ export default function MaterialsListScreen({ navigation }) {
                           onPress={() => handleOpenPdf(item.technicalSheetFile.uri)}
                         >
                           <Ionicons name="document-text-outline" size={15} color={colors.secondary} />
-                          <Text style={styles.sheetButtonText}>Abrir PDF</Text>
+                          <Text style={styles.sheetButtonText}>Ficha técnica (PDF)</Text>
                         </TouchableOpacity>
                       ) : null}
 
@@ -221,12 +227,14 @@ export default function MaterialsListScreen({ navigation }) {
                           onPress={() => handleOpenLink(item.technicalSheetLink)}
                         >
                           <Ionicons name="globe-outline" size={15} color={colors.secondary} />
-                          <Text style={styles.sheetButtonText}>Abrir Link</Text>
+                          <Text style={styles.sheetButtonText}>
+                            {item.source === 'globalnavy' ? 'Página do produto' : 'Abrir Link'}
+                          </Text>
                         </TouchableOpacity>
                       ) : null}
                     </View>
                   ) : (
-                    <Text style={styles.sheetEmpty}>Ficha tecnica nao adicionada.</Text>
+                    <Text style={styles.sheetEmpty}>Ficha técnica não adicionada.</Text>
                   )}
                 </View>
 
