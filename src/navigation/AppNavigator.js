@@ -30,7 +30,10 @@ import ObraMateriaisScreen from '../screens/ObraMateriaisScreen';
 import ProdutosGlobalnavyScreen from '../screens/ProdutosGlobalnavyScreen';
 import MinhaEmpresaScreen from '../screens/MinhaEmpresaScreen';
 import FinancasScreen from '../screens/FinancasScreen';
+import ConfiguracoesScreen from '../screens/ConfiguracoesScreen';
+import IntegracoesScreen from '../screens/IntegracoesScreen';
 import { canAccessFinances } from '../services/financeService';
+import { canManageIntegrations } from '../services/integrationService';
 import LoginScreen from '../screens/Auth/LoginScreen';
 import RegisterScreen from '../screens/Auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/Auth/ForgotPasswordScreen';
@@ -54,6 +57,9 @@ const MENU_ITEMS = [
   { id: 'financas',  label: 'Finanças',               icon: 'wallet-outline',             screen: 'Financas', financeOnly: true },
   { id: 'chat',      label: 'ChatQuestion',            icon: 'help-circle-outline',         screen: 'ChatQuestion' },
   { id: 'minha-empresa', label: 'Minha Empresa',       icon: 'business-outline',           screen: 'MinhaEmpresa' },
+  // Configurações: última opção do menu, só owner/admin (integrações
+  // da empresa, como a conexão com o Moloni).
+  { id: 'configuracoes', label: 'Configurações',      icon: 'settings-outline',           screen: 'Configuracoes', integrationsOnly: true },
 ];
 
 const makeDefaultScreenOptions = (themeColors) => ({
@@ -324,7 +330,7 @@ function AppStack({ onLogout }) {
   };
 
   const handleMenuItemPress = (screen) => {
-    const navigableScreens = ['Home', 'MaterialsList', 'Cursos', 'CriarOrcamento', 'Financas', 'ChatQuestion', 'MinhaEmpresa'];
+    const navigableScreens = ['Home', 'MaterialsList', 'Cursos', 'CriarOrcamento', 'Financas', 'ChatQuestion', 'MinhaEmpresa', 'Configuracoes'];
     const nav = navRef.current;
     dismissMenuImmediately();
     if (navigableScreens.includes(screen) && nav) {
@@ -546,6 +552,16 @@ function AppStack({ onLogout }) {
           options={{ title: 'Finanças' }}
         />
         <Stack.Screen
+          name="Configuracoes"
+          component={ConfiguracoesScreen}
+          options={{ title: 'Configurações' }}
+        />
+        <Stack.Screen
+          name="Integracoes"
+          component={IntegracoesScreen}
+          options={{ title: 'Integrações' }}
+        />
+        <Stack.Screen
           name="CreateMaterial"
           component={CreateMaterialScreen}
           options={({ route }) => ({
@@ -603,7 +619,7 @@ function AppStack({ onLogout }) {
               </Pressable>
             </View>
 
-            {MENU_ITEMS.filter((item) => (!item.adminOnly || user?.role === 'admin') && (!item.financeOnly || canAccessFinances(user))).map((rawItem) => { const item = rawItem.id === 'materials' ? { ...rawItem, label: terms.catalog } : rawItem; return (
+            {MENU_ITEMS.filter((item) => (!item.adminOnly || user?.role === 'admin') && (!item.financeOnly || canAccessFinances(user)) && (!item.integrationsOnly || canManageIntegrations(user))).map((rawItem) => { const item = rawItem.id === 'materials' ? { ...rawItem, label: terms.catalog } : rawItem; return (
               <Pressable
                 key={item.id}
                 style={({ pressed }) => [
